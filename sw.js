@@ -7,7 +7,7 @@
    - Atualizações: o worker novo ESPERA a escolha do usuário (botão "Atualizar")
      em vez de assumir o controle silenciosamente
 */
-const CACHE_VERSION = 'good-vibes-v5.3.3';
+const CACHE_VERSION = 'good-vibes-v6.0.0';
 const SHELL_CACHE = `${CACHE_VERSION}-shell`;
 const RUNTIME_CACHE = `${CACHE_VERSION}-runtime`;
 
@@ -17,6 +17,7 @@ const SHELL_ASSETS = [
   './css/style.css',
   './js/app.js',
   './js/economy-data.js',
+  './js/kitchen-data.js',
   './manifest.json',
   './icons/icon-192.png',
   './icons/icon-512.png',

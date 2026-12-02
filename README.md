@@ -2,6 +2,37 @@
 
 Uma rede social privada entre amigos, agora com cara de **tela inicial de telefone**: cada menu é um aplicativo. Feita em HTML/CSS/JS puro (sem build), com Firebase (Auth + Firestore), instalável como **PWA** no celular.
 
+## 🍳 v6.0.0 — A Revolução na Cozinha: Fazenda + Cozinha + Fornalha + 10 minigames
+
+> **v6.0.0** — **Dois apps novos e o maior sistema de jogo do Refúgio até hoje: cultive, cozinhe e sirva pratos com efeitos APELORES.**
+>
+> **🌱 Fazenda** (novo app)
+> - 24 culturas com tempos reais de crescimento (Alface em 90s até Uva em 7min), **6 canteiros** no início, expansíveis até **24** com gold (150🪙 e subindo ×1.8)
+> - **A qualidade nasce da rega**: 0 rega = ⭐ · 1 rega = ⭐/⭐⭐ · 2 regas = ⭐⭐ (ou ⭐⭐⭐) · 4 regas = ⭐⭐⭐ garantida — e a qualidade do ingrediente manda em tudo que vem depois
+> - Colheita rende 3/4/5 unidades (⭐/⭐⭐/⭐⭐⭐) — prato de qualidade exige despensa mimada
+>
+> **🍳 Cozinha do Refúgio** (novo app) — 5 áreas:
+> - **🔪 Cozinhar (Mesa de Preparo)**: grade 3x3 estilo Mesa de Trabalho — toque nos ingredientes da despensa (com suas estrelas) e a bancada **reconhece qualquer uma das 200 receitas** pelo formato exato; o resultado aparece na hora, e quando mais de uma receita fecha, você escolhe qual preparar
+> - **📖 Receitas**: as **200 receitas** completas, com busca e filtro pelos 11 efeitos — cada carta mostra tier (🥄 Dias / 🍽️ Mestre / 👑 Gala), ingredientes (verde = você tem, vermelho = falta) e o método de preparo
+> - **🔥 Fornalha**: toda receita passa pela fornalha — 🥄 simples 30s · 🍽️ de mestre 90s · 👑 de gala 3min. **Carvão vegetal da Floresta 🪵** joga -30s em tudo que está assando
+> - **🎒 Despensa**: ingredientes por qualidade e seus pratos prontos — toque para **comer** e ganhar o efeito
+> - **✨ Ativos**: os efeitos de comida que estão valendo agora, com cronômetro
+>
+> **🍖 Efeitos apelões de verdade** — 11 famílias, todas de uso real nos sistemas existentes:
+> Mão Lucrativa (+30/60/100% gold no trabalho) · Galo do Refúgio (+25/45/80 gold/min) · Café Reforçado (repõe 40/70/100⚡ na hora) · Fôlego Dobrado (regeneração 2×) · Pulmão de Surf (+30/50/80 de energia máx) · Fôlego de Guerra (+25/45/75% de ataque na Arena) · Lábia de Feirante (vendas +20/35/60%) · Ritmo de Trabalho (recarga dos trabalhos mais rápida) · Mãos de Coleta (+1/+1/+2 rolagem na coleta) · Pés Leves (coleta descansa mais rápido) · **Faro Raro** (achados raros com peso ×2/×3/×4)
+> - O **tier** da receita define a família/força base; a **qualidade do prato** (média das estrelas dos ingredientes usados, consumo do mais simples pro mais nobre) multiplica: ⭐ ×0.75 · ⭐⭐ ×1.0 · ⭐⭐⭐ ×1.35 — **Banquete de Gala vale +100% de gold no trabalho por 40 minutos** (+135% se for ⭐⭐⭐) 💥
+>
+> **🔪 Métodos de preparo manuais — 10 minigames** (um por receita): Picar na Tábua (toque frenético) · Ponto Perfeito (pare a agulha no verde) · Receita de Cor (repita a sequência) · Só Ingrediente Bom (toque no bom, fuja do podre) · Equilíbrio do Chef (agulha na zona) · Memória do Sabor (encontre os pares) · Fatiar Fino (corte no risco) · No Ponto da Panela (encha até a marca sem passar) · Reflexo de Fogão (toque quando acender) · Bater No Ritmo (no compasso de 104 bpm 🌴)
+> - Fez bem (75%+): prato perfeito 👨‍🍳 · 40–74%: ficou bom · abaixo de 40%: **os ingredientes vão pro lixo** 😖
+>
+> **💼 Ingredientes também no Trabalho** — dois jobs novos na ilha: **Padeiro do Refúgio** 🥖 (50% de bônus: 2 pães) e **Feirante da Ilha** 🧺 (60% de bônus: 2 tomates) — além dos bônus, são trabalhos comuns com gold e recarga própria
+>
+> **Economia & dados**
+> - 160 materiais (100 base + 32 alimentos novos + 26 refinados + 2 de arena) · **10 trabalhos** · 200 receitas · 24 culturas
+> - **Regras do Firestore NÃO mudam** — fazenda, despensa, pratos, fornalha e buffs vivem no documento `users/{uid}` (campos `farm`, `food`, `dishes`, `oven`, `buffs`), que já era escrivível pelo dono
+> - Smoke e probe-v6 cobrem o ciclo completo: fazenda → bancada → minigame → fornalha → despensa → efeito
+> - **Como foi decidido** (o dono do repo pediu a feature inteira e não respondeu às perguntas de escopo): efeitos organizados em famílias por tier (não 200 mecânicas únicas), qualidade só na fazenda (ingrediente de trabalho chega comum), fazenda em tempo real com 6 canteiros expansíveis e rega = qualidade, entrega única nesta v6.0.0 — balanceamento fino (tempos, pesos, gold costs) fica para as próximas v6.x
+
 ## 🌿 v5.3.3 — Drops: tudo no app agora tem fonte
 
 > **v5.3.3** — **Fim do "ingrediente impossível": as 6 coletas passaram a dropar os 17 materiais que não tinham fonte nenhuma** — incluindo as duas Semente de Abajeru (Jardim) e Argila (Tijolo), e tudo o que faltava para as Obras 🧿 (Candelabro de Aço, Rosário de Bronze, Coroa do Refúgio, Orbe Encantado).

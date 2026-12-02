@@ -139,7 +139,7 @@ window.openApp('work');
 await new Promise((r) => setTimeout(r, 120));
 const gatherBtns = $$('#gather-list .gather-btn');
 assert.equal(gatherBtns.length, 6, 'seis locais de coleta renderizados');
-assert.equal($('#stamina-count').textContent, '100', 'energia inicia em 100');
+assert.equal($('#stamina-count').textContent, '100/100', 'energia inicia em 100/100');
 gatherBtns[0].click(); // Floresta
 await new Promise((r) => setTimeout(r, 80));
 assert.ok($('#gather-game-modal').classList.contains('active'), 'minigame abre');
@@ -147,7 +147,7 @@ for (let i = 0; i < 42; i++) $('#mash-btn').click();
 assert.equal($('#mash-taps').textContent, '42', 'contador de toques funciona');
 await new Promise((r) => setTimeout(r, 5400)); // espera o cronômetro de 5s fechar
 assert.equal($('#gather-done-btn').hidden, false, 'após o tempo, botão de concluir aparece');
-assert.equal($('#stamina-count').textContent, '80', 'coleta custou 20 de energia');
+assert.equal($('#stamina-count').textContent, '80/100', 'coleta custou 20 de energia');
 $('#gather-done-btn').click();
 await new Promise((r) => setTimeout(r, 80));
 console.log('✓ coleta: mash de 5s completo, 20⚡ deduzidos, local em descanso');

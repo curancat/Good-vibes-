@@ -1069,7 +1069,7 @@
                         <div class="stamina-card card">
                             <span class="stamina-emoji">⚡</span>
                             <div class="stamina-info">
-                                <span class="stamina-label">Energia <strong id="stamina-count">100</strong>/100</span>
+                                <span class="stamina-label">Energia <strong id="stamina-count">100/100</strong></span>
                                 <div class="stamina-track" aria-hidden="true"><div class="stamina-fill" id="stamina-fill" style="width:100%"></div></div>
                             </div>
                         </div>
@@ -1077,6 +1077,115 @@
                     </div>
                 </div>
             </section>
+
+
+            <!-- ============ APP: FAZENDA ============ -->
+            <section class="app-window" id="app-farm" data-app="farm" aria-label="Fazenda">
+                <header class="app-header">
+                    <button class="app-back" data-close-app aria-label="Voltar para a tela inicial">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg>
+                        <span>Início</span>
+                    </button>
+                    <h2 class="app-title">🌱 Fazenda</h2>
+                    <span class="app-header-spacer"></span>
+                </header>
+                <div class="app-body">
+                    <div class="eco-balance card">
+                        <div><span class="eco-balance-label">💰 Seu saldo</span><strong class="eco-balance-value" id="farm-gold">0 gold</strong></div>
+                        <button class="chip-btn accent" id="farm-harvest-all">Colher tudo 🧺</button>
+                    </div>
+                    <p class="card-sub">Plante, <strong>regue 💧</strong> e colha ingredientes fresquinhos. Quanto mais regas, melhor a <strong>qualidade</strong>: 0 rega = ⭐ · 1 rega = ⭐/⭐⭐ · 2 regas = ⭐⭐ · 4 regas = ⭐⭐⭐ na certa. A qualidade do ingrediente define a força do efeito do prato! Ingredientes de trabalho chegam sempre comuns (⭐).</p>
+                    <div class="farm-plots" id="farm-plots"></div>
+                    <div class="farm-expand-row">
+                        <button class="secondary-btn" id="farm-expand-btn">🔓 Abrir novo canteiro (<span id="farm-expand-cost">150</span> 🪙)</button>
+                    </div>
+                    <h3 class="eco-h3">🌾 O que plantar? <span class="eco-h3-count">toque para escolher</span></h3>
+                    <div class="farm-crop-tray" id="farm-crop-tray"></div>
+                </div>
+            </section>
+
+            <!-- ============ APP: COZINHA ============ -->
+            <section class="app-window" id="app-kitchen" data-app="kitchen" aria-label="Cozinha">
+                <header class="app-header">
+                    <button class="app-back" data-close-app aria-label="Voltar para a tela inicial">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg>
+                        <span>Início</span>
+                    </button>
+                    <h2 class="app-title">🍳 Cozinha do Refúgio</h2>
+                    <span class="app-header-spacer"></span>
+                </header>
+                <div class="app-body">
+                    <div class="eco-tabs" role="tablist" aria-label="Áreas da cozinha">
+                        <button class="eco-tab active" data-kitchen-tab="cook" role="tab">🔪 Cozinhar</button>
+                        <button class="eco-tab" data-kitchen-tab="oven" role="tab">🔥 Fornalha</button>
+                        <button class="eco-tab" data-kitchen-tab="recipes" role="tab">📖 Receitas</button>
+                        <button class="eco-tab" data-kitchen-tab="pantry" role="tab">🎒 Despensa</button>
+                        <button class="eco-tab" data-kitchen-tab="buffs" role="tab">✨ Ativos</button>
+                    </div>
+
+                    <div class="eco-pane" id="kitchen-pane-cook" role="tabpanel">
+                        <p class="card-sub">Bancada estilo Mesa de Trabalho: <strong>toque nos ingredientes</strong> da despensa para colocá-los na grade 3x3. Quando o formato fecha uma das <strong>200 receitas</strong>, o quadrado de resultado mostra o prato — aí é só chamar o preparo (o chef de plantão!) e caprichar no método. <strong>A qualidade do prato é a média das estrelas dos ingredientes usados</strong> — e quanto melhor a comida, <strong>mais apelão o efeito</strong>.</p>
+                        <div class="craft-top">
+                            <div class="craft-grid kitchen-grid" id="kitchen-craft-grid" role="group" aria-label="Grade de preparo 3 por 3"></div>
+                            <div class="craft-arrow" aria-hidden="true">➜</div>
+                            <div class="craft-result-wrap">
+                                <div class="craft-result" id="kitchen-result" aria-live="polite"><span class="craft-result-empty">?</span></div>
+                                <span class="craft-result-name" id="kitchen-result-name">sem receita</span>
+                                <span class="kitchen-result-effect" id="kitchen-result-effect"></span>
+                            </div>
+                        </div>
+                        <div class="craft-actions">
+                            <button class="secondary-btn" id="kitchen-clear-btn">Limpar grade 🧹</button>
+                            <button class="primary-btn" id="kitchen-cook-btn" disabled><span class="btn-label">Chamar o preparo 🔪</span></button>
+                        </div>
+                        <div class="craft-match-list" id="kitchen-match-list"></div>
+                        <h3 class="eco-h3">🧺 Despensa <span class="eco-h3-count">toque para colocar na grade</span></h3>
+                        <div class="craft-tray" id="kitchen-tray" aria-label="Ingredientes disponíveis"></div>
+                    </div>
+
+                    <div class="eco-pane" id="kitchen-pane-oven" role="tabpanel" hidden>
+                        <p class="card-sub">Fornalha do Refúgio 🔥 Tudo que passou pelo minigame de preparo vai para a fornalha: pratos <strong>🥄 simples</strong> ficam prontos em <strong>30s</strong>, <strong>🍽️ de mestre</strong> em <strong>90s</strong> e <strong>👑 de gala</strong> em <strong>3min</strong>. Cada <strong>carvão vegetal 🪵</strong> jogado no fogo tira <strong>30s</strong> de tudo que está assando.</p>
+                        <div class="oven-actions">
+                            <button class="secondary-btn" id="oven-coal-btn">🔥 Jogar carvão no fogo (−30s em tudo) <span class="oven-coal-count" id="oven-coal-count">0 🪵</span></button>
+                        </div>
+                        <div class="oven-list" id="oven-list"></div>
+                    </div>
+
+                    <div class="eco-pane" id="kitchen-pane-recipes" role="tabpanel" hidden>
+                        <div class="kitchen-recipe-filters">
+                            <input type="search" id="recipes-search" placeholder="Buscar receita…" aria-label="Buscar receita">
+                            <select id="recipes-family-filter" aria-label="Filtrar por efeito"></select>
+                        </div>
+                        <div class="kitchen-recipe-count" id="kitchen-recipe-count">200 receitas</div>
+                        <div class="kitchen-recipe-grid" id="kitchen-recipe-grid"></div>
+                    </div>
+
+                    <div class="eco-pane" id="kitchen-pane-pantry" role="tabpanel" hidden>
+                        <h3 class="eco-h3">🧺 Ingredientes</h3>
+                        <div class="inventory-grid" id="pantry-grid"></div>
+                        <h3 class="eco-h3">🍽️ Pratos prontos <span class="eco-h3-count">toque para comer e ganhar o efeito</span></h3>
+                        <div class="dish-list" id="dish-list"></div>
+                    </div>
+
+                    <div class="eco-pane" id="kitchen-pane-buffs" role="tabpanel" hidden>
+                        <p class="card-sub">Efeitos de comida ativos no momento. Cada um some quando o tempo acaba — cozinhe de novo para manter o baque!</p>
+                        <div class="buff-list" id="buff-list"></div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- ============ MODAL: MINIGAME DE PREPARO ============ -->
+            <div id="prep-game-modal" class="modal" role="dialog" aria-modal="true" aria-label="Minigame de preparo">
+                <div class="modal-content card prep-game-content">
+                    <button class="close-modal" id="prep-quit-btn" aria-label="Abandonar o preparo">&times;</button>
+                    <div class="gather-game-hero" id="prep-game-emoji">🔪</div>
+                    <h2 class="modal-title center" id="prep-game-title">Preparando…</h2>
+                    <p class="modal-sub center" id="prep-game-sub">Capriche no método!</p>
+                    <div class="prep-game-body" id="prep-game-body"></div>
+                    <div class="gather-feedback" id="prep-feedback" aria-live="assertive"></div>
+                    <button class="primary-btn wide" id="prep-done-btn" hidden><span class="btn-label">Pronto! 🍽️</span></button>
+                </div>
+            </div>
 
             <!-- ============ MODAL: PRESENTE ============ -->
             <div id="gift-modal" class="modal" role="dialog" aria-modal="true" aria-label="Enviar presente">
@@ -1255,6 +1364,7 @@
 
 
 <script src="js/economy-data.js"></script>
+<script src="js/kitchen-data.js"></script>
 <script type="module" src="js/app.js"></script>
     <!-- ============ ÍCONES DA ARENA (SVG vetorial inline — sem emojis) ============ -->
     <svg width="0" height="0" style="position:absolute" aria-hidden="true">

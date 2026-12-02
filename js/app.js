@@ -461,6 +461,8 @@ const APPS = [
     { id: 'recipes', label: 'Livro do Artesão', icon: '📖', tile: 'tile-recipes' },
     { id: 'construction', label: 'Obras', icon: '🏗️', tile: 'tile-construction' },
     { id: 'work', label: 'Trabalho', icon: '💼', tile: 'tile-work' },
+    { id: 'farm', label: 'Fazenda', icon: '🌱', tile: 'tile-farm' },
+    { id: 'kitchen', label: 'Cozinha', icon: '🍳', tile: 'tile-kitchen' },
     { id: 'market', label: 'Mercado', icon: '🛒', tile: 'tile-market' },
     { id: 'arena', label: 'Arena', icon: '', iconSvg: 'arena-swords', tile: 'tile-arena' },
     { id: 'settings', label: 'Ajustes', icon: '⚙️', tile: 'tile-settings' },
@@ -514,7 +516,9 @@ function openApp(appId, pushHistory = true) {
     if (appId === 'chat') { setBadge('chat', 0); window.lastReadChatTimestamp = Date.now(); try { localStorage.setItem('gv_last_chat_read', String(window.lastReadChatTimestamp)); } catch { /* ignora */ } }
     if (appId === 'notifications') { setBadge('notifications', 0); renderNotificationsList(); }
 
-    if (['shop', 'inventory', 'refinery', 'construction', 'work', 'market'].includes(appId)) refreshEconomyUI();
+    if (['shop', 'inventory', 'refinery', 'construction', 'work', 'market', 'farm', 'kitchen'].includes(appId)) refreshEconomyUI();
+    if (appId === 'farm') renderFarm();
+    if (appId === 'kitchen') renderKitchen();
     if (appId === 'shop') { void fetchMarket().then(renderShopItems); }
     if (appId === 'arena') { refreshArenaUI(); startArenaPolling(); }
     if (appId === 'market') refreshMarket();
@@ -1805,11 +1809,13 @@ window.addEventListener('appinstalled', () => {
    ⚠️ A economia é autoritativa no cliente (sem servidor): dá pra trapacear
    pelo Console — vale como diversão, não como dinheiro de verdade. */
 const ECO = window.GV_ECO;
+const KIN = window.GV_KITCHEN;
 const STARTER_GOLD = 250;
 const COLLECT_CAP_MINUTES = 12 * 60; // renda acumula no máximo 12h
 const STAMINA_MAX = 100;
 const STAMINA_REGEN_MS = 20 * 1000;   // +1 energia a cada 20s
 const GATHER_STAMINA_COST = 20;       // energia por visita de coleta
+const FARM_SLOTS_MAX = 24;
 
 let economyState = null;      // { gold, inv, buildings, cosmetics, equipped, lastCollectAt, jobCd, gatherCd }
 let economyTicker = null;
@@ -1870,21 +1876,35 @@ function normalizeEconomy(d = {}) {
         arenaEvo: d.arenaEvo && typeof d.arenaEvo === 'object' ? { ...d.arenaEvo } : {},
         arenaRelics: Array.isArray(d.arenaRelics) ? d.arenaRelics.filter((x) => typeof x === 'string') : [],
         arenaRelicEquips: d.arenaRelicEquips && typeof d.arenaRelicEquips === 'object' ? { ...d.arenaRelicEquips } : {},
-        knownRecipes: Array.isArray(d.knownRecipes) ? d.knownRecipes.filter((x) => typeof x === 'string') : []
+        knownRecipes: Array.isArray(d.knownRecipes) ? d.knownRecipes.filter((x) => typeof x === 'string') : [],
+        farm: d.farm && typeof d.farm === 'object' && Array.isArray(d.farm.plots)
+            ? {
+                unlocked: Math.max(6, Math.min(24, Number(d.farm.unlocked) || 6)),
+                plots: Array.from({ length: 24 }, (_, i) => (d.farm.plots[i] && typeof d.farm.plots[i] === 'object' ? { ...d.farm.plots[i] } : null))
+            }
+            : { unlocked: 6, plots: Array(24).fill(null) },
+        food: d.food && typeof d.food === 'object' ? { ...d.food } : {},
+        dishes: d.dishes && typeof d.dishes === 'object' ? { ...d.dishes } : {},
+        oven: Array.isArray(d.oven) ? d.oven.filter((o) => o && typeof o === 'object' && typeof o.readyAt === 'number').slice(0, 6) : [],
+        buffs: Array.isArray(d.buffs) ? d.buffs.filter((b) => b && typeof b === 'object' && Number(b.expiresAt) > Date.now()) : []
     };
 }
 
 /* Energia: regenera com o tempo (+1 a cada 20s). Atualiza só em memória;
    persiste no próximo saveEconomy — Simples e suficiente. */
+const staminaCapNow = () => STAMINA_MAX + Math.round(buffValue('stamina_max'));
+const regenMsNowInner = () => (typeof hasBuff === 'function' && hasBuff('stamina_regen') ? STAMINA_REGEN_MS / 2 : STAMINA_REGEN_MS);
 function regenStamina() {
-    if (!economyState) return STAMINA_MAX;
+    if (!economyState) return staminaCapNow();
+    const cap = staminaCapNow();
+    const regenMs = regenMsNowInner();
     const now = Date.now();
     const elapsed = Math.max(0, now - (economyState.staminaAt || now));
-    const gain = Math.floor(elapsed / STAMINA_REGEN_MS);
+    const gain = Math.floor(elapsed / regenMs);
     if (gain > 0) {
-        economyState.stamina = Math.min(STAMINA_MAX, (economyState.stamina || 0) + gain);
-        economyState.staminaAt = (economyState.staminaAt || now) + gain * STAMINA_REGEN_MS;
-        if (economyState.stamina >= STAMINA_MAX) economyState.staminaAt = now;
+        economyState.stamina = Math.min(cap, (economyState.stamina || 0) + gain);
+        economyState.staminaAt = (economyState.staminaAt || now) + gain * regenMs;
+        if (economyState.stamina >= cap) economyState.staminaAt = now;
     }
     return economyState.stamina;
 }
@@ -1909,6 +1929,11 @@ async function initEconomy() {
         if (!data.arenaTree || typeof data.arenaTree !== 'object') patch.arenaTree = {};
         if (typeof data.cardFrame !== 'string') patch.cardFrame = '';
         if (!Array.isArray(data.arenaDeck)) patch.arenaDeck = [];
+        if (!data.farm || typeof data.farm !== 'object') patch.farm = { unlocked: 6, plots: Array(24).fill(null) };
+        if (!data.food || typeof data.food !== 'object') patch.food = {};
+        if (!data.dishes || typeof data.dishes !== 'object') patch.dishes = {};
+        if (!Array.isArray(data.oven)) patch.oven = [];
+        if (!Array.isArray(data.buffs)) patch.buffs = [];
         if (!data.equippedCosmetics || typeof data.equippedCosmetics !== 'object') {
             // Migração: converte o slot único antigo em slots por categoria
             const migrated = {};
@@ -2031,7 +2056,8 @@ function incomeRate() {
     if (!economyState || !ECO) return 0;
     const fromBuildings = ECO.BUILDINGS.reduce((sum, b) => sum + (economyState.buildings[b.id] || 0) * b.rate, 0);
     const fromArtifacts = ECO.ARTIFACTS.reduce((sum, a) => sum + (economyState.artifacts?.[a.id] || 0) * a.passive, 0);
-    return fromBuildings + fromArtifacts;
+    const fromFood = buffValue('income_boost');
+    return fromBuildings + fromArtifacts + fromFood;
 }
 function pendingGain() {
     if (!economyState) return 0;
@@ -2479,8 +2505,8 @@ function renderWork() {
         }).join('');
     }
     const stamina = regenStamina();
-    const countEl = $('#stamina-count'); if (countEl) countEl.textContent = String(Math.floor(stamina));
-    const fillEl = $('#stamina-fill'); if (fillEl) fillEl.style.width = `${(stamina / STAMINA_MAX) * 100}%`;
+    const countEl = $('#stamina-count'); if (countEl) countEl.textContent = `${Math.floor(stamina)}/${staminaCap()}`;
+    const fillEl = $('#stamina-fill'); if (fillEl) fillEl.style.width = `${Math.min(100, (stamina / staminaCap()) * 100)}%`;
     const gatherList = $('#gather-list');
     if (gatherList && economyState && ECO) {
         const now = Date.now();
@@ -2543,6 +2569,8 @@ function refreshEconomyUI() {
     renderCraftArea();
     renderConstruction();
     renderWork();
+    renderFarm();
+    renderKitchen();
     const book = $('#recipes-book');
     if (book && book.childElementCount) renderRecipeBook();
 }
@@ -2557,6 +2585,9 @@ function startEconomyTicker() {
         const collectBtn = $('#collect-btn');
         if (collectBtn) collectBtn.disabled = pendingGain() <= 0;
         renderWork();
+        renderFarm();
+        if (economyState && (economyState.oven || []).some((o) => o.readyAt <= Date.now())) { void ovenCollect(true, true).then(() => renderOvenPane()); } else { renderOvenPane(); }
+        renderBuffsPane();
     }, 1000);
 }
 function stopEconomyTicker() { if (economyTicker) { clearInterval(economyTicker); economyTicker = null; } }
@@ -2616,10 +2647,10 @@ async function doJob(id) {
     const job = ECO.JOBS.find((j) => j.id === id);
     if (!job || !economyState) return;
     if ((economyState.jobCd[id] || 0) > Date.now()) return;
-    const payGross = Math.floor(job.goldMin + Math.random() * (job.goldMax - job.goldMin + 1));
+    const payGross = Math.floor((job.goldMin + Math.random() * (job.goldMax - job.goldMin + 1)) * (1 + (buffValue('work_pay'))));
     const pay = await collectGain(payGross, job.name);
     addLedger('trabalho', `Trabalho: ${job.name}`, pay);
-    const jobCd = { ...economyState.jobCd, [id]: Date.now() + job.cdMinutes * 60000 };
+    const jobCd = { ...economyState.jobCd, [id]: Date.now() + job.cdMinutes * 60000 * (1 - Math.min(0.75, buffValue('work_cd'))) };
     const patch = { gold: economyState.gold + pay, jobCd };
     let bonusTxt = '';
     if (job.bonus && Math.random() < job.bonus.chance) {
@@ -2638,9 +2669,11 @@ const MASH_TIERS = [55, 35, 18];   // 3, 2, 1 materiais (antes do power do local
 const mashGame = { loc: null, taps: 0, started: false, endsAt: 0, raf: 0, over: false };
 
 const gatherWeightRoll = (loc) => {
-    const totalWeight = loc.drops.reduce((sum, d) => sum + d[1], 0);
+    const luck = buffValue('gather_luck');
+    const effWeight = (w) => (luck > 0 && Number(w) <= 5 ? Number(w) * luck : Number(w));   // faro raro destaca os achados difíceis
+    const totalWeight = loc.drops.reduce((sum, d) => sum + effWeight(d[1]), 0);
     let roll = Math.random() * totalWeight;
-    for (const [mid, weight] of loc.drops) { roll -= weight; if (roll <= 0) return mid; }
+    for (const [mid, weight] of loc.drops) { roll -= effWeight(weight); if (roll <= 0) return mid; }
     return loc.drops[0][0];
 };
 const mashEffective = () => mashGame.taps * (Number(mashGame.loc?.power) || 1);
@@ -2706,7 +2739,8 @@ async function finishMashGame() {
     const loc = mashGame.loc;
     if (!loc || !economyState) return;
     const eff = mashEffective();
-    const rolls = eff >= MASH_TIERS[0] ? 3 : eff >= MASH_TIERS[1] ? 2 : eff >= MASH_TIERS[2] ? 1 : 0;
+    const bonusRolls = Math.round(buffValue('gather_rolls'));
+    const rolls = (eff >= MASH_TIERS[0] ? 3 : eff >= MASH_TIERS[1] ? 2 : eff >= MASH_TIERS[2] ? 1 : 0) + bonusRolls;
     const picks = {};
     for (let i = 0; i < rolls; i++) {
         const mid = gatherWeightRoll(loc);
@@ -2719,7 +2753,7 @@ async function finishMashGame() {
         return `${m?.emoji || ''}${qty} ${m?.name || mid}`;
     }).join('  ');
     const staminaNow = regenStamina();
-    const gatherCd = { ...economyState.gatherCd, [loc.id]: Date.now() + (loc.cdSeconds || 120) * 1000 };
+    const gatherCd = { ...economyState.gatherCd, [loc.id]: Date.now() + (loc.cdSeconds || 120) * 1000 * (1 - Math.min(0.75, buffValue('gather_speed'))) };
     await saveEconomy({ inv, gatherCd, stamina: Math.max(0, staminaNow - GATHER_STAMINA_COST), staminaAt: Date.now() });
     const timer = $('#mash-timer'); if (timer) timer.textContent = '0.0s';
     const feedback = $('#gather-feedback');
@@ -2737,6 +2771,910 @@ function closeGatherGame(cancelled) {
     closeModal('gather-game-modal');
     renderWork();
 }
+
+/* ============================================================
+   FAZENDA 🌱 & COZINHA 🍳 (v6.0.0) — cultivo, forno, pratos, buffs
+   ============================================================ */
+const FARM_SLOTS = 24;
+const FARM_BASE_UNLOCK = 6;
+const FARM_MAX_WATER = 4;
+const FARM_PLOT_YIELD = (quality) => 2 + quality;   // ⭐→3 · ⭐⭐→4 · ⭐⭐⭐→5
+const OVEN_BASE_MS = { 1: 30 * 1000, 2: 90 * 1000, 3: 180 * 1000 };
+const OVEN_MAX_SLOTS = 6;
+const farmUnlockCost = (unlocked) => Math.round(150 * Math.pow(1.8, Math.max(0, unlocked - FARM_BASE_UNLOCK)));
+
+/* ---------- chaves compostas de qualidade (tomate@2) ---------- */
+const foodKeyOf = (id, q) => `${id}@${Math.max(1, Math.min(3, q || 1))}`;
+const parseFoodKey = (k) => { const i = String(k).lastIndexOf('@'); const id = i > 0 ? k.slice(0, i) : k; return { id, q: Math.max(1, Math.min(3, Number(k.slice(i + 1)) || 1)) }; };
+const foodCount = (id, q) => (economyState?.food?.[foodKeyOf(id, q)] || 0);
+const foodCountAll = (id) => foodCount(id, 1) + foodCount(id, 2) + foodCount(id, 3);
+const dishCount = (dishId, q) => (economyState?.dishes?.[foodKeyOf(dishId, q)] || 0);
+const starStr = (q) => '⭐'.repeat(q);
+const farmStateOf = () => {
+    const f = economyState?.farm;
+    if (f && Array.isArray(f.plots)) {
+        return { unlocked: Math.max(FARM_BASE_UNLOCK, Math.min(FARM_SLOTS, Number(f.unlocked) || FARM_BASE_UNLOCK)), plots: Array.from({ length: FARM_SLOTS }, (_, i) => (f.plots[i] && typeof f.plots[i] === 'object' ? f.plots[i] : null)) };
+    }
+    return { unlocked: FARM_BASE_UNLOCK, plots: Array(FARM_SLOTS).fill(null) };
+};
+let farmSelectedCrop = 'tomate';
+
+/* ---------- Fornalha: fila + carvão ---------- */
+async function ovenCollect(all = false, silent = false) {
+    if (!economyState) return 0;
+    const now = Date.now();
+    const oven = economyState.oven || [];
+    const ready = oven.filter((o) => o.readyAt <= now);
+    if (!ready.length) return 0;
+    const dishes = { ...(economyState.dishes || {}) };
+    const toasts = [];
+    for (const o of ready) {
+        const k = foodKeyOf(o.dishId, o.quality);
+        dishes[k] = (dishes[k] || 0) + 1;
+        const d = KIN?.KITCHEN_DISH_BY_ID?.[o.dishId];
+        if (d) toasts.push(`${d.emoji} ${d.name} ${starStr(o.quality)}`);
+    }
+    await saveEconomy({ dishes, oven: oven.filter((o) => o.readyAt > now) });
+    if (!silent) showToast(`🍽️ Saiu do forno: ${toasts.slice(0, 3).join(' · ')}${toasts.length > 3 ? ` +${toasts.length - 3}` : ''}`, 'success', 4500);
+    return ready.length;
+}
+
+/* ---------- Efeitos de comida (buffs) ---------- */
+const buffValue = (effectId) => (economyState?.buffs || []).filter((b) => b.effectId === effectId && b.expiresAt > Date.now()).reduce((sum, b) => sum + (Number(b.value) || 0), 0);
+const hasBuff = (effectId) => buffValue(effectId) > 0;
+const activeBuffs = () => (economyState?.buffs || []).filter((b) => b.expiresAt > Date.now()).sort((a, b) => a.expiresAt - b.expiresAt);
+const pruneBuffs = (list) => (Array.isArray(list) ? list : []).filter((b) => b && Number(b.expiresAt) > Date.now());
+const staminaCap = () => STAMINA_MAX + Math.round(buffValue('stamina_max'));
+const regenMsNow = () => (hasBuff('stamina_regen') ? STAMINA_REGEN_MS / 2 : STAMINA_REGEN_MS);
+
+async function eatDish(dishId, quality) {
+    const dish = KIN?.KITCHEN_DISH_BY_ID?.[dishId];
+    if (!dish || !economyState) return;
+    quality = Math.max(1, Math.min(3, Number(quality) || 1));
+    const k = foodKeyOf(dishId, quality);
+    if ((economyState.dishes?.[k] || 0) <= 0) return;
+    const eff = KIN.effectForDish(dish, quality);
+    const dishes = { ...(economyState.dishes || {}) };
+    dishes[k] -= 1;
+    if (dishes[k] <= 0) delete dishes[k];
+    const patch = { dishes };
+    if (eff.durMin > 0) {
+        patch.buffs = pruneBuffs([...(economyState.buffs || []), { effectId: eff.effectId, name: eff.name, emoji: eff.emoji, desc: eff.desc, value: eff.value, quality, expiresAt: Date.now() + eff.durMin * 60000 }]);
+    }
+    if (eff.effectId === 'stamina_refill') {
+        const now = Date.now();
+        const elapsed = Math.max(0, now - (economyState.staminaAt || now));
+        const gain = Math.floor(elapsed / regenMsNow());
+        const current = Math.min(staminaCap(), (economyState.stamina || 0) + gain);
+        patch.stamina = Math.min(staminaCap(), current + eff.value);
+        patch.staminaAt = now;
+    }
+    await saveEconomy(patch);
+    vibrate([8, 30, 8]);
+    showToast(`${eff.emoji} ${dish.name} ${starStr(quality)} — ${eff.desc}${eff.durMin ? ` por ${eff.durMin}min` : ''}!`, 'success', 4500);
+}
+
+/* ---------- Render: Fazenda ---------- */
+function renderFarm() {
+    const grid = $('#farm-plots');
+    if (!grid || !economyState || !KIN) return;
+    const goldEl = $('#farm-gold'); if (goldEl) goldEl.textContent = fmtGold(economyState.gold);
+    const f = farmStateOf();
+    const now = Date.now();
+    grid.innerHTML = f.plots.map((p, i) => {
+        if (i >= f.unlocked) {
+            return `<div class="farm-plot locked"><div class="farm-plot-emoji">🔒</div><div class="farm-plot-name">Canteiro ${i + 1}</div></div>`;
+        }
+        if (!p || !KIN.FARM_CROP_BY_ID[p.crop]) {
+            const sel = KIN.FARM_CROP_BY_ID[farmSelectedCrop];
+            return `<div class="farm-plot"><div class="farm-plot-emoji">🟫</div><div class="farm-plot-name">Vazio</div><button class="farm-plant-btn" data-farm-plant="${i}">Plantar ${sel ? sel.emoji : '🌱'}</button></div>`;
+        }
+        const c = KIN.FARM_CROP_BY_ID[p.crop];
+        const total = c.growSec * 1000;
+        const done = Math.min(1, (now - (p.plantedAt || now)) / total);
+        const ready = done >= 1;
+        const water = Math.min(FARM_MAX_WATER, Number(p.water) || 0);
+        const drops = water ? '💧'.repeat(water) : '<span class="farm-plot-stage">sem rega = ⭐</span>';
+        const stage = ready ? 'Pronto para colher!' : (done < 0.34 ? 'Brotando…' : done < 0.7 ? 'Crescendo…' : 'Quase lá…');
+        const timeTxt = ready ? '' : formatCountdown((p.plantedAt || now) + total - now);
+        const emoji = ready ? c.emoji : (done < 0.34 ? '🌱' : done < 0.7 ? '🌿' : c.emoji);
+        return `<div class="farm-plot${ready ? ' ready' : ''}">
+            <div class="farm-plot-emoji">${emoji}</div>
+            <div class="farm-plot-name">${escapeHtml(c.name)}</div>
+            <div class="farm-plot-stage">${ready ? stage : `${stage} ${timeTxt}`}</div>
+            <div class="farm-plot-water">${drops}</div>
+            <div class="farm-progress"><div class="farm-progress-fill" style="width:${Math.round(done * 100)}%"></div></div>
+            ${ready
+                ? `<button class="farm-harvest-btn" data-farm-harvest="${i}">Colher 🧺</button>`
+                : `<button class="farm-water-btn" data-farm-water="${i}" ${water >= FARM_MAX_WATER ? 'disabled' : ''}>Regar 💧 ${water}/${FARM_MAX_WATER}</button>`}
+        </div>`;
+    }).join('');
+    const cost = farmUnlockCost(f.unlocked);
+    const btn = $('#farm-expand-btn');
+    if (btn) {
+        const capped = f.unlocked >= FARM_SLOTS;
+        btn.disabled = capped;
+        btn.innerHTML = capped ? '🌟 Horta completa! (24 canteiros)' : `🔓 Abrir novo canteiro (${cost} 🪙)`;
+    }
+    const tray = $('#farm-crop-tray');
+    if (tray) {
+        tray.innerHTML = KIN.FARM_CROPS.map((c) => `<button class="farm-crop${farmSelectedCrop === c.id ? ' selected' : ''}" data-farm-crop="${c.id}"><span class="farm-crop-emoji">${c.emoji}</span><span class="farm-crop-name">${escapeHtml(c.name)}</span><span class="farm-crop-time">⏱ ${c.growSec < 120 ? `${c.growSec}s` : `${Math.round(c.growSec / 60)}min`}</span></button>`).join('');
+    }
+}
+
+async function farmPlant(idx) {
+    if (!economyState || !KIN) return;
+    const f = farmStateOf();
+    if (idx < 0 || idx >= f.unlocked || f.plots[idx]) return;
+    if (!KIN.FARM_CROP_BY_ID[farmSelectedCrop]) return;
+    f.plots[idx] = { crop: farmSelectedCrop, plantedAt: Date.now(), water: 0 };
+    await saveEconomy({ farm: f });
+    vibrate(6);
+}
+async function farmWater(idx) {
+    if (!economyState) return;
+    const f = farmStateOf();
+    const p = f.plots[idx];
+    if (!p) return;
+    const crop = KIN?.FARM_CROP_BY_ID?.[p.crop];
+    if (!crop) return;
+    if (Date.now() >= p.plantedAt + crop.growSec * 1000) { showToast('Já está no ponto — colha! 🧺', 'info'); return; }
+    const w = Math.min(FARM_MAX_WATER, (Number(p.water) || 0) + 1);
+    if (w === p.water) return;
+    f.plots[idx] = { ...p, water: w };
+    await saveEconomy({ farm: f });
+    vibrate(4);
+}
+async function farmHarvest(idx) {
+    if (!economyState || !KIN) return;
+    const f = farmStateOf();
+    const p = f.plots[idx];
+    if (!p) return;
+    const crop = KIN.FARM_CROP_BY_ID[p.crop];
+    if (!crop || Date.now() < p.plantedAt + crop.growSec * 1000) return;
+    const quality = KIN.farmQualityFor(Number(p.water) || 0);
+    const qty = FARM_PLOT_YIELD(quality);
+    const food = { ...(economyState.food || {}) };
+    const k = foodKeyOf(p.crop, quality);
+    food[k] = (food[k] || 0) + qty;
+    f.plots[idx] = null;
+    await saveEconomy({ farm: f, food });
+    vibrate([10, 40, 10]);
+    showToast(`🧺 ${qty}× ${crop.name} ${starStr(quality)}!`, 'success', 3500);
+}
+async function farmHarvestAll() {
+    if (!economyState || !KIN) return;
+    const f = farmStateOf();
+    const now = Date.now();
+    let any = false;
+    const food = { ...(economyState.food || {}) };
+    const lines = [];
+    f.plots = f.plots.map((p) => {
+        if (!p) return p;
+        const crop = KIN.FARM_CROP_BY_ID[p.crop];
+        if (!crop || now < p.plantedAt + crop.growSec * 1000) return p;
+        any = true;
+        const quality = KIN.farmQualityFor(Number(p.water) || 0);
+        const qty = FARM_PLOT_YIELD(quality);
+        const k = foodKeyOf(p.crop, quality);
+        food[k] = (food[k] || 0) + qty;
+        lines.push(`${crop.emoji}×${qty} ${starStr(quality)}`);
+        return null;
+    });
+    if (!any) { showToast('Nada maduro ainda — deixa a horta trabalhar 🌱', 'info'); return; }
+    await saveEconomy({ farm: f, food });
+    vibrate([10, 30, 10, 30, 10]);
+    showToast(`🧺 Colheita: ${lines.slice(0, 4).join(' · ')}${lines.length > 4 ? '…' : ''}`, 'success', 4000);
+}
+async function farmExpand() {
+    if (!economyState) return;
+    const f = farmStateOf();
+    if (f.unlocked >= FARM_SLOTS) return;
+    const cost = farmUnlockCost(f.unlocked);
+    if (economyState.gold < cost) { showToast(`Faltam ${fmtGold(cost - economyState.gold)} 🪙 pro próximo canteiro`, 'warn'); return; }
+    f.unlocked = f.unlocked + 1;
+    await saveEconomy({ gold: economyState.gold - cost, farm: f });
+    addLedger('fazenda', 'Novo canteiro na Fazenda', -cost);
+    vibrate([12, 40, 12]);
+    showToast(`🔓 Canteiro ${f.unlocked} aberto!`, 'success', 3500);
+}
+
+/* ---------- Render: Cozinha (bancada, fornalha, receitas, despensa, ativos) ---------- */
+let kitchenBench = [];   // pilhas { key, id, q, qty } — 1 pilha por qualidade
+const benchCounts = () => {
+    const placed = {};
+    for (const s of kitchenBench) placed[s.id] = (placed[s.id] || 0) + s.qty;
+    return placed;
+};
+const foodEntries = () => Object.entries(economyState?.food || {})
+    .map(([k, qty]) => ({ ...parseFoodKey(k), key: k, qty: Number(qty) || 0 }))
+    .filter((e) => e.qty > 0)
+    .sort((a, b) => (ECO?.MATERIAL_BY_ID?.[a.id]?.name || a.id).localeCompare(ECO?.MATERIAL_BY_ID?.[b.id]?.name || b.id) || a.q - b.q);
+const dishEntries = () => Object.entries(economyState?.dishes || {})
+    .map(([k, qty]) => ({ ...parseFoodKey(k), key: k, qty: Number(qty) || 0 }))
+    .filter((e) => e.qty > 0)
+    .sort((a, b) => {
+        const da = KIN?.KITCHEN_DISH_BY_ID?.[a.id]; const db = KIN?.KITCHEN_DISH_BY_ID?.[b.id];
+        return (db?.tier || 0) - (da?.tier || 0) || (da?.name || '').localeCompare(db?.name || '');
+    });
+const canCookDish = (dish) => {
+    if (!dish) return { ok: false, missing: '?' };
+    const missing = [];
+    for (const ing of dish.ingredients) {
+        const have = foodCountAll(ing.id);
+        if (have < ing.qty) missing.push(`${ECO?.MATERIAL_BY_ID?.[ing.id]?.emoji || ''}${(ing.qty - have)} ${ECO?.MATERIAL_BY_ID?.[ing.id]?.name || ing.id}`);
+    }
+    return { ok: missing.length === 0, missing: missing.join(', ') };
+};
+function benchMatches() {
+    if (!KIN) return [];
+    const placed = benchCounts();
+    if (!Object.keys(placed).length) return [];
+    const out = [];
+    for (const dish of KIN.KITCHEN_DISHES) {
+        const req = {};
+        for (const ing of dish.ingredients) req[ing.id] = (req[ing.id] || 0) + ing.qty;
+        const keys = new Set([...Object.keys(placed), ...Object.keys(req)]);
+        let ok = true;
+        for (const k of keys) { if ((placed[k] || 0) !== (req[k] || 0)) { ok = false; break; } }
+        if (ok) out.push(dish);
+    }
+    return out.sort((a, b) => b.tier - a.tier || a.name.localeCompare(b.name));
+}
+let kitchenPickedDish = null;
+
+/* Adiciona 1 unidade à pilha da grade (respeitando a despensa real) */
+function benchAdd(key) {
+    if (!economyState) return;
+    const e = parseFoodKey(key);
+    const avail = foodCount(e.id, e.q);
+    if (avail < 1) { showToast('Acabou esse ingrediente na despensa 🧺', 'warn'); return; }
+    const stack = kitchenBench.find((st) => st.key === key);
+    if (stack) {
+        if (stack.qty >= Math.min(avail, 20)) { showToast('Esse é todo o seu estoque 😄', 'info'); return; }
+        stack.qty += 1;
+    } else {
+        if (kitchenBench.length >= 9) { showToast('Grade cheia! (9 pilhas diferentes)', 'warn'); return; }
+        kitchenBench.push({ key, id: e.id, q: e.q, qty: 1 });
+    }
+    renderKitchen();
+}
+
+function renderKitchen() {
+    if (!economyState || !KIN) return;
+    /* --- bancada --- */
+    const grid = $('#kitchen-craft-grid');
+    if (grid) {
+        const cells = kitchenBench.slice(0, 9);
+        grid.innerHTML = Array.from({ length: 9 }, (_, i) => {
+            const s = cells[i];
+            if (!s) return `<div class="craft-cell empty" data-kitchen-cell="${i}" aria-label="Célula vazia"></div>`;
+            const m = ECO?.MATERIAL_BY_ID?.[s.id];
+            return `<button class="craft-cell filled" data-kitchen-cell="${i}" aria-label="Remover um ${m?.name || s.id}"><span class="craft-cell-emoji">${m?.emoji || '❓'}</span>${s.qty > 1 ? `<span class="craft-cell-qty">${s.qty}</span>` : ''}<span class="kitchen-q">${'★'.repeat(s.q)}</span></button>`;
+        }).join('');
+    }
+    const matches = benchMatches();
+    if (kitchenPickedDish && !matches.some((d) => d.id === kitchenPickedDish)) kitchenPickedDish = null;
+    if (!kitchenPickedDish && matches.length) kitchenPickedDish = matches[0].id;
+    const picked = matches.find((d) => d.id === kitchenPickedDish) || null;
+    const resultEl = $('#kitchen-result');
+    const resultName = $('#kitchen-result-name');
+    const resultEff = $('#kitchen-result-effect');
+    if (resultEl) resultEl.innerHTML = picked ? `<span class="craft-result-emoji">${picked.emoji}</span>` : '<span class="craft-result-empty">?</span>';
+    if (resultName) resultName.textContent = picked ? `${picked.name} ${KIN.TIER_LABEL[picked.tier] ? '' : ''}`.trim() : (matches.length ? `${matches.length} receitas fecham!` : 'sem receita');
+    if (resultEff) resultEff.textContent = picked ? `${KIN.TIER_LABEL[picked.tier]} · ${KIN.PREP_METHODS[picked.prep].emoji} ${KIN.PREP_METHODS[picked.prep].name}` : '';
+    const cookBtn = $('#kitchen-cook-btn');
+    if (cookBtn) cookBtn.disabled = !picked;
+    const matchList = $('#kitchen-match-list');
+    if (matchList) {
+        matchList.innerHTML = matches.length > 1
+            ? `<div class="craft-match" style="border-style:dashed"><span>${matches.length} pratos fecham com esses ingredientes — toque para escolher:</span></div>` + matches.slice(0, 6).map((d) => `<div class="craft-match"><span class="craft-match-emoji">${d.emoji}</span><span><strong>${escapeHtml(d.name)}</strong><br><small>${KIN.TIER_LABEL[d.tier]}</small></span><button class="chip-btn${d.id === kitchenPickedDish ? ' accent' : ''}" data-match-pick="${d.id}">${d.id === kitchenPickedDish ? 'Escolhido ✔' : 'Escolher'}</button></div>`).join('')
+            : '';
+    }
+    const tray = $('#kitchen-tray');
+    if (tray) {
+        const entries = foodEntries();
+        tray.innerHTML = entries.length
+            ? entries.map((e) => { const m = ECO?.MATERIAL_BY_ID?.[e.id]; return `<button class="craft-tray-item kitchen-tray-item" data-kitchen-tray="${e.key}"><span class="craft-tray-emoji">${m?.emoji || '❓'}</span><span class="craft-tray-name">${escapeHtml(m?.name || e.id)}</span><span class="craft-tray-qty">×${e.qty}</span><span class="kitchen-q">${'★'.repeat(e.q)}</span></button>`; }).join('')
+            : '<p class="inv-empty">Despensa vazia! Plante na Fazenda 🌱 ou ganhe insumos no Trabalho 💼.</p>';
+    }
+    /* --- fornalha --- */
+    renderOvenPane();
+    /* --- receitas --- */
+    renderRecipesGrid();
+    /* --- despensa --- */
+    renderPantry();
+    /* --- ativos --- */
+    renderBuffsPane();
+}
+
+function renderOvenPane() {
+    const list = $('#oven-list');
+    if (!list || !economyState || !KIN) return;
+    const oven = economyState.oven || [];
+    const coal = matQty('carvao_vegetal');
+    const coalCount = $('#oven-coal-count'); if (coalCount) coalCount.textContent = `${coal} 🪵`;
+    const coalBtn = $('#oven-coal-btn'); if (coalBtn) coalBtn.disabled = coal < 1 || !oven.length;
+    if (!oven.length) {
+        list.innerHTML = '<div class="oven-empty">A fornalha está vazia. Cozinhe algo na bancada 🔪 — tudo passa por aqui antes de ir pra despensa!</div>';
+        return;
+    }
+    const now = Date.now();
+    list.innerHTML = oven.map((o, i) => {
+        const d = KIN.KITCHEN_DISH_BY_ID[o.dishId];
+        const total = Math.max(1, (o.totalMs || 60000));
+        const remaining = Math.max(0, o.readyAt - now);
+        const pct = Math.min(100, Math.round((1 - remaining / total) * 100));
+        const ready = remaining <= 0;
+        return `<div class="oven-card${ready ? ' oven-card-ready' : ''}"><span class="oven-card-emoji">${d?.emoji || '🍽️'}</span><div class="oven-card-main"><div class="oven-card-name">${escapeHtml(d?.name || String(o.dishId))} ${starStr(Math.max(1, Math.min(3, Number(o.quality) || 1)))}</div><div class="oven-card-time">${ready ? 'Pronto! 🎉' : `Assando… ${formatCountdown(remaining)}`}</div><div class="oven-progress"><div class="oven-progress-fill" style="width:${pct}%"></div></div></div>${ready ? `<button class="farm-harvest-btn" style="width:auto" data-oven-collect="1">Retirar 🍽️</button>` : ''}</div>`;
+    }).join('');
+}
+
+let recipeFilter = { q: '', family: '' };
+function renderRecipesGrid() {
+    const grid = $('#kitchen-recipe-grid');
+    if (!grid || !KIN) return;
+    const sel = $('#recipes-family-filter');
+    if (sel && !sel.dataset.built) {
+        sel.dataset.built = '1';
+        sel.innerHTML = '<option value="">✨ Todos os efeitos</option>' + KIN.KITCHEN_EFFECT_IDS.map((id) => `<option value="${id}">${KIN.KITCHEN_EFFECTS[id].emoji} ${escapeHtml(KIN.KITCHEN_EFFECTS[id].name)}</option>`).join('');
+    }
+    const q = (recipeFilter.q || '').trim().toLowerCase();
+    const fam = recipeFilter.family || '';
+    const filtered = KIN.KITCHEN_DISHES.filter((d) => (!fam || d.family === fam) && (!q || d.name.toLowerCase().includes(q) || d.ingredients.some((i) => (ECO?.MATERIAL_BY_ID?.[i.id]?.name || '').toLowerCase().includes(q))));
+    const countEl = $('#kitchen-recipe-count'); if (countEl) countEl.textContent = `${filtered.length} de ${KIN.KITCHEN_DISHES.length} receitas`;
+    grid.innerHTML = filtered.map((d) => {
+        const check = canCookDish(d);
+        const famInfo = KIN.KITCHEN_EFFECTS[d.family];
+        const ingChips = d.ingredients.map((i) => {
+            const have = foodCountAll(i.id);
+            const m = ECO?.MATERIAL_BY_ID?.[i.id];
+            return `<span class="recipe-ing ${have >= i.qty ? 'ok' : 'missing'}" title="${escapeHtml(m?.name || i.id)}">${m?.emoji || '?'} ${have}/${i.qty}</span>`;
+        }).join('');
+        return `<div class="recipe-card"><span class="recipe-card-emoji">${d.emoji}</span><div class="recipe-card-main"><span class="recipe-card-name">${escapeHtml(d.name)}</span><span class="recipe-card-tier">${KIN.TIER_LABEL[d.tier]}</span><span class="recipe-card-effect">${famInfo.emoji} ${escapeHtml(famInfo.name)}</span><span class="recipe-card-ings">${ingChips}</span><span class="recipe-prep-tag">${KIN.PREP_METHODS[d.prep].emoji} ${escapeHtml(KIN.PREP_METHODS[d.prep].name)}</span></div><button class="recipe-cook-btn" data-kitchen-cook="${d.id}" ${check.ok ? '' : 'disabled'} title="${check.ok ? 'Preparar este prato' : `Faltam: ${escapeHtml(check.missing)}`}">Cozinhar</button></div>`;
+    }).join('') || '<p class="inv-empty">Nada encontrado com esse filtro 🔍</p>';
+}
+
+function renderPantry() {
+    const pantry = $('#pantry-grid');
+    if (!pantry || !economyState || !KIN) return;
+    const entries = foodEntries();
+    pantry.innerHTML = entries.length
+        ? entries.map((e) => { const m = ECO?.MATERIAL_BY_ID?.[e.id]; return `<div class="inv-cell" title="${escapeHtml(m?.name || e.id)} · ${e.q} estrela${e.q > 1 ? 's' : ''}"><span class="inv-emoji">${m?.emoji || '❓'}</span><span class="inv-name">${escapeHtml(m?.name || e.id)}</span><span class="inv-qty">×${e.qty} <span class="pantry-q">${'★'.repeat(e.q)}</span></span></div>`; }).join('')
+        : '<p class="inv-empty">Sem ingredientes — plante algo na Fazenda 🌱</p>';
+    const list = $('#dish-list');
+    if (list) {
+        const dishes = dishEntries();
+        list.innerHTML = dishes.length
+            ? dishes.map((e) => {
+                const d = KIN.KITCHEN_DISH_BY_ID[e.id];
+                if (!d) return '';
+                const eff = KIN.effectForDish(d, e.q);
+                return `<div class="dish-card"><span class="dish-emoji">${d.emoji}</span><div class="dish-main"><div class="dish-name">${escapeHtml(d.name)} <span class="dish-quality">${starStr(e.q)} ×${e.qty}</span></div><div class="dish-effect">${eff.emoji} ${escapeHtml(eff.desc)}${eff.durMin ? ` · ${eff.durMin}min` : ''}</div></div><button class="dish-eat-btn" data-eat-dish="${e.id}" data-eat-quality="${e.q}">Comer 🍽️</button></div>`;
+            }).join('')
+            : '<p class="inv-empty">Nenhum prato pronto — cozinhe algo! 🍳</p>';
+    }
+}
+
+function renderBuffsPane() {
+    const list = $('#buff-list');
+    if (!list || !economyState) return;
+    const buffs = activeBuffs();
+    list.innerHTML = buffs.length
+        ? buffs.map((b) => `<div class="buff-card"><span class="buff-emoji">${escapeHtml(String(b.emoji || '✨'))}</span><div class="buff-main"><div class="buff-name">${escapeHtml(String(b.name || 'Efeito'))} ${starStr(Math.max(1, Math.min(3, Number(b.quality) || 1)))}</div><div class="buff-desc">${escapeHtml(String(b.desc || ''))}</div><div class="buff-time">⏱ acaba em ${formatCountdown(Math.max(0, Number(b.expiresAt) - Date.now()))}</div></div></div>`).join('')
+        : '<div class="oven-empty">Nenhum efeito ativo. Coma algo gostoso 😋</div>';
+}
+
+/* ---------- Consumo de ingredientes (usa o mais simples primeiro) ---------- */
+function consumeForDish(dish) {
+    for (const ing of dish.ingredients) if (foodCountAll(ing.id) < ing.qty) return null;
+    const food = { ...(economyState.food || {}) };
+    const consumedQ = [];
+    for (const ing of dish.ingredients) {
+        let need = ing.qty;
+        for (const q of [1, 2, 3]) {
+            if (need <= 0) break;
+            const k = foodKeyOf(ing.id, q);
+            const have = food[k] || 0;
+            const take = Math.min(have, need);
+            if (take > 0) {
+                for (let i = 0; i < take; i++) consumedQ.push(q);
+                food[k] = have - take;
+                if (food[k] <= 0) delete food[k];
+                need -= take;
+            }
+        }
+    }
+    const avg = consumedQ.reduce((a, b) => a + b, 0) / Math.max(1, consumedQ.length);
+    return { food, quality: Math.max(1, Math.min(3, Math.round(avg))) };
+}
+
+function startKitchenCook(dishId) {
+    const dish = KIN?.KITCHEN_DISH_BY_ID?.[dishId];
+    if (!dish || !economyState) return;
+    if ((economyState.oven || []).length >= OVEN_MAX_SLOTS) { showToast('Fornalha cheia! Retire os pratos antes de cozinhar mais 🔥', 'warn'); return; }
+    const check = canCookDish(dish);
+    if (!check.ok) { showToast(`Faltam: ${check.missing}`, 'warn'); return; }
+    openPrepGame(dish);
+}
+
+/* ============================================================
+   OS 10 MINIGAMES DE PREPARO 🔪 — um por método de preparo
+   ============================================================ */
+const prepGame = { dish: null, raf: 0, timers: [], finalScore: 0, over: false };
+const prepClearTimers = () => { prepGame.timers.forEach((t) => { clearInterval(t); clearTimeout(t); }); prepGame.timers = []; cancelAnimationFrame(prepGame.raf); };
+const prepSetFeedback = (txt, cls) => { const el = $('#prep-feedback'); if (el) { el.textContent = txt; el.className = `gather-feedback ${cls || ''}`; } };
+const prepSetBody = (html) => { const el = $('#prep-game-body'); if (el) el.innerHTML = html; };
+const prepSetSub = (txt) => { const el = $('#prep-game-sub'); if (el) el.textContent = txt; };
+const clamp01 = (v) => Math.max(0, Math.min(1, v));
+
+function openPrepGame(dish) {
+    const method = KIN.PREP_METHODS[dish.prep];
+    prepGame.dish = dish;
+    prepGame.over = false;
+    prepGame.finalScore = 0;
+    prepClearTimers();
+    const emojiEl = $('#prep-game-emoji'); if (emojiEl) emojiEl.textContent = method.emoji;
+    const titleEl = $('#prep-game-title'); if (titleEl) titleEl.textContent = method.name;
+    prepSetSub(`${dish.name} — ${method.desc}`);
+    prepSetFeedback('Capricha, chef! 👨‍🍳', '');
+    const doneBtn = $('#prep-done-btn'); if (doneBtn) doneBtn.hidden = true;
+    openModal('prep-game-modal');
+    ({ rapido: prepStartRapido, ponto: prepStartPonto, sequencia: prepStartSequencia, whac: prepStartWhac, balanca: prepStartBalanca, memoria: prepStartMemoria, fatiar: prepStartFatiar, encher: prepStartEncher, reflexo: prepStartReflexo, ritmo: prepStartRitmo }[dish.prep] || prepStartRapido)();
+}
+
+function closePrepGame(cancelled) {
+    prepClearTimers();
+    if (cancelled && prepGame.dish && !prepGame.over) showToast('Preparo abandonado — ingredientes intactos 🧺', 'info');
+    prepGame.dish = null;
+    prepGame.over = false;
+    closeModal('prep-game-modal');
+}
+
+function prepFinish(score) {
+    prepClearTimers();
+    prepGame.over = true;
+    prepGame.finalScore = clamp01(score);
+    const pct = Math.round(prepGame.finalScore * 100);
+    const dish = prepGame.dish;
+    let big, title, cls;
+    if (prepGame.finalScore >= 0.75) { big = '🥘'; title = `Prato PERFEITO! (${pct}%)`; cls = 'good'; }
+    else if (prepGame.finalScore >= 0.4) { big = '😋'; title = `Ficou bom! (${pct}%)`; cls = 'good'; }
+    else { big = '🗑️'; title = `Desastre… (${pct}%)`; cls = 'miss'; }
+    prepSetBody(`<div class="prep-score" style="font-size:54px;line-height:1">${big}</div><div class="prep-score">${title}</div><p class="prep-hold-hint">${prepGame.finalScore >= 0.4 ? `${dish.emoji} ${escapeHtml(dish.name)} vai pra fornalha!` : 'A fornalha não tem pena de quem erra a receita… os ingredientes foram pro lixo.'}</p>`);
+    prepSetFeedback(prepGame.finalScore >= 0.75 ? 'Mão de mestre! 👨‍🍳' : prepGame.finalScore >= 0.4 ? 'Dá pro gasto 😅' : 'Vai ter que cozinhar de novo…', cls);
+    const doneBtn = $('#prep-done-btn');
+    if (doneBtn) { doneBtn.hidden = false; doneBtn.querySelector('.btn-label').textContent = prepGame.finalScore >= 0.4 ? 'Mandar pra fornalha 🔥' : 'Limpar a bagunça 🧽'; }
+}
+
+async function finishPrepCook() {
+    const dish = prepGame.dish;
+    const score = prepGame.finalScore;
+    if (!dish || !economyState) { closePrepGame(false); return; }
+    if (score < 0.4) {
+        const consumed = consumeForDish(dish);
+        if (consumed) await saveEconomy({ food: consumed.food });
+        kitchenBench = [];
+        kitchenPickedDish = null;
+        closePrepGame(false);
+        renderKitchen();
+        showToast('😖 Os ingredientes foram pro lixo. Respira e tenta de novo!', 'error', 4000);
+        return;
+    }
+    const consumed = consumeForDish(dish);
+    if (!consumed) { showToast('Ops — os ingredientes acabaram no meio do preparo!', 'error'); closePrepGame(false); renderKitchen(); return; }
+    const timeMs = OVEN_BASE_MS[dish.tier] || 60000;
+    kitchenBench = [];
+    kitchenPickedDish = null;
+    if ((economyState.oven || []).length >= OVEN_MAX_SLOTS) {
+        const dishes = { ...(economyState.dishes || {}) };
+        const k = foodKeyOf(dish.id, consumed.quality);
+        dishes[k] = (dishes[k] || 0) + 1;
+        await saveEconomy({ food: consumed.food, dishes });
+        closePrepGame(false);
+        renderKitchen();
+        showToast(`🍽️ Fornalha cheia — ${dish.name} foi direto pra despensa!`, 'success', 4000);
+        return;
+    }
+    const oven = [...(economyState.oven || []), { dishId: dish.id, quality: consumed.quality, readyAt: Date.now() + timeMs, totalMs: timeMs }];
+    await saveEconomy({ food: consumed.food, oven });
+    closePrepGame(false);
+    renderKitchen();
+    vibrate([12, 40, 12]);
+    showToast(`🔥 ${dish.name} ${starStr(consumed.quality)} na Fornalha! Fica pronto em ${Math.round(timeMs / 1000)}s`, 'success', 4500);
+}
+
+/* ---------- 1) Picar na Tábua (clique frenético) ---------- */
+function prepStartRapido() {
+    const DUR = 8;
+    let taps = 0;
+    const endsAt = Date.now() + DUR * 1000;
+    prepSetBody(`<button class="prep-big-btn" id="pg-mash" aria-label="Pique!">🔪</button><div class="prep-score"><strong id="pg-taps">0</strong> cortes · <span id="pg-time">${DUR}.0</span>s</div><div class="prep-bar"><div class="prep-bar-fill" id="pg-fill" style="width:0%"></div></div>`);
+    const tapsEl = $('#pg-taps'); const fill = $('#pg-fill'); const timeEl = $('#pg-time');
+    $('#pg-mash').addEventListener('pointerdown', () => { taps += 1; vibrate(4); if (tapsEl) tapsEl.textContent = String(taps); if (fill) fill.style.width = `${Math.min(100, (taps / 34) * 100)}%`; });
+    const t = setInterval(() => {
+        const left = Math.max(0, endsAt - Date.now());
+        if (timeEl) timeEl.textContent = (left / 1000).toFixed(1);
+        if (left <= 0) prepFinish(Math.min(1, taps / 34));
+    }, 100);
+    prepGame.timers.push(t);
+}
+
+/* ---------- 2) Ponto Perfeito (pare no verde) ---------- */
+function prepStartPonto() {
+    const center = 28 + Math.random() * 44;   // 28–72%
+    const half = 12;
+    let pos = 4, dir = 1, last = performance.now();
+    prepSetBody(`<div class="prep-bar" style="height:44px"><div class="prep-bar-zone" style="left:${center - half}%;width:${half * 2}%"></div><div class="prep-bar-marker" id="pg-marker" style="left:4%"></div></div><div class="prep-score">Pare o indicador no <strong>verde</strong>!</div><button class="primary-btn wide" id="pg-stop"><span class="btn-label">PARAR! 🛑</span></button>`);
+    const marker = $('#pg-marker');
+    const loop = (now) => {
+        if (prepGame.over) return;
+        const dt = Math.min(0.05, (now - last) / 1000); last = now;
+        pos += dir * dt * 95;
+        if (pos >= 98) { pos = 98; dir = -1; } else if (pos <= 2) { pos = 2; dir = 1; }
+        if (marker) marker.style.left = `${pos}%`;
+        prepGame.raf = requestAnimationFrame(loop);
+    };
+    prepGame.raf = requestAnimationFrame(loop);
+    $('#pg-stop').addEventListener('click', () => {
+        const d = Math.abs(pos - center);
+        prepFinish(d <= half ? 1 : Math.max(0, 1 - (d - half) / (60 - half)));
+    });
+    const t = setTimeout(() => { if (!prepGame.over) { const d = Math.abs(pos - center); prepFinish(d <= half ? 1 : Math.max(0, 1 - (d - half) / (60 - half))); } }, 15000);
+    prepGame.timers.push(t);
+}
+
+/* ---------- 3) Receita de Cor (sequência de passos) ---------- */
+function prepStartSequencia() {
+    const STEPS = ['🔪', '🔥', '🧂', '🧄', '🫑', '🍳', '🧅', '🍋'];
+    const len = (prepGame.dish?.tier || 1) + 3;
+    const seq = Array.from({ length: len }, () => STEPS[Math.floor(Math.random() * STEPS.length)]);
+    let idx = 0, mistakes = 0, showing = true;
+    prepSetBody(`<div class="prep-row" id="pg-seqk-view" style="font-size:30px;min-height:44px">${seq.map(() => '❔').join(' ')}</div><div class="prep-row" id="pg-seqk-chips" hidden>${STEPS.map((s) => `<button class="prep-chip" data-seq="${s}">${s}</button>`).join('')}</div><div class="prep-score" id="pg-seqk-status">Decorando a ordem do chef…</div>`);
+    const view = $('#pg-seqk-view'); const chips = $('#pg-seqk-chips'); const status = $('#pg-seqk-status');
+    // revela um a um
+    let reveal = 0;
+    const rt = setInterval(() => {
+        if (reveal < seq.length) {
+            view.innerHTML = seq.map((s, i) => (i <= reveal ? s : '❔')).join(' ');
+            reveal += 1;
+        } else {
+            clearInterval(rt);
+            showing = false;
+            chips.hidden = false;
+            if (status) status.textContent = 'Agora repita a sequência!';
+            view.innerHTML = seq.map(() => '❔').join(' ');
+        }
+    }, 620);
+    prepGame.timers.push(rt);
+    chips.addEventListener('click', (e) => {
+        if (showing || prepGame.over) return;
+        const btn = e.target.closest('[data-seq]'); if (!btn) return;
+        const s = btn.dataset.seq;
+        if (s === seq[idx]) {
+            idx += 1;
+            btn.classList.add('right'); setTimeout(() => btn.classList.remove('right'), 220);
+            view.innerHTML = seq.map((v, i) => (i < idx ? v : '❔')).join(' ');
+            if (idx >= seq.length) prepFinish(Math.max(0, (len - mistakes) / len));
+        } else {
+            mistakes += 1;
+            btn.classList.add('wrong'); setTimeout(() => btn.classList.remove('wrong'), 300);
+            vibrate(30);
+        }
+    });
+    const t = setTimeout(() => { if (!prepGame.over) prepFinish(Math.max(0, (idx - mistakes) / len)); }, 30000);
+    prepGame.timers.push(t);
+}
+
+/* ---------- 4) Só Ingrediente Bom (toque rápido, fuja do podre) ---------- */
+function prepStartWhac() {
+    const good = ['🍅', '🧅', '🧄', '🥕', '🥩', '🧀', '🍓', '🍌'];
+    const bad = ['🦠', '🪰', '💀'];
+    let hits = 0, misses = 0, spawned = 0;
+    const CELLS = 9, TOTAL = 14, DUR = 14;
+    prepSetBody(`<div class="prep-score">Toque no <strong>bom</strong>, fuja do <strong>podre</strong>! 🤢</div><div class="prep-row" style="display:grid;grid-template-columns:repeat(3,64px);gap:8px" id="pg-whac-grid">${Array.from({ length: CELLS }, (_, i) => `<button class="prep-chip" data-cell="${i}" style="width:64px;height:64px"></button>`).join('')}</div><div class="prep-score">Acertos: <strong id="pg-whac-hits">0</strong> · Erros: <strong id="pg-whac-miss">0</strong></div>`);
+    const grid = $('#pg-whac-grid');
+    const hitEl = $('#pg-whac-hits'); const missEl = $('#pg-whac-miss');
+    const cellEls = [...grid.querySelectorAll('[data-cell]')];
+    const active = new Map();   // cellIdx -> 'good' | 'bad'
+    const spawn = () => {
+        if (spawned >= TOTAL) return;
+        const free = cellEls.map((el, i) => ({ el, i })).filter(({ i }) => !active.has(i));
+        if (!free.length) return;
+        spawned += 1;
+        const { el, i } = free[Math.floor(Math.random() * free.length)];
+        const isBad = Math.random() < 0.3;
+        active.set(i, isBad ? 'bad' : 'good');
+        el.textContent = isBad ? bad[Math.floor(Math.random() * bad.length)] : good[Math.floor(Math.random() * good.length)];
+        setTimeout(() => { if (active.get(i)) { active.delete(i); el.textContent = ''; } }, 1050);
+    };
+    const si = setInterval(spawn, 720);
+    prepGame.timers.push(si);
+    grid.addEventListener('click', (e) => {
+        const el = e.target.closest('[data-cell]'); if (!el) return;
+        const i = Number(el.dataset.cell);
+        const kind = active.get(i);
+        if (!kind) return;
+        active.delete(i);
+        el.textContent = '';
+        if (kind === 'good') { hits += 1; el.classList.add('right'); setTimeout(() => el.classList.remove('right'), 200); }
+        else { misses += 1; el.classList.add('wrong'); setTimeout(() => el.classList.remove('wrong'), 250); }
+        if (hitEl) hitEl.textContent = String(hits);
+        if (missEl) missEl.textContent = String(misses);
+        vibrate(4);
+    });
+    const end = setTimeout(() => prepFinish(clamp01((hits - misses * 1.5) / 7)), DUR * 1000);
+    prepGame.timers.push(end);
+}
+
+/* ---------- 5) Equilíbrio do Chef (agulha na zona verde) ---------- */
+function prepStartBalanca() {
+    const DUR = 12;
+    let pos = 0, vel = 0, inZone = 0, elapsed = 0, last = performance.now();
+    prepSetBody(`<div class="prep-bar" style="height:44px"><div class="prep-bar-zone" style="left:33.5%;width:33%"></div><div class="prep-bar-marker" id="pg-needle" style="left:50%"></div></div><div class="prep-score">Equilibre a panela <strong id="pg-bal-time">${DUR}.0</strong>s</div><div class="prep-row"><button class="big-tap-btn" id="pg-left" aria-label="Inclinar para a esquerda">⬅️</button><button class="big-tap-btn" id="pg-right" aria-label="Inclinar para a direita">➡️</button></div>`);
+    const needle = $('#pg-needle'); const timeEl = $('#pg-bal-time');
+    const impulse = (dir) => { vel += dir * 0.16; vibrate(3); };
+    $('#pg-left').addEventListener('click', () => impulse(-1));
+    $('#pg-right').addEventListener('click', () => impulse(1));
+    const loop = (now) => {
+        if (prepGame.over) return;
+        const dt = Math.min(0.05, (now - last) / 1000); last = now; elapsed += dt;
+        vel += (Math.random() - 0.5) * 0.24;
+        pos += vel; vel *= 0.9; pos *= 0.99;
+        pos = Math.max(-1, Math.min(1, pos));
+        if (Math.abs(pos) <= 0.33) inZone += dt;
+        if (needle) needle.style.left = `${(pos + 1) / 2 * 100}%`;
+        if (timeEl) timeEl.textContent = Math.max(0, DUR - elapsed).toFixed(1);
+        if (elapsed >= DUR) { prepFinish(inZone / DUR); return; }
+        prepGame.raf = requestAnimationFrame(loop);
+    };
+    prepGame.raf = requestAnimationFrame(loop);
+}
+
+/* ---------- 6) Memória do Sabor (pares) ---------- */
+function prepStartMemoria() {
+    const pool = ['🍅', '🧀', '🥩', '🍓', '🧄', '🧅', '🐟', '🍋'];
+    const chosen = pool.slice(0, 4);
+    const cards = [...chosen, ...chosen].sort(() => Math.random() - 0.5);
+    let open = [], matched = 0, lock = false, mistakes = 0;
+    const DUR = 45;
+    prepSetBody(`<div class="prep-memo-grid" id="pg-memo">${cards.map((c, i) => `<button class="prep-memo-card" data-idx="${i}" data-val="${c}">❔</button>`).join('')}</div><div class="prep-score">Pares: <strong id="pg-memo-pairs">0</strong>/4 · <span id="pg-memo-time">${DUR}s</span></div>`);
+    const grid = $('#pg-memo');
+    const pairEl = $('#pg-memo-pairs'); const timeEl = $('#pg-memo-time');
+    let left = DUR;
+    const t = setInterval(() => {
+        left -= 1;
+        if (timeEl) timeEl.textContent = `${Math.max(0, left)}s`;
+        if (left <= 0) { clearInterval(t); prepFinish((matched / 4) * (mistakes <= 2 ? 1 : 0.85)); }
+    }, 1000);
+    prepGame.timers.push(t);
+    grid.addEventListener('click', (e) => {
+        const card = e.target.closest('.prep-memo-card');
+        if (!card || lock || card.classList.contains('matched') || card.classList.contains('open') || prepGame.over) return;
+        card.classList.add('open');
+        card.textContent = card.dataset.val;
+        open.push(card);
+        if (open.length === 2) {
+            const [a, b] = open;
+            if (a.dataset.val === b.dataset.val) {
+                a.classList.add('matched'); b.classList.add('matched');
+                matched += 1; open = [];
+                if (pairEl) pairEl.textContent = String(matched);
+                if (matched === 4) { clearInterval(t); prepFinish(mistakes <= 2 ? 1 : 0.9); }
+            } else {
+                mistakes += 1; lock = true;
+                setTimeout(() => { a.classList.remove('open'); b.classList.remove('open'); a.textContent = '❔'; b.textContent = '❔'; open = []; lock = false; }, 700);
+            }
+        }
+    });
+}
+
+/* ---------- 7) Fatiar Fino (corte no risco) ---------- */
+function prepStartFatiar() {
+    const STRIPS = 5;
+    let strip = 0, scoreSum = 0;
+    let blade = 2, dir = 1, target = 50, last = performance.now();
+    const speedFor = (n) => 70 + n * 16;
+    const newTarget = () => { target = 15 + Math.random() * 70; };
+    newTarget();
+    prepSetBody(`<div class="prep-score">Tira <strong id="pg-strip">1</strong>/${STRIPS} — corte no risco amarelo!</div><div class="prep-bar" style="height:26px"><div class="prep-bar-line" id="pg-line" style="left:${target}%"></div><div class="prep-bar-marker" id="pg-blade" style="left:2%;background:#fb7185;box-shadow:0 0 8px #fb7185"></div></div><button class="primary-btn wide" id="pg-cut"><span class="btn-label">CORTE! ✂️</span></button>`);
+    const bladeEl = $('#pg-blade'); const lineEl = $('#pg-line'); const stripEl = $('#pg-strip');
+    const loop = (now) => {
+        if (prepGame.over) return;
+        const dt = Math.min(0.05, (now - last) / 1000); last = now;
+        blade += dir * dt * speedFor(strip);
+        if (blade >= 98) { blade = 98; dir = -1; } else if (blade <= 2) { blade = 2; dir = 1; }
+        if (bladeEl) bladeEl.style.left = `${blade}%`;
+        prepGame.raf = requestAnimationFrame(loop);
+    };
+    prepGame.raf = requestAnimationFrame(loop);
+    $('#pg-cut').addEventListener('click', () => {
+        if (prepGame.over) return;
+        const d = Math.abs(blade - target);
+        scoreSum += clamp01(1 - d / 55);
+        strip += 1;
+        vibrate(5);
+        if (strip >= STRIPS) { prepFinish(scoreSum / STRIPS); return; }
+        if (stripEl) stripEl.textContent = String(strip + 1);
+        newTarget(); if (lineEl) lineEl.style.left = `${target}%`;
+    });
+}
+
+/* ---------- 8) No Ponto da Panela (encher até a marca) ---------- */
+function prepStartEncher() {
+    const ROUNDS = 3;
+    let round = 0, scores = [], fill = 0, holding = false, target = 75, last = performance.now();
+    const rateFor = (r) => 17 + r * 7 + Math.random() * 6;
+    let rate = rateFor(0);
+    const newTarget = () => { target = 62 + Math.random() * 20 + round * 4; };
+    newTarget();
+    prepSetBody(`<div class="prep-score">Rodada <strong id="pg-round">1</strong>/${ROUNDS} — encha até a marca, sem passar!</div><div class="prep-bar" style="height:44px"><div class="prep-bar-fill" id="pg-fill8" style="width:0%;background:linear-gradient(90deg,#fbbf24,#f97316)"></div><div class="prep-bar-line" id="pg-line8" style="left:${target}%"></div></div><button class="big-tap-btn" id="pg-hold" aria-label="Segure para encher">🫗</button><div class="prep-hold-hint">SEGURE o botão e SOLTE na linha!</div>`);
+    const fillEl = $('#pg-fill8'); const lineEl = $('#pg-line8'); const roundEl = $('#pg-round'); const holdBtn = $('#pg-hold');
+    const settle = () => {
+        if (prepGame.over) return;
+        const d = Math.abs(fill - target);
+        scores.push(fill > 100 ? 0 : Math.max(0, 1 - Math.max(0, d - 4) / 38));
+        round += 1;
+        holding = false;
+        if (round >= ROUNDS) { prepFinish(scores.reduce((a, b) => a + b, 0) / ROUNDS); return; }
+        fill = 0; rate = rateFor(round); newTarget();
+        if (fillEl) fillEl.style.width = '0%';
+        if (lineEl) lineEl.style.left = `${target}%`;
+        if (roundEl) roundEl.textContent = String(round + 1);
+        prepSetFeedback(`Rodada ${round + 1} — mais rápido!`, '');
+    };
+    holdBtn.addEventListener('pointerdown', () => { holding = true; });
+    ['pointerup', 'pointercancel', 'pointerleave'].forEach((ev) => holdBtn.addEventListener(ev, () => { if (holding) settle(); }));
+    const loop = (now) => {
+        if (prepGame.over) return;
+        const dt = Math.min(0.05, (now - last) / 1000); last = now;
+        if (holding) {
+            fill = Math.min(104, fill + rate * dt);
+            if (fillEl) fillEl.style.width = `${Math.min(100, fill)}%`;
+            if (fill >= 104) settle();
+        }
+        prepGame.raf = requestAnimationFrame(loop);
+    };
+    prepGame.raf = requestAnimationFrame(loop);
+    const t = setTimeout(() => { if (!prepGame.over) settle(); }, 40000);
+    prepGame.timers.push(t);
+}
+
+/* ---------- 9) Reflexo de Fogão (toque no verde) ---------- */
+function prepStartReflexo() {
+    const ROUNDS = 4;
+    let round = 0, scores = [], waiting = false, greenAt = 0, roundTimer = 0;
+    prepSetBody(`<div class="prep-score">Rodada <strong id="pg-round9">1</strong>/${ROUNDS}</div><button class="prep-big-btn" id="pg-reflex" style="background:radial-gradient(circle at 35% 35%,#64748b,#1e293b);box-shadow:0 8px 22px rgba(0,0,0,.4)">🔥</button><div class="prep-hold-hint" id="pg-reflex-hint">Espere a chama ficar verde…</div>`);
+    const btn = $('#pg-reflex'); const hint = $('#pg-reflex-hint'); const roundEl = $('#pg-round9');
+    const armRound = () => {
+        waiting = true;
+        btn.style.background = 'radial-gradient(circle at 35% 35%,#64748b,#1e293b)';
+        if (hint) hint.textContent = 'Espere…';
+        const delay = 1100 + Math.random() * 2300;
+        roundTimer = setTimeout(() => {
+            if (!waiting || prepGame.over) return;
+            waiting = false; greenAt = performance.now();
+            btn.style.background = 'radial-gradient(circle at 35% 35%,#4ade80,#15803d)';
+            if (hint) hint.textContent = 'TOQUE AGORA!';
+            vibrate(20);
+        }, delay);
+        prepGame.timers.push(roundTimer);
+    };
+    const next = () => {
+        round += 1;
+        if (round >= ROUNDS) { prepFinish(scores.reduce((a, b) => a + b, 0) / ROUNDS); return; }
+        if (roundEl) roundEl.textContent = String(round + 1);
+        armRound();
+    };
+    btn.addEventListener('click', () => {
+        if (prepGame.over) return;
+        if (waiting) { clearTimeout(roundTimer); waiting = false; scores.push(0); if (hint) hint.textContent = 'Cedo demais! 😬'; setTimeout(next, 700); return; }
+        const rt = performance.now() - greenAt;
+        scores.push(clamp01(1 - rt / 800));
+        if (hint) hint.textContent = `${Math.round(rt)}ms! ${rt < 260 ? '⚡' : rt < 420 ? '👏' : '😅'}`;
+        setTimeout(next, 750);
+    });
+    armRound();
+}
+
+/* ---------- 10) Bater No Ritmo (timing no compasso) ---------- */
+function prepStartRitmo() {
+    const BEATS = 12, beatMs = 60000 / 104;   // 104 bpm 🌴
+    let beat = 0, taps = [], last = performance.now(), nextBeatAt = performance.now() + 900;
+    prepSetBody(`<div class="prep-beat-dot" id="pg-dot"></div><div class="prep-score">Batida <strong id="pg-beat">0</strong>/${BEATS} · no compasso!</div><button class="prep-big-btn" id="pg-drum" style="background:radial-gradient(circle at 35% 35%,#facc15,#a16207);box-shadow:0 8px 22px rgba(250,204,21,.4)">🥁</button>`);
+    const dot = $('#pg-dot'); const beatEl = $('#pg-beat'); const drum = $('#pg-drum');
+    const startAt = performance.now();
+    const beatTimes = Array.from({ length: BEATS }, (_, i) => 900 + i * beatMs);
+    const loop = (now) => {
+        if (prepGame.over) return;
+        const elapsed = now - startAt;
+        // pulsa a bolinha a cada batida
+        while (beat < BEATS && elapsed >= beatTimes[beat]) {
+            if (dot) { dot.classList.add('pulse'); setTimeout(() => dot.classList.remove('pulse'), 220); }
+            beat += 1;
+            if (beatEl) beatEl.textContent = String(beat);
+        }
+        if (beat >= BEATS && elapsed > beatTimes[BEATS - 1] + beatMs * 0.75) {
+            // pontua: cada batida pega a batida livre mais próxima
+            const used = new Set();
+            let sum = 0;
+            for (const tap of taps) {
+                let best = Infinity, bestIdx = -1;
+                beatTimes.forEach((bt, i) => { if (used.has(i)) return; const d = Math.abs(tap - bt); if (d < best) { best = d; bestIdx = i; } });
+                if (bestIdx >= 0) used.add(bestIdx);
+                sum += best < 120 ? 1 : best < 230 ? 0.6 : best < 340 ? 0.3 : 0;
+            }
+            prepFinish(sum / BEATS);
+            return;
+        }
+        prepGame.raf = requestAnimationFrame(loop);
+    };
+    prepGame.raf = requestAnimationFrame(loop);
+    drum.addEventListener('click', () => { taps.push(performance.now() - startAt); vibrate(4); });
+}
+
+/* ---------- Wiring: Fazenda + Cozinha ---------- */
+document.addEventListener('click', async (e) => {
+    const t = e.target;
+
+    /* abas da cozinha */
+    const kTab = t.closest?.('[data-kitchen-tab]');
+    if (kTab) {
+        document.querySelectorAll('[data-kitchen-tab]').forEach((b) => b.classList.toggle('active', b === kTab));
+        ['cook', 'oven', 'recipes', 'pantry', 'buffs'].forEach((name) => { const pane = document.getElementById(`kitchen-pane-${name}`); if (pane) pane.hidden = name !== kTab.dataset.kitchenTab; });
+        return;
+    }
+    /* fazenda */
+    const cropBtn = t.closest?.('[data-farm-crop]');
+    if (cropBtn) { farmSelectedCrop = cropBtn.dataset.farmCrop; renderFarm(); return; }
+    const plantBtn = t.closest?.('[data-farm-plant]');
+    if (plantBtn) { await farmPlant(Number(plantBtn.dataset.farmPlant)); renderFarm(); return; }
+    const waterBtn = t.closest?.('[data-farm-water]');
+    if (waterBtn) { await farmWater(Number(waterBtn.dataset.farmWater)); renderFarm(); return; }
+    const harvestBtn = t.closest?.('[data-farm-harvest]');
+    if (harvestBtn) { await farmHarvest(Number(harvestBtn.dataset.farmHarvest)); renderFarm(); return; }
+    if (t.closest?.('#farm-harvest-all')) { await farmHarvestAll(); renderFarm(); return; }
+    if (t.closest?.('#farm-expand-btn')) { await farmExpand(); renderFarm(); return; }
+    /* cozinha: bancada */
+    const trayItem = t.closest?.('[data-kitchen-tray]');
+    if (trayItem) { benchAdd(trayItem.dataset.kitchenTray); return; }
+    const cell = t.closest?.('[data-kitchen-cell]');
+    if (cell) { const i = Number(cell.dataset.kitchenCell); const s = kitchenBench[i]; if (s) { s.qty -= 1; if (s.qty <= 0) kitchenBench.splice(i, 1); } renderKitchen(); return; }
+    if (t.closest?.('#kitchen-clear-btn')) { kitchenBench = []; kitchenPickedDish = null; renderKitchen(); return; }
+    if (t.closest?.('#kitchen-cook-btn')) { if (kitchenPickedDish) startKitchenCook(kitchenPickedDish); return; }
+    const matchPick = t.closest?.('[data-match-pick]');
+    if (matchPick) { kitchenPickedDish = matchPick.dataset.matchPick; renderKitchen(); return; }
+    const cookFromBook = t.closest?.('[data-kitchen-cook]');
+    if (cookFromBook) { startKitchenCook(cookFromBook.dataset.kitchenCook); return; }
+    /* fornalha */
+    if (t.closest?.('#oven-coal-btn')) {
+        if (matQty('carvao_vegetal') < 1) { showToast('Sem carvão vegetal — colete na Floresta 🌲', 'warn'); return; }
+        if (!(economyState?.oven || []).length) { showToast('A fornalha está vazia', 'info'); return; }
+        const inv = { ...(economyState.inv || {}) };
+        inv.carvao_vegetal -= 1;
+        if (inv.carvao_vegetal <= 0) delete inv.carvao_vegetal;
+        const oven = (economyState.oven || []).map((o) => ({ ...o, readyAt: o.readyAt - 30000 }));
+        await saveEconomy({ inv, oven });
+        showToast('🔥 Fogo no talo! −30s em tudo que está assando', 'success');
+        renderKitchen();
+        return;
+    }
+    if (t.closest?.('[data-oven-collect]')) { await ovenCollect(true); renderKitchen(); return; }
+    /* despensa: comer */
+    const eatBtn = t.closest?.('[data-eat-dish]');
+    if (eatBtn) { await eatDish(eatBtn.dataset.eatDish, Number(eatBtn.dataset.eatQuality) || 1); renderKitchen(); renderWork(); return; }
+    /* minigame: desistir / concluir */
+    if (t.closest?.('#prep-quit-btn')) { if (prepGame.over) { void finishPrepCook(); } else closePrepGame(true); return; }
+    if (t.closest?.('#prep-done-btn')) { await finishPrepCook(); return; }
+});
+document.addEventListener('input', (e) => {
+    const q = e.target;
+    if (q && q.id === 'recipes-search') { recipeFilter.q = q.value; renderRecipesGrid(); }
+});
+document.addEventListener('change', (e) => {
+    const sel = e.target;
+    if (sel && sel.id === 'recipes-family-filter') { recipeFilter.family = sel.value; renderRecipesGrid(); }
+});
 
 /* ---------- PRESENTES 🎁 ---------- */
 function openGiftModal() {
@@ -2841,13 +3779,15 @@ async function claimGifts() {
                     const u = (await tx.get(ref)).data() || {};
                     const patch = {};
                     const gold = Number(g.gold || 0);
+                    const luckBonus = g.type === 'market' && Math.floor(gold * buffValue('market_luck'));
                     if (gold > 0) {
-                        patch.gold = (typeof u.gold === 'number' ? u.gold : 0) + gold;
+                        patch.gold = (typeof u.gold === 'number' ? u.gold : 0) + gold + luckBonus;
                         received.push(g.type === 'job'
                             ? `💼 ${fmtGold(gold)} de freela — ${g.fromName || 'alguém'}`
                             : g.type === 'market'
                                 ? `🤝 ${fmtGold(gold)} de venda no Mercado — ${g.fromName || 'alguém'}`
                                 : `🪙 ${fmtGold(gold)} de ${g.fromName || 'alguém'}`);
+                        if (luckBonus > 0) received.push(`🛒 +${fmtGold(luckBonus)} de Lábia de Feirante na venda!`);
                         addLedger(g.type === 'job' ? 'freela' : g.type === 'market' ? 'mercado' : 'presente',
                             g.type === 'job' ? `Freela pago por ${g.fromName || 'alguém'}`
                                 : g.type === 'market' ? `Venda no Mercado para ${g.fromName || 'alguém'}`
@@ -4688,7 +5628,14 @@ function arenaCombatMult(m, side, card) {
 function arenaMultOf(match, side, catId) {
     const tree = match?.[`tree${side}`] || {};
     const counts = match?.[`catCount${side}`] || {};
-    return 1 + (Number(tree[catId]) || 0) * 0.06 + (Number(counts[catId]) || 0) * 0.02;
+    let mult = 1 + (Number(tree[catId]) || 0) * 0.06 + (Number(counts[catId]) || 0) * 0.02;
+    try {
+        const me = arenaMySideIn(match);
+        if (me && side === me && typeof catId === 'string' && (catId.indexOf('dano') === 0 || catId === 'invocacao')) {
+            mult += buffValue('arena_inspire');
+        }
+    } catch { /* sem contexto de usuário — segue 1.0 */ }
+    return mult;
 }
 const arenaAbsorb = (shield, dmg) => {
     const absorbed = Math.min(Math.max(0, shield), dmg);
@@ -6560,7 +7507,7 @@ setInterval(tickClock, 1000);
 /* ================= ATUALIZAÇÃO DO APP (NOVA VERSÃO) ================= */
 // ATENÇÃO: subir junto com version.json/sw.js em CADA release — se ficar pra
 // trás, o app acha que há atualização pra sempre e o aviso não some.
-const APP_VERSION = '5.3.3';
+const APP_VERSION = '6.0.0';
 const appVersionEl = $('#app-version');
 if (appVersionEl) appVersionEl.textContent = `Good Vibes 🌊 · O Refúgio · v${APP_VERSION}`;
 let swRegistration = null;

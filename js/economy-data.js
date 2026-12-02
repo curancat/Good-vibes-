@@ -107,7 +107,41 @@ const RAW_MATERIALS = [
     M('mecha_de_raio', 'Mecha de Raio', '⚡', 105),
     M('cristal_runico', 'Cristal Rúnico', '🔷', 150),
     M('meteorito', 'Meteorito', '☄️', 320),
-    M('fragmento_lunar', 'Fragmento Lunar', '🌜', 125)
+    M('fragmento_lunar', 'Fragmento Lunar', '🌜', 125),
+    // 🌿 Hortaliças e frutas da Fazenda (qualidade varia!)
+    M('tomate', 'Tomate', '🍅', 9),
+    M('alface', 'Alface', '🥬', 6),
+    M('cebola', 'Cebola', '🧅', 8),
+    M('alho', 'Alho', '🧄', 11),
+    M('cenoura', 'Cenoura', '🥕', 8),
+    M('batata', 'Batata', '🥔', 7),
+    M('mandioca', 'Mandioca', '🍠', 9),
+    M('quiabo', 'Quiabo', '🥒', 12),
+    M('pimentao', 'Pimentão', '🫑', 14),
+    M('arroz', 'Arroz', '🍚', 10),
+    M('feijao', 'Feijão', '🫘', 12),
+    M('coentro', 'Coentro', '🌿', 6),
+    M('hortela', 'Hortelã', '🍃', 6),
+    M('morango', 'Morango', '🍓', 18),
+    M('banana', 'Banana', '🍌', 8),
+    M('uva', 'Uva', '🍇', 22),
+    M('limao', 'Limão', '🍋', 9),
+    M('laranja', 'Laranja', '🍊', 10),
+    M('abacate', 'Abacate', '🥑', 16),
+    M('abobora', 'Abóbora', '🎃', 13),
+    M('manga', 'Manga', '🥭', 15),
+    M('cebolinha', 'Cebolinha', '🌱', 5),
+    M('manjericao', 'Manjericão', '🌿', 9),
+    M('capim_cidreira', 'Capim-cidreira', '🍵', 7),
+    // 🍳 Ingredientes artesanais/frescos
+    M('camarao', 'Camarão', '🦐', 45),
+    M('queijo', 'Queijo', '🧀', 60),
+    M('manteiga', 'Manteiga', '🧈', 35),
+    M('pao', 'Pão', '🍞', 15),
+    M('frango', 'Frango', '🍗', 28),
+    M('carne_bovina', 'Carne Bovina', '🥩', 55),
+    M('linguica', 'Linguiça', '🌭', 40),
+    M('bacon', 'Bacon', '🥓', 38)
 ];
 
 /* ---------- 26 MATERIAIS REFINADOS ---------- */
@@ -250,7 +284,9 @@ const JOBS = [
     { id: 'minerador', name: 'Minerador', emoji: '⛏️', cdMinutes: 15, goldMin: 100, goldMax: 150, bonus: { id: 'minerio_ferro', chance: 0.6, qty: 1 }, desc: 'Batendo na rocha desde cedo.' },
     { id: 'professor_yoga', name: 'Professor(a) de Yoga', emoji: '🧘', cdMinutes: 18, goldMin: 150, goldMax: 220, desc: 'Respira fundo e cobra bem.' },
     { id: 'dj_do_refugio', name: 'DJ do Refúgio', emoji: '🎧', cdMinutes: 22, goldMin: 200, goldMax: 300, desc: 'O som da ilha é com você.' },
-    { id: 'lenda_do_surf', name: 'Lenda do Surf', emoji: '🏄', cdMinutes: 40, goldMin: 500, goldMax: 750, bonus: { id: 'perola', chance: 0.3, qty: 1 }, desc: 'Mandando a melhor onda da vida.' }
+    { id: 'lenda_do_surf', name: 'Lenda do Surf', emoji: '🏄', cdMinutes: 40, goldMin: 500, goldMax: 750, bonus: { id: 'perola', chance: 0.3, qty: 1 }, desc: 'Mandando a melhor onda da vida.' },
+    { id: 'padeiro', name: 'Padeiro do Refúgio', emoji: '🥖', cdMinutes: 18, goldMin: 150, goldMax: 230, bonus: { id: 'pao', chance: 0.5, qty: 2 }, desc: 'Fornada quente, pão na sacola.' },
+    { id: 'feirante', name: 'Feirante da Ilha', emoji: '🧺', cdMinutes: 12, goldMin: 80, goldMax: 130, bonus: { id: 'tomate', chance: 0.6, qty: 2 }, desc: 'A feira te paga com troco e insumo.' }
 ];
 
 /* ---------- 6 PONTOS DE COLETA ---------- */
@@ -380,9 +416,12 @@ const ALL_MATERIALS = [...RAW_MATERIALS, ...REFINED_MATERIALS, ...ARENA_MATERIAL
 const MATERIAL_BY_ID = Object.fromEntries(ALL_MATERIALS.map((m) => [m.id, m]));
 const COSMETIC_BY_ID = Object.fromEntries(COSMETICS.map((c) => [c.id, c]));
 
+const FOOD_MATERIAL_IDS = ['tomate','alface','cebola','alho','cenoura','batata','mandioca','quiabo','pimentao','arroz','feijao','coentro','hortela','morango','banana','uva','limao','laranja','abacate','abobora','manga','cebolinha','manjericao','capim_cidreira','camarao','queijo','manteiga','pao','frango','carne_bovina','linguica','bacon'];
+
 window.GV_ECO = {
     RAW_MATERIALS,
     REFINED_MATERIALS,
+    FOOD_MATERIAL_IDS,
     ALL_MATERIALS,
     ARENA_MATERIALS,
     MATERIAL_BY_ID,

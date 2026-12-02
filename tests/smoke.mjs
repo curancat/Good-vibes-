@@ -62,6 +62,7 @@ window.addEventListener('error', (e) => errors.push(e.message));
 // Execute the module code (imports already replaced by stubs)
 try {
   window.eval(readFileSync('js/economy-data.js', 'utf8')); // igual ao index.html (script clássico antes do módulo)
+  window.eval(readFileSync('js/kitchen-data.js', 'utf8')); // igual ao index.html (script clássico antes do módulo)
 window.eval(js);
   console.log('✓ app.js executou sem lançar exceção');
 } catch (e) {
@@ -75,14 +76,14 @@ const $ = (s) => window.document.querySelector(s);
 const $$ = (s) => [...window.document.querySelectorAll(s)];
 
 // ---- Assertions ----
-assert.equal($$('#app-grid .app-icon').length, 17, 'grade deve ter 17 apps');
+assert.equal($$('#app-grid .app-icon').length, 19, 'grade deve ter 19 apps');
 assert.equal($$('#dock .app-icon').length, 4, 'dock deve ter 4 apps');
 assert.ok($('#sb-time').textContent.trim().length >= 4, 'relógio da status bar preenchido');
 assert.ok($('#hw-time').textContent.trim().length >= 4, 'relógio do widget preenchido');
 assert.ok($('#lock-time').textContent.trim().length >= 4, 'relógio da tela de bloqueio preenchido');
 assert.ok($('#hw-greeting-text').textContent.trim().length > 0, 'saudação preenchida');
 assert.ok($('#hw-quote').textContent.trim().length > 0, 'quote preenchida');
-assert.equal(window.GV_ECO?.RAW_MATERIALS.length, 100, 'deve haver exatamente 100 materiais brutos');
+assert.equal(window.GV_ECO?.RAW_MATERIALS.length, 132, 'deve haver exatamente 132 materiais brutos (100 base + 32 alimentos)');
 assert.equal(window.GV_ECO?.COSMETICS.length, 1000, 'deve haver exatamente 1.000 cosméticos');
 for (const id of ['app-arena', 'arena-pane-deck', 'arena-pane-cards', 'arena-pane-create', 'arena-pane-battle', 'arena-cards-grid', 'arena-tree', 'arena-hand', 'arena-table', 'arena-bet-modal', 'card-cosmetic-grid', 'am-opponent-hp', 'am-me-hp']) { assert.ok($('#' + id), `#${id} presente`); }
 if (window.GV_ECO?.CARD_CATEGORIES) {
@@ -90,6 +91,12 @@ if (window.GV_ECO?.CARD_CATEGORIES) {
   assert.ok(window.GV_ECO.CARD_COSMETICS.length >= 10, 'deve haver cosméticos de carta à venda');
 }
 for (const id of ['app-bank', 'board-list', 'shame-list', 'bank-ledger', 'app-market', 'market-list', 'my-listings', 'market-publish-btn', 'market-item-select', 'market-total']) { assert.ok($('#' + id), `#${id} presente`); }
+for (const id of ['app-farm', 'farm-plots', 'farm-crop-tray', 'farm-expand-btn', 'farm-harvest-all', 'app-kitchen', 'kitchen-craft-grid', 'kitchen-tray', 'kitchen-cook-btn', 'kitchen-clear-btn', 'oven-list', 'oven-coal-btn', 'kitchen-recipe-grid', 'recipes-search', 'recipes-family-filter', 'pantry-grid', 'dish-list', 'buff-list', 'prep-game-modal', 'prep-game-body', 'prep-done-btn', 'kitchen-pane-cook', 'kitchen-pane-oven', 'kitchen-pane-recipes', 'kitchen-pane-pantry', 'kitchen-pane-buffs']) { assert.ok($('#' + id), `#${id} presente`); }
+assert.equal(window.GV_KITCHEN?.KITCHEN_DISHES.length, 200, 'deve haver exatamente 200 receitas');
+assert.equal(window.GV_KITCHEN?.PREP_IDS.length, 10, 'deve haver 10 métodos de preparo (minigames)');
+assert.equal(window.GV_KITCHEN?.FARM_CROPS.length, 24, 'deve haver 24 culturas na fazenda');
+assert.equal(new Set(window.GV_KITCHEN.KITCHEN_DISHES.map((d) => d.id)).size, 200, 'ids de receita únicos');
+assert.equal(new Set(window.GV_KITCHEN.KITCHEN_DISHES.map((d) => d.name)).size, 200, 'nomes de receita únicos');
 assert.equal(window.GV_ECO?.COSMETIC_CATEGORIES.length, 10, 'deve haver 10 categorias de cosmético');
 const sampleC = window.GV_ECO?.COSMETIC_BY_ID?.moldura_solar_comum || Object.values(window.GV_ECO?.COSMETIC_BY_ID || {})[0];
 assert.ok(sampleC && sampleC.c1 && sampleC.c2 && sampleC.effect && sampleC.themeName, 'cosméticos devem ter cor, efeito e tema');
@@ -100,8 +107,9 @@ for (const token of ['authorCosmetics', 'equippedCosmetics', 'cosmicMapOf', 'equ
 const cssSrc = readFileSync(`${root}/css/style.css`, 'utf8');
 for (const token of ['.fx-flame', '.fx-neon', '.fx-aurora', '.cos-avatar', '.cos-aura', '.cos-avatar-inner', '.author-title', '.author-emblem', '.post-seal', '.profile-cover', '.profile-cover[hidden]', '.reaction-btn']) { assert.ok(cssSrc.includes(token), `css contém ${token}`); }
 console.log('✓ cosméticos com efeito real: slots por categoria, mapa authorCosmetics, animações CSS presentes');
-console.log('✓ economia: 100 materiais brutos e 1.000 cosméticos carregados');
-console.log('✓ tela inicial renderizou (17 apps, dock, relógios, saudação)');
+console.log('✓ economia: 132 materiais brutos (100 base + 32 alimentos) e 1.000 cosméticos carregados');
+console.log('✓ cozinha: 200 receitas, 10 minigames de preparo, 24 culturas na fazenda');
+console.log('✓ tela inicial renderizou (19 apps, dock, relógios, saudação)');
 
 // Lockscreen → unlock
 $('#unlock-btn').click();
