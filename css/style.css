@@ -2349,3 +2349,16 @@ button.chat-bubble-name:hover { color: #7dd3fc; text-decoration: underline; }
 .craft-result-emoji { font-size: 34px; }
 .big-tap-btn { font-size: 40px; width: 84px; height: 84px; border-radius: 24px; border: 1px solid var(--border); background: var(--card-bg, rgba(255,255,255,.05)); cursor: pointer; user-select: none; touch-action: manipulation; transition: transform .08s; }
 .big-tap-btn:active { transform: scale(.92); background: rgba(125,211,252,.18); }
+
+/* ---------- Regador 🚰 (limite + recarga fora da fazenda) ---------- */
+.watering-card { display: flex; align-items: center; gap: 12px; padding: 12px 14px; margin-bottom: 8px; }
+.watering-emoji { font-size: 30px; }
+.watering-info { flex: 1; display: flex; flex-direction: column; gap: 4px; }
+.watering-label { font-size: 12px; color: var(--text-muted, #94a3b8); }
+.watering-label strong { color: #7dd3fc; font-size: 13px; }
+.watering-track { height: 8px; border-radius: 4px; background: rgba(255,255,255,.1); overflow: hidden; }
+.watering-fill { height: 100%; border-radius: 4px; background: linear-gradient(90deg, #38bdf8, #818cf8); transition: width .3s; }
+.watering-hint { font-size: 9.5px; color: var(--text-muted, #94a3b8); line-height: 1.35; }
+.watering-hint strong { color: #93c5fd; }
+.watering-empty { border-color: rgba(248,113,113,.4); }
+.watering-empty .watering-label strong { color: #fca5a5; }

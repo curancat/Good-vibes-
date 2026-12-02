@@ -279,12 +279,15 @@ const BUILDINGS = [
 const JOBS = [
     { id: 'freelancer', name: 'Freelancer do Refúgio', emoji: '💻', cdMinutes: 10, goldMin: 60, goldMax: 95, desc: 'Jobs rápidos pro pessoal da ilha.' },
     { id: 'carregador', name: 'Carregador de Feira', emoji: '📦', cdMinutes: 8, goldMin: 45, goldMax: 70, desc: 'Força, ritmo e bom humor.' },
-    { id: 'pescador', name: 'Pescador', emoji: '🎣', cdMinutes: 12, goldMin: 70, goldMax: 110, bonus: { id: 'peixe_dourado', chance: 0.35, qty: 1 }, desc: 'Pode voltar com algo dourado.' },
+    { id: 'pescador', name: 'Pescador', emoji: '🎣', cdMinutes: 12, goldMin: 70, goldMax: 110, bonus: { id: 'peixe_dourado', chance: 0.35, qty: 1 }, bonus2: { id: 'camarao', chance: 0.45, qty: 2 }, desc: 'Pode voltar com algo dourado — ou com camarão.' },
     { id: 'lenhador', name: 'Lenhador', emoji: '🪓', cdMinutes: 10, goldMin: 55, goldMax: 85, bonus: { id: 'madeira_carvalho', chance: 0.6, qty: 1 }, desc: 'Madeira boa vale ouro.' },
     { id: 'minerador', name: 'Minerador', emoji: '⛏️', cdMinutes: 15, goldMin: 100, goldMax: 150, bonus: { id: 'minerio_ferro', chance: 0.6, qty: 1 }, desc: 'Batendo na rocha desde cedo.' },
     { id: 'professor_yoga', name: 'Professor(a) de Yoga', emoji: '🧘', cdMinutes: 18, goldMin: 150, goldMax: 220, desc: 'Respira fundo e cobra bem.' },
     { id: 'dj_do_refugio', name: 'DJ do Refúgio', emoji: '🎧', cdMinutes: 22, goldMin: 200, goldMax: 300, desc: 'O som da ilha é com você.' },
     { id: 'lenda_do_surf', name: 'Lenda do Surf', emoji: '🏄', cdMinutes: 40, goldMin: 500, goldMax: 750, bonus: { id: 'perola', chance: 0.3, qty: 1 }, desc: 'Mandando a melhor onda da vida.' },
+    { id: 'acougueiro', name: 'Açougueiro do Refúgio', emoji: '🥩', cdMinutes: 15, goldMin: 120, goldMax: 190, bonus: { id: 'carne_bovina', chance: 0.55, qty: 1 }, bonus2: { id: 'frango', chance: 0.5, qty: 1 }, desc: 'Corte do dia, fresco na tábua.' },
+    { id: 'churrasqueiro', name: 'Churrasqueiro do Refúgio', emoji: '🔥', cdMinutes: 15, goldMin: 120, goldMax: 190, bonus: { id: 'linguica', chance: 0.55, qty: 1 }, bonus2: { id: 'bacon', chance: 0.5, qty: 1 }, desc: 'O fogo faz a mágica (e a fila).' },
+    { id: 'laticinio', name: 'Laticínio da Ilha', emoji: '🧀', cdMinutes: 15, goldMin: 120, goldMax: 190, bonus: { id: 'queijo', chance: 0.55, qty: 1 }, bonus2: { id: 'manteiga', chance: 0.5, qty: 1 }, desc: 'Ordenha cedinho, queijo fresquinho.' },
     { id: 'padeiro', name: 'Padeiro do Refúgio', emoji: '🥖', cdMinutes: 18, goldMin: 150, goldMax: 230, bonus: { id: 'pao', chance: 0.5, qty: 2 }, desc: 'Fornada quente, pão na sacola.' },
     { id: 'feirante', name: 'Feirante da Ilha', emoji: '🧺', cdMinutes: 12, goldMin: 80, goldMax: 130, bonus: { id: 'tomate', chance: 0.6, qty: 2 }, desc: 'A feira te paga com troco e insumo.' }
 ];

@@ -2,6 +2,29 @@
 
 Uma rede social privada entre amigos, agora com cara de **tela inicial de telefone**: cada menu é um aplicativo. Feita em HTML/CSS/JS puro (sem build), com Firebase (Auth + Firestore), instalável como **PWA** no celular.
 
+## 🚰 v6.1.0 — Regador com limite + TODO ingrediente tem fonte
+
+> **v6.1.0** — **Fechando as pendências da v6.0.0, até ficar completo.**
+>
+> **🚰 O Regador acabou — e agora tem limite**
+> - A lata tem **8 💧** e cada rega gasta 1. Acabou: o botão **trava** com a dica de como repor
+> - **Recarga só FORA da Fazenda**: qualquer **trabalho +2 💧** · coleta no **Rio & Praia +3 💧** (a lata enche na beira do mar)
+> - A Fazenda mostra a lata com barra e aviso; progresso salvo na sua conta (`wateringCan` no doc do usuário — **regras do Firestore NÃO mudam**)
+>
+> **🍖 Os 7 ingredientes sem fonte ganharam trabalho**
+> - **Pescador** 🎣 agora também traz **Camarão** (45% ×2) além do peixe dourado
+> - **Açougueiro do Refúgio** 🥩 — carne bovina (55%) + frango (50%)
+> - **Churrasqueiro do Refúgio** 🔥 — linguiça (55%) + bacon (50%)
+> - **Laticínio da Ilha** 🧀 — queijo (55%) + manteiga (50%)
+> - Agora **nenhuma das 200 receitas depende de sorte externa** — todo ingrediente sai de algum lugar do jogo
+>
+> **✨ Efeitos auditados de ponta a ponta (probe-v7 novo)**
+> - Conferidos em jogo real: Galo do Refúgio (**+999 expirado é ignorado** ✓), Pulmão de Surf (cap 100→130 ✓), Mão Lucrativa (feirante pagou 2× ✓), Ritmo de Trabalho (feirante recarregou em 6min ✓), Mãos de Coleta (0 toques ⇒ exatamente 5 itens ✓), Pés Leves (descanso de 150s→75s ✓), Café Reforçado (+30⚡ por prato ⭐ ✓)
+> - Lábia de Feirante, Fôlego de Guerra, Faro Raro e Fôlego Dobrado usam o mesmo padrão de verificação de expiração — revisados e documentados
+> - **Jobs agora suportam 2 bônus** (`bonus` + `bonus2`) e a lista mostra os dois
+>
+> **Balanceamento** — ajustes de design deliberados: o regador começa com 8 (duas colheitas generosas) e força o loop trabalho/coleta ↔ fazenda; valores de gold/cooldown dos jobs novos seguem a faixa do Padeiro. O resto (tempos, pesos,  dificuldade) espera dados de jogo real — nada foi chutado às cegas.
+
 ## 🍳 v6.0.0 — A Revolução na Cozinha: Fazenda + Cozinha + Fornalha + 10 minigames
 
 > **v6.0.0** — **Dois apps novos e o maior sistema de jogo do Refúgio até hoje: cultive, cozinhe e sirva pratos com efeitos APELORES.**

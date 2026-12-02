@@ -1886,7 +1886,10 @@ function normalizeEconomy(d = {}) {
         food: d.food && typeof d.food === 'object' ? { ...d.food } : {},
         dishes: d.dishes && typeof d.dishes === 'object' ? { ...d.dishes } : {},
         oven: Array.isArray(d.oven) ? d.oven.filter((o) => o && typeof o === 'object' && typeof o.readyAt === 'number').slice(0, 6) : [],
-        buffs: Array.isArray(d.buffs) ? d.buffs.filter((b) => b && typeof b === 'object' && Number(b.expiresAt) > Date.now()) : []
+        buffs: Array.isArray(d.buffs) ? d.buffs.filter((b) => b && typeof b === 'object' && Number(b.expiresAt) > Date.now()) : [],
+        wateringCan: d.wateringCan && typeof d.wateringCan === 'object'
+            ? (() => { const max = Math.max(1, Math.min(99, Number(d.wateringCan.max) || 8)); const w = Number(d.wateringCan.water); return { water: Number.isFinite(w) ? Math.max(0, Math.min(max, w)) : 8, max }; })()
+            : { water: 8, max: 8 }
     };
 }
 
@@ -1934,6 +1937,7 @@ async function initEconomy() {
         if (!data.dishes || typeof data.dishes !== 'object') patch.dishes = {};
         if (!Array.isArray(data.oven)) patch.oven = [];
         if (!Array.isArray(data.buffs)) patch.buffs = [];
+        if (!data.wateringCan || typeof data.wateringCan !== 'object') patch.wateringCan = { water: 8, max: 8 };
         if (!data.equippedCosmetics || typeof data.equippedCosmetics !== 'object') {
             // Migração: converte o slot único antigo em slots por categoria
             const migrated = {};
@@ -2500,7 +2504,10 @@ function renderWork() {
         jobList.innerHTML = ECO.JOBS.map((j) => {
             const readyAt = Number(economyState.jobCd[j.id] || 0);
             const remaining = Math.max(0, readyAt - now);
-            const bonusTxt = j.bonus ? ` · bônus: ${ECO.MATERIAL_BY_ID[j.bonus.id]?.emoji || ''} ${ECO.MATERIAL_BY_ID[j.bonus.id]?.name || ''} ${Math.round(j.bonus.chance * 100)}%` : '';
+            const bonusParts = [];
+            if (j.bonus) bonusParts.push(`${ECO.MATERIAL_BY_ID[j.bonus.id]?.emoji || ''} ${ECO.MATERIAL_BY_ID[j.bonus.id]?.name || ''} ${Math.round(j.bonus.chance * 100)}%`);
+            if (j.bonus2) bonusParts.push(`${ECO.MATERIAL_BY_ID[j.bonus2.id]?.emoji || ''} ${ECO.MATERIAL_BY_ID[j.bonus2.id]?.name || ''} ${Math.round(j.bonus2.chance * 100)}%`);
+            const bonusTxt = bonusParts.length ? ` · bônus: ${bonusParts.join(' + ')}` : '';
             return `<div class="job-card"><span class="job-emoji">${j.emoji}</span><span class="job-info"><span class="job-name">${escapeHtml(j.name)}</span><span class="job-pay">🪙 ${j.goldMin}–${j.goldMax}${bonusTxt}</span><span class="job-desc">${escapeHtml(j.desc)} · recarrega em ${j.cdMinutes}min</span></span><button class="job-btn" data-job="${j.id}" ${remaining > 0 ? 'disabled' : ''}>${remaining > 0 ? formatCountdown(remaining) : 'Trabalhar 💪'}</button></div>`;
         }).join('');
     }
@@ -2659,9 +2666,17 @@ async function doJob(id) {
         patch.inv = inv;
         bonusTxt = ` + ${ECO.MATERIAL_BY_ID[job.bonus.id]?.emoji || ''}×${job.bonus.qty}`;
     }
+    if (job.bonus2 && Math.random() < job.bonus2.chance) {
+        const inv = { ...(patch.inv || economyState.inv) };
+        inv[job.bonus2.id] = (inv[job.bonus2.id] || 0) + job.bonus2.qty;
+        patch.inv = inv;
+        bonusTxt += ` + ${ECO.MATERIAL_BY_ID[job.bonus2.id]?.emoji || ''}×${job.bonus2.qty}`;
+    }
+    const w = refillWateringCan(2);   // 🚰 trabalho repõe o regador (+2)
+    patch.wateringCan = w.wateringCan;
     await saveEconomy(patch);
     vibrate([10, 30, 10]);
-    showToast(`💼 ${job.name}: +${fmtGold(pay)}${bonusTxt}`, 'success', 3500);
+    showToast(`💼 ${job.name}: +${fmtGold(pay)}${bonusTxt}${w.added > 0 ? ` · 💧+${w.added}` : ' · 💧 cheio'}`, 'success', 3500);
 }
 /* ============ MINIGAME DE COLETA ⛏️ (toque rápido / força de braço) ============ */
 const MASH_DURATION_MS = 5000;
@@ -2754,11 +2769,14 @@ async function finishMashGame() {
     }).join('  ');
     const staminaNow = regenStamina();
     const gatherCd = { ...economyState.gatherCd, [loc.id]: Date.now() + (loc.cdSeconds || 120) * 1000 * (1 - Math.min(0.75, buffValue('gather_speed'))) };
-    await saveEconomy({ inv, gatherCd, stamina: Math.max(0, staminaNow - GATHER_STAMINA_COST), staminaAt: Date.now() });
+    const wRiverside = loc.id === 'rio_praia' ? refillWateringCan(3) : null;   // 🚰 Rio & Praia enche a lata
+    const patchSave = { inv, gatherCd, stamina: Math.max(0, staminaNow - GATHER_STAMINA_COST), staminaAt: Date.now() };
+    if (wRiverside) patchSave.wateringCan = wRiverside.wateringCan;
+    await saveEconomy(patchSave);
     const timer = $('#mash-timer'); if (timer) timer.textContent = '0.0s';
     const feedback = $('#gather-feedback');
     $('#gather-game-sub').textContent = summary ? `Você coletou: ${summary}` : 'Dessa vez não veio nada. Da próxima sai! 😤';
-    if (feedback) { feedback.textContent = summary ? `Coleta concluída com ${mashGame.taps} toques! 🎒` : `Só ${mashGame.taps} toques… o braço tremeu? 🍃`; feedback.className = `gather-feedback ${summary ? 'good' : 'miss'}`; }
+    if (feedback) { feedback.textContent = `${summary ? `Coleta concluída com ${mashGame.taps} toques! 🎒` : `Só ${mashGame.taps} toques… o braço tremeu? 🍃`}${wRiverside && wRiverside.added > 0 ? ` · 💧+${wRiverside.added} no regador` : ''}`; feedback.className = `gather-feedback ${summary ? 'good' : 'miss'}`; }
     const mashBtn = $('#mash-btn'); if (mashBtn) mashBtn.hidden = true;
     $('#gather-done-btn').hidden = false;
 }
@@ -2770,6 +2788,32 @@ function closeGatherGame(cancelled) {
     mashGame.over = false;
     closeModal('gather-game-modal');
     renderWork();
+}
+
+/* ============================================================
+   REGADOR 🚰 — limite + recarga FORA da fazenda (trabalho/coleta)
+   ============================================================ */
+const WATERING_CAN_MAX = 8;
+function wateringCanOf() {
+    const w = economyState?.wateringCan;
+    if (w && typeof w === 'object') {
+        const max = Math.max(1, Math.min(99, Number(w.max) || WATERING_CAN_MAX));
+        const n = Number(w.water);
+        return { water: Number.isFinite(n) ? Math.max(0, Math.min(max, n)) : WATERING_CAN_MAX, max };
+    }
+    return { water: WATERING_CAN_MAX, max: WATERING_CAN_MAX };
+}
+/* Repõe água (retorna o patch pronto p/ saveEconomy + quanto entrou) */
+function refillWateringCan(n) {
+    const cur = wateringCanOf();
+    const water = Math.min(cur.max, cur.water + (Number(n) || 0));
+    return { wateringCan: { water, max: cur.max }, added: water - cur.water };
+}
+/* Consome 1 água; retorna o novo estado ou null se vazio */
+function useWateringCan() {
+    const cur = wateringCanOf();
+    if (cur.water <= 0) return null;
+    return { water: cur.water - 1, max: cur.max };
 }
 
 /* ============================================================
@@ -2859,6 +2903,10 @@ function renderFarm() {
     const grid = $('#farm-plots');
     if (!grid || !economyState || !KIN) return;
     const goldEl = $('#farm-gold'); if (goldEl) goldEl.textContent = fmtGold(economyState.gold);
+    const can = wateringCanOf();
+    const wCount = $('#watering-count'); if (wCount) wCount.textContent = `${can.water}/${can.max}`;
+    const wFill = $('#watering-fill'); if (wFill) wFill.style.width = `${(can.water / can.max) * 100}%`;
+    const wCard = $('#watering-card'); if (wCard) wCard.classList.toggle('watering-empty', can.water <= 0);
     const f = farmStateOf();
     const now = Date.now();
     grid.innerHTML = f.plots.map((p, i) => {
@@ -2886,7 +2934,7 @@ function renderFarm() {
             <div class="farm-progress"><div class="farm-progress-fill" style="width:${Math.round(done * 100)}%"></div></div>
             ${ready
                 ? `<button class="farm-harvest-btn" data-farm-harvest="${i}">Colher 🧺</button>`
-                : `<button class="farm-water-btn" data-farm-water="${i}" ${water >= FARM_MAX_WATER ? 'disabled' : ''}>Regar 💧 ${water}/${FARM_MAX_WATER}</button>`}
+                : `<button class="farm-water-btn" data-farm-water="${i}" ${(water >= FARM_MAX_WATER || can.water <= 0) ? 'disabled' : ''} title="${can.water <= 0 ? 'Regador vazio — trabalhe ou colete no Rio & Praia' : ''}">Regar 💧 ${water}/${FARM_MAX_WATER}</button>`}
         </div>`;
     }).join('');
     const cost = farmUnlockCost(f.unlocked);
@@ -2921,8 +2969,10 @@ async function farmWater(idx) {
     if (Date.now() >= p.plantedAt + crop.growSec * 1000) { showToast('Já está no ponto — colha! 🧺', 'info'); return; }
     const w = Math.min(FARM_MAX_WATER, (Number(p.water) || 0) + 1);
     if (w === p.water) return;
+    const can = useWateringCan();
+    if (!can) { showToast('🚰 Regador vazio! Reponha com Trabalho (+2💧) ou Coleta no Rio & Praia (+3💧)', 'warn', 4500); return; }
     f.plots[idx] = { ...p, water: w };
-    await saveEconomy({ farm: f });
+    await saveEconomy({ farm: f, wateringCan: can });
     vibrate(4);
 }
 async function farmHarvest(idx) {
@@ -7507,7 +7557,7 @@ setInterval(tickClock, 1000);
 /* ================= ATUALIZAÇÃO DO APP (NOVA VERSÃO) ================= */
 // ATENÇÃO: subir junto com version.json/sw.js em CADA release — se ficar pra
 // trás, o app acha que há atualização pra sempre e o aviso não some.
-const APP_VERSION = '6.0.0';
+const APP_VERSION = '6.1.0';
 const appVersionEl = $('#app-version');
 if (appVersionEl) appVersionEl.textContent = `Good Vibes 🌊 · O Refúgio · v${APP_VERSION}`;
 let swRegistration = null;
