@@ -2,6 +2,36 @@
 
 Uma rede social privada entre amigos, agora com cara de **tela inicial de telefone**: cada menu é um aplicativo. Feita em HTML/CSS/JS puro (sem build), com Firebase (Auth + Firestore), instalável como **PWA** no celular.
 
+## ✨ v7.0.0 — 200 efeitos únicos: cada prato, o SEU efeito
+
+> **v7.0.0** — **Cada um dos 200 pratos passou a ter seu próprio efeito**, e os efeitos agora alcançam **todas as áreas do Good Vibes — menos a Arena**. As 11 famílias compartilhadas (Mão Lucrativa, Galo do Refúgio…) foram aposentadas.
+>
+> **O que mudou na prática**
+> - **30 mecânicas** distribuídas pelas áreas jogáveis, cada uma com hook de verdade no código (nada decorativo):
+>   - 💼 **Trabalho**: pagamento +% (`work_pay`), recarga mais rápida (`work_cd`), chance de bônus maior (`work_bonus`), chance de pagar em dobro (`work_double`)
+>   - ⛏️ **Coleta**: rolagens extras (`gather_rolls`), descanso mais rápido (`gather_speed`), peso de achados raros (`gather_luck`), custo de energia menor (`gather_stamina`)
+>   - 🌱 **Fazenda**: crescimento mais rápido (`farm_grow`), colheita mais farta (`farm_yield`), chance de estrela a mais (`farm_quality`), canteiros mais baratos (`farm_cost`), água instantânea na lata (`farm_water`)
+>   - 🍳 **Cozinha**: dose dobrada na fornalha (`kitchen_crit`), pratos assam mais rápido (`oven_speed`), +1 estrela no prato (`kitchen_quality`)
+>   - 🛒 **Mercado**: vendas rendem +% (`market_luck`), comprar custa menos (`market_buy`)
+>   - 🎁 **Presentes**: gold recebido vale +% (`gift_gold`)
+>   - 🏗️ **Obras**: renda de construções +% (`construction_income`), construções mais baratas (`build_discount`)
+>   - 🏦 **Banco**: juros de empréstimo menores (`bank_interest`), penhora reduzida (`garnish_cut`)
+>   - 🪙 **Loja**: cosméticos mais baratos (`shop_discount`)
+>   - 🛠️ **Mesa de Trabalho**: craft rende dose dobrada (`craft_double`), craft não gasta materiais (`craft_refund`)
+>   - 📖 **Livro do Artesão**: forjar cataloga uma receita extra (`book_luck`)
+>   - ⚡ **Energia**: restaura na hora (`stamina_refill`), energia máxima (`stamina_max`), recarga mais rápida (`stamina_regen`)
+> - **Cada um dos 200 pratos tem valor e duração próprios**, sorteados de forma determinística e **verificados por teste: 200 tuplas únicas em cada qualidade** (⭐, ⭐⭐ e ⭐⭐⭐). Nome do efeito deriva do prato (ex.: *“Lucro da Ilha”*), 152 nomes distintos.
+> - **Qualidade continua importando** (×0.75 / ×1.00 / ×1.35) e empilha com o próprio efeito de cada prato.
+> - Tudo persistente onde já era: buffs continuam em `users/{uid}` — **regras do Firestore NÃO mudam**.
+>
+> **Decisões honestas de escopo**
+> - **Inventário 🎒, Feed, Chat, Avisos, Mídia, Pessoas, Perfil, Regras e Ajustes não receberam efeitos**: são telas sem mecânica client-side para buffar (o Inventário é um visualizador; os sociais são tempo-real via Firestore/PIX). Efeitos aí seriam maquiagem, não mecânica.
+> - **Arena ⚔️ intocada**, como pedido.
+> - **Balanceamento fino**: números de partida são deliberados (tier 1/2/3 ≈ ×1/×2/×3 de potência; duração proporcional); ajuste fino espera dados de jogadores reais.
+> - Pratos antigos na despensa continuam válidos — o efeito é recalculado na hora de comer, agora pela tabela única.
+>
+> **Prova** — `tests/probe-v8.mjs` (novo): 200 efeitos únicos em ⭐/⭐⭐/⭐⭐⭐, 12 áreas com ≥1 mecânica viva, nomes próprios aplicados no eat→buff, e farm_grow/gather_stamina exercendo mecânicas de verdade em jogo. Toda a suíte segue verde.
+
 ## 🚰 v6.1.0 — Regador com limite + TODO ingrediente tem fonte
 
 > **v6.1.0** — **Fechando as pendências da v6.0.0, até ficar completo.**

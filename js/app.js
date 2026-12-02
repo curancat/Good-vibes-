@@ -1896,7 +1896,7 @@ function normalizeEconomy(d = {}) {
 /* Energia: regenera com o tempo (+1 a cada 20s). Atualiza só em memória;
    persiste no próximo saveEconomy — Simples e suficiente. */
 const staminaCapNow = () => STAMINA_MAX + Math.round(buffValue('stamina_max'));
-const regenMsNowInner = () => (typeof hasBuff === 'function' && hasBuff('stamina_regen') ? STAMINA_REGEN_MS / 2 : STAMINA_REGEN_MS);
+const regenMsNowInner = () => STAMINA_REGEN_MS / (1 + Math.min(3, buffValue('stamina_regen')));
 function regenStamina() {
     if (!economyState) return staminaCapNow();
     const cap = staminaCapNow();
@@ -2058,10 +2058,10 @@ function authorCosmeticChip(cosmetic) {
 /* ---------- renda passiva ---------- */
 function incomeRate() {
     if (!economyState || !ECO) return 0;
-    const fromBuildings = ECO.BUILDINGS.reduce((sum, b) => sum + (economyState.buildings[b.id] || 0) * b.rate, 0);
+    const buildingBoost = 1 + Math.min(1.5, buffValue('construction_income'));
+    const fromBuildings = ECO.BUILDINGS.reduce((sum, b) => sum + (economyState.buildings[b.id] || 0) * b.rate, 0) * buildingBoost;
     const fromArtifacts = ECO.ARTIFACTS.reduce((sum, a) => sum + (economyState.artifacts?.[a.id] || 0) * a.passive, 0);
-    const fromFood = buffValue('income_boost');
-    return fromBuildings + fromArtifacts + fromFood;
+    return fromBuildings + fromArtifacts;
 }
 function pendingGain() {
     if (!economyState) return 0;
@@ -2277,13 +2277,30 @@ async function craftNow() {
         showToast(`Você já tem a ${relicOut.name} ${relicOut.emoji} — essa forja não dá nada novo.`, 'info');
         return;
     }
+    const noConsume = Math.random() < buffValue('craft_refund');
+    const doubleYield = Math.random() < buffValue('craft_double');
     const inv = { ...economyState.inv };
-    for (const id of craftGrid) {
-        if (!id) continue;
-        inv[id] = (inv[id] || 0) - 1;
-        if (inv[id] <= 0) delete inv[id];
+    if (!noConsume) {
+        for (const id of craftGrid) {
+            if (!id) continue;
+            inv[id] = (inv[id] || 0) - 1;
+            if (inv[id] <= 0) delete inv[id];
+        }
     }
     const artifact = ECO.ARTIFACT_BY_ID?.[match.out];
+    // 📖 Olhar de Águia: forjar pode catalogar uma receita extra do Livro do Artesão
+    if (Math.random() < buffValue('book_luck') && Array.isArray(economyState?.knownRecipes)) {
+        const knownSet = new Set(economyState.knownRecipes);
+        const unknown = (ECO.RECIPES || []).filter((r) => r.id !== match.id && !knownSet.has(r.id));
+        if (unknown.length) {
+            const pick = unknown[Math.floor(Math.random() * unknown.length)];
+            const bookPatch = { knownRecipes: [...economyState.knownRecipes, pick.id] };
+            economyState = { ...economyState, ...bookPatch };
+            await setDoc(ecoUserRef(), bookPatch, { merge: true });
+            const outName = (outputInfo(pick.out)?.name) || pick.out;
+            showToast(`📖 Olhar de Águia: “${outName}” catalogada no Livro do Artesão!`, 'success', 4500);
+        }
+    }
     craftGrid = Array(9).fill(null);
     craftSelected = null;
     if (relicOut) {
@@ -2305,12 +2322,13 @@ async function craftNow() {
         showToast(`🧿 ${artifact.emoji} ${artifact.name} ativado! +${artifact.passive} gold/min para sempre`, 'success', 4500);
         return;
     }
-    inv[match.out] = (inv[match.out] || 0) + match.qty;
-    addLedger('craft', `Craft: ${outputInfo(match.out)?.name || match.out} ×${match.qty}`, 0);
+    const craftedQty = match.qty * (doubleYield ? 2 : 1);
+    inv[match.out] = (inv[match.out] || 0) + craftedQty;
+    addLedger('craft', `Craft: ${outputInfo(match.out)?.name || match.out} ×${craftedQty}`, 0);
     await saveEconomy(withDiscovery({ inv }, match.id));
     vibrate([12, 40, 12, 40, 18]);
     const out = outputInfo(match.out);
-    showToast(`⚒️ ${out?.emoji || ''} ${out?.name || match.out} ×${match.qty} craftado!`, 'success');
+    showToast(`⚒️ ${out?.emoji || ''} ${out?.name || match.out} ×${craftedQty} craftado!${doubleYield ? ' (Dose Dupla!)' : ''}${noConsume ? ' (Materiais preservados!)' : ''}`, 'success', 4000);
 }
 
 /* ================= LIVRO DO ARTESÃO 📖 =================
@@ -2511,6 +2529,7 @@ function renderWork() {
             return `<div class="job-card"><span class="job-emoji">${j.emoji}</span><span class="job-info"><span class="job-name">${escapeHtml(j.name)}</span><span class="job-pay">🪙 ${j.goldMin}–${j.goldMax}${bonusTxt}</span><span class="job-desc">${escapeHtml(j.desc)} · recarrega em ${j.cdMinutes}min</span></span><button class="job-btn" data-job="${j.id}" ${remaining > 0 ? 'disabled' : ''}>${remaining > 0 ? formatCountdown(remaining) : 'Trabalhar 💪'}</button></div>`;
         }).join('');
     }
+    const gatherCostView = Math.max(5, GATHER_STAMINA_COST - Math.round(buffValue('gather_stamina')));
     const stamina = regenStamina();
     const countEl = $('#stamina-count'); if (countEl) countEl.textContent = `${Math.floor(stamina)}/${staminaCap()}`;
     const fillEl = $('#stamina-fill'); if (fillEl) fillEl.style.width = `${Math.min(100, (stamina / staminaCap()) * 100)}%`;
@@ -2524,10 +2543,10 @@ function renderWork() {
             const dropsTxt = loc.drops.slice(0, 4).map(([id]) => ECO.MATERIAL_BY_ID[id]?.emoji || '').join(' ') + '…';
             const power = Number(loc.power) || 1;
             const difficulty = power >= 0.95 ? '🟢 fácil' : power >= 0.8 ? '🟡 médio' : '🔴 difícil';
-            const noStamina = stamina < GATHER_STAMINA_COST;
+            const noStamina = stamina < gatherCostView;
             const disabled = remaining > 0 || noStamina;
             const label = remaining > 0 ? formatCountdown(remaining) : (noStamina ? '⚡ sem energia' : 'Coletar ⛏️');
-            return `<div class="gather-card"><span class="gather-emoji">${loc.emoji}</span><span class="gather-info"><span class="gather-name">${escapeHtml(loc.name)}</span><span class="gather-desc">${dropsTxt} ${cdMin}min de descanso</span><span class="gather-meta">⚡ ${GATHER_STAMINA_COST} por visita · dificuldade ${difficulty}</span></span><button class="gather-btn" data-gather="${loc.id}" ${disabled ? 'disabled' : ''}>${label}</button></div>`;
+            return `<div class="gather-card"><span class="gather-emoji">${loc.emoji}</span><span class="gather-info"><span class="gather-name">${escapeHtml(loc.name)}</span><span class="gather-desc">${dropsTxt} ${cdMin}min de descanso</span><span class="gather-meta">⚡ ${gatherCostView} por visita · dificuldade ${difficulty}</span></span><button class="gather-btn" data-gather="${loc.id}" ${disabled ? 'disabled' : ''}>${label}</button></div>`;
         }).join('');
     }
 }
@@ -2604,9 +2623,10 @@ async function buyCosmetic(id) {
     const c = ECO.COSMETIC_BY_ID[id];
     if (!c || !economyState) return;
     if (economyState.cosmetics.includes(id)) { showToast('Você já tem esse cosmético ✨', 'info'); return; }
-    if (economyState.gold < c.price) { showToast(`Falta gold! São ${fmtGold(c.price)} 🪙`, 'warn'); return; }
-    addLedger('compra', `Cosmético: ${c.name}`, -c.price);
-    await saveEconomy({ gold: economyState.gold - c.price, cosmetics: [...economyState.cosmetics, id] });
+    const price = Math.max(1, Math.floor(c.price * (1 - Math.min(0.5, buffValue('shop_discount')))));
+    if (economyState.gold < price) { showToast(`Falta gold! São ${fmtGold(price)} 🪙`, 'warn'); return; }
+    addLedger('compra', `Cosmético: ${c.name}`, -price);
+    await saveEconomy({ gold: economyState.gold - price, cosmetics: [...economyState.cosmetics, id] });
     vibrate([12, 40, 12]);
     showToast(`${c.emoji} ${c.name} virou seu! ✨`, 'success', 3500);
 }
@@ -2626,7 +2646,8 @@ async function equipCosmetic(id) {
 async function buildStructure(id) {
     const b = ECO.BUILDINGS.find((x) => x.id === id);
     if (!b || !economyState) return;
-    if (economyState.gold < b.costGold) { showToast('Gold insuficiente 🪙', 'warn'); return; }
+    const buildCost = Math.max(1, Math.floor(b.costGold * (1 - Math.min(0.5, buffValue('build_discount')))));
+    if (economyState.gold < buildCost) { showToast(`Faltam ${fmtGold(buildCost - economyState.gold)} 🪙`, 'warn'); return; }
     const ok = Object.entries(b.costMats).every(([mid, qty]) => matQty(mid) >= qty);
     if (!ok) { showToast('Faltam materiais para construir 👀', 'warn'); return; }
     const inv = { ...economyState.inv };
@@ -2635,8 +2656,8 @@ async function buildStructure(id) {
         if (inv[mid] <= 0) delete inv[mid];
     }
     const buildings = { ...economyState.buildings, [id]: (economyState.buildings[id] || 0) + 1 };
-    addLedger('obra', `Construção: ${b.name}`, -b.costGold);
-    await saveEconomy({ gold: economyState.gold - b.costGold, inv, buildings });
+    addLedger('obra', `Construção: ${b.name}`, -buildCost);
+    await saveEconomy({ gold: economyState.gold - buildCost, inv, buildings });
     vibrate([12, 40, 12, 40, 12]);
     showToast(`🏗️ ${b.name} construída! +${b.rate} gold/min`, 'success', 4000);
 }
@@ -2654,19 +2675,22 @@ async function doJob(id) {
     const job = ECO.JOBS.find((j) => j.id === id);
     if (!job || !economyState) return;
     if ((economyState.jobCd[id] || 0) > Date.now()) return;
-    const payGross = Math.floor((job.goldMin + Math.random() * (job.goldMax - job.goldMin + 1)) * (1 + (buffValue('work_pay'))));
+    let payGross = Math.floor((job.goldMin + Math.random() * (job.goldMax - job.goldMin + 1)) * (1 + (buffValue('work_pay'))));
+    const doubled = Math.random() < buffValue('work_double');
+    if (doubled) payGross *= 2;
     const pay = await collectGain(payGross, job.name);
     addLedger('trabalho', `Trabalho: ${job.name}`, pay);
     const jobCd = { ...economyState.jobCd, [id]: Date.now() + job.cdMinutes * 60000 * (1 - Math.min(0.75, buffValue('work_cd'))) };
     const patch = { gold: economyState.gold + pay, jobCd };
     let bonusTxt = '';
-    if (job.bonus && Math.random() < job.bonus.chance) {
+    const bonusLuck = buffValue('work_bonus');
+    if (job.bonus && Math.random() < Math.min(0.95, job.bonus.chance + bonusLuck)) {
         const inv = { ...economyState.inv };
         inv[job.bonus.id] = (inv[job.bonus.id] || 0) + job.bonus.qty;
         patch.inv = inv;
         bonusTxt = ` + ${ECO.MATERIAL_BY_ID[job.bonus.id]?.emoji || ''}×${job.bonus.qty}`;
     }
-    if (job.bonus2 && Math.random() < job.bonus2.chance) {
+    if (job.bonus2 && Math.random() < Math.min(0.95, job.bonus2.chance + bonusLuck)) {
         const inv = { ...(patch.inv || economyState.inv) };
         inv[job.bonus2.id] = (inv[job.bonus2.id] || 0) + job.bonus2.qty;
         patch.inv = inv;
@@ -2676,7 +2700,7 @@ async function doJob(id) {
     patch.wateringCan = w.wateringCan;
     await saveEconomy(patch);
     vibrate([10, 30, 10]);
-    showToast(`💼 ${job.name}: +${fmtGold(pay)}${bonusTxt}${w.added > 0 ? ` · 💧+${w.added}` : ' · 💧 cheio'}`, 'success', 3500);
+    showToast(`💼 ${job.name}: +${fmtGold(pay)}${doubled ? ' (Dobrou!)' : ''}${bonusTxt}${w.added > 0 ? ` · 💧+${w.added}` : ' · 💧 cheio'}`, 'success', 3500);
 }
 /* ============ MINIGAME DE COLETA ⛏️ (toque rápido / força de braço) ============ */
 const MASH_DURATION_MS = 5000;
@@ -2712,8 +2736,9 @@ function startGatherGame(id) {
     if (!loc || !economyState) return;
     const readyAt = Number(economyState.gatherCd[id] || 0);
     if (readyAt > Date.now()) { showToast('Esse local ainda está descansando 😌', 'info'); return; }
+    const gatherCost = Math.max(5, GATHER_STAMINA_COST - Math.round(buffValue('gather_stamina')));
     const stamina = regenStamina();
-    if (stamina < GATHER_STAMINA_COST) { showToast(`Energia insuficiente ⚡ — recarrega com o tempo (faltam ~${Math.ceil((GATHER_STAMINA_COST - stamina) * STAMINA_REGEN_MS / 60000)}min)`, 'warn'); return; }
+    if (stamina < gatherCost) { showToast(`Energia insuficiente ⚡ — recarrega com o tempo (faltam ~${Math.ceil((gatherCost - stamina) * STAMINA_REGEN_MS / 60000)}min)`, 'warn'); return; }
     mashGame.loc = loc;
     mashGame.taps = 0;
     mashGame.started = false;
@@ -2770,7 +2795,8 @@ async function finishMashGame() {
     const staminaNow = regenStamina();
     const gatherCd = { ...economyState.gatherCd, [loc.id]: Date.now() + (loc.cdSeconds || 120) * 1000 * (1 - Math.min(0.75, buffValue('gather_speed'))) };
     const wRiverside = loc.id === 'rio_praia' ? refillWateringCan(3) : null;   // 🚰 Rio & Praia enche a lata
-    const patchSave = { inv, gatherCd, stamina: Math.max(0, staminaNow - GATHER_STAMINA_COST), staminaAt: Date.now() };
+    const gatherCost = Math.max(5, GATHER_STAMINA_COST - Math.round(buffValue('gather_stamina')));
+    const patchSave = { inv, gatherCd, stamina: Math.max(0, staminaNow - gatherCost), staminaAt: Date.now() };
     if (wRiverside) patchSave.wateringCan = wRiverside.wateringCan;
     await saveEconomy(patchSave);
     const timer = $('#mash-timer'); if (timer) timer.textContent = '0.0s';
@@ -2820,6 +2846,8 @@ function useWateringCan() {
    FAZENDA 🌱 & COZINHA 🍳 (v6.0.0) — cultivo, forno, pratos, buffs
    ============================================================ */
 const FARM_SLOTS = 24;
+const farmGrowMsNow = (crop) => Math.max(5000, (Number(crop?.growSec) || 60) * 1000 * (1 - Math.min(0.6, buffValue('farm_grow'))));
+const farmQualityBump = (q) => (Math.random() < buffValue('farm_quality') ? Math.min(3, q + 1) : q);
 const FARM_BASE_UNLOCK = 6;
 const FARM_MAX_WATER = 4;
 const FARM_PLOT_YIELD = (quality) => 2 + quality;   // ⭐→3 · ⭐⭐→4 · ⭐⭐⭐→5
@@ -2854,9 +2882,10 @@ async function ovenCollect(all = false, silent = false) {
     const toasts = [];
     for (const o of ready) {
         const k = foodKeyOf(o.dishId, o.quality);
-        dishes[k] = (dishes[k] || 0) + 1;
+        const crit = Math.random() < buffValue('kitchen_crit');
+        dishes[k] = (dishes[k] || 0) + 1 + (crit ? 1 : 0);
         const d = KIN?.KITCHEN_DISH_BY_ID?.[o.dishId];
-        if (d) toasts.push(`${d.emoji} ${d.name} ${starStr(o.quality)}`);
+        if (d) toasts.push(`${d.emoji} ${d.name} ${starStr(o.quality)}${crit ? ' ×2!' : ''}`);
     }
     await saveEconomy({ dishes, oven: oven.filter((o) => o.readyAt > now) });
     if (!silent) showToast(`🍽️ Saiu do forno: ${toasts.slice(0, 3).join(' · ')}${toasts.length > 3 ? ` +${toasts.length - 3}` : ''}`, 'success', 4500);
@@ -2884,6 +2913,9 @@ async function eatDish(dishId, quality) {
     const patch = { dishes };
     if (eff.durMin > 0) {
         patch.buffs = pruneBuffs([...(economyState.buffs || []), { effectId: eff.effectId, name: eff.name, emoji: eff.emoji, desc: eff.desc, value: eff.value, quality, expiresAt: Date.now() + eff.durMin * 60000 }]);
+    }
+    if (eff.effectId === 'farm_water') {
+        patch.wateringCan = refillWateringCan(eff.value).wateringCan;
     }
     if (eff.effectId === 'stamina_refill') {
         const now = Date.now();
@@ -2918,7 +2950,7 @@ function renderFarm() {
             return `<div class="farm-plot"><div class="farm-plot-emoji">🟫</div><div class="farm-plot-name">Vazio</div><button class="farm-plant-btn" data-farm-plant="${i}">Plantar ${sel ? sel.emoji : '🌱'}</button></div>`;
         }
         const c = KIN.FARM_CROP_BY_ID[p.crop];
-        const total = c.growSec * 1000;
+        const total = farmGrowMsNow(c);
         const done = Math.min(1, (now - (p.plantedAt || now)) / total);
         const ready = done >= 1;
         const water = Math.min(FARM_MAX_WATER, Number(p.water) || 0);
@@ -2937,7 +2969,7 @@ function renderFarm() {
                 : `<button class="farm-water-btn" data-farm-water="${i}" ${(water >= FARM_MAX_WATER || can.water <= 0) ? 'disabled' : ''} title="${can.water <= 0 ? 'Regador vazio — trabalhe ou colete no Rio & Praia' : ''}">Regar 💧 ${water}/${FARM_MAX_WATER}</button>`}
         </div>`;
     }).join('');
-    const cost = farmUnlockCost(f.unlocked);
+    const cost = Math.max(1, Math.floor(farmUnlockCost(f.unlocked) * (1 - Math.min(0.5, buffValue('farm_cost')))));
     const btn = $('#farm-expand-btn');
     if (btn) {
         const capped = f.unlocked >= FARM_SLOTS;
@@ -2966,7 +2998,7 @@ async function farmWater(idx) {
     if (!p) return;
     const crop = KIN?.FARM_CROP_BY_ID?.[p.crop];
     if (!crop) return;
-    if (Date.now() >= p.plantedAt + crop.growSec * 1000) { showToast('Já está no ponto — colha! 🧺', 'info'); return; }
+    if (Date.now() >= p.plantedAt + farmGrowMsNow(crop)) { showToast('Já está no ponto — colha! 🧺', 'info'); return; }
     const w = Math.min(FARM_MAX_WATER, (Number(p.water) || 0) + 1);
     if (w === p.water) return;
     const can = useWateringCan();
@@ -2981,9 +3013,9 @@ async function farmHarvest(idx) {
     const p = f.plots[idx];
     if (!p) return;
     const crop = KIN.FARM_CROP_BY_ID[p.crop];
-    if (!crop || Date.now() < p.plantedAt + crop.growSec * 1000) return;
-    const quality = KIN.farmQualityFor(Number(p.water) || 0);
-    const qty = FARM_PLOT_YIELD(quality);
+    if (!crop || Date.now() < p.plantedAt + farmGrowMsNow(crop)) return;
+    const quality = farmQualityBump(KIN.farmQualityFor(Number(p.water) || 0));
+    const qty = FARM_PLOT_YIELD(quality) + Math.round(buffValue('farm_yield'));
     const food = { ...(economyState.food || {}) };
     const k = foodKeyOf(p.crop, quality);
     food[k] = (food[k] || 0) + qty;
@@ -3002,10 +3034,10 @@ async function farmHarvestAll() {
     f.plots = f.plots.map((p) => {
         if (!p) return p;
         const crop = KIN.FARM_CROP_BY_ID[p.crop];
-        if (!crop || now < p.plantedAt + crop.growSec * 1000) return p;
+        if (!crop || now < p.plantedAt + farmGrowMsNow(crop)) return p;
         any = true;
-        const quality = KIN.farmQualityFor(Number(p.water) || 0);
-        const qty = FARM_PLOT_YIELD(quality);
+        const quality = farmQualityBump(KIN.farmQualityFor(Number(p.water) || 0));
+        const qty = FARM_PLOT_YIELD(quality) + Math.round(buffValue('farm_yield'));
         const k = foodKeyOf(p.crop, quality);
         food[k] = (food[k] || 0) + qty;
         lines.push(`${crop.emoji}×${qty} ${starStr(quality)}`);
@@ -3020,7 +3052,7 @@ async function farmExpand() {
     if (!economyState) return;
     const f = farmStateOf();
     if (f.unlocked >= FARM_SLOTS) return;
-    const cost = farmUnlockCost(f.unlocked);
+    const cost = Math.max(1, Math.floor(farmUnlockCost(f.unlocked) * (1 - Math.min(0.5, buffValue('farm_cost')))));
     if (economyState.gold < cost) { showToast(`Faltam ${fmtGold(cost - economyState.gold)} 🪙 pro próximo canteiro`, 'warn'); return; }
     f.unlocked = f.unlocked + 1;
     await saveEconomy({ gold: economyState.gold - cost, farm: f });
@@ -3167,7 +3199,7 @@ function renderRecipesGrid() {
     const sel = $('#recipes-family-filter');
     if (sel && !sel.dataset.built) {
         sel.dataset.built = '1';
-        sel.innerHTML = '<option value="">✨ Todos os efeitos</option>' + KIN.KITCHEN_EFFECT_IDS.map((id) => `<option value="${id}">${KIN.KITCHEN_EFFECTS[id].emoji} ${escapeHtml(KIN.KITCHEN_EFFECTS[id].name)}</option>`).join('');
+        sel.innerHTML = '<option value="">✨ Todos os 31 efeitos</option>' + KIN.KITCHEN_AREAS.map((a) => `<optgroup label="${escapeHtml(a)}">` + KIN.KITCHEN_EFFECT_STAT_IDS.filter((id) => KIN.KITCHEN_EFFECT_STATS[id].area === a).map((id) => `<option value="${id}">${KIN.KITCHEN_EFFECT_STATS[id].emoji} ${escapeHtml(KIN.KITCHEN_EFFECT_STATS[id].name)}</option>`).join('') + '</optgroup>').join('');
     }
     const q = (recipeFilter.q || '').trim().toLowerCase();
     const fam = recipeFilter.family || '';
@@ -3175,13 +3207,13 @@ function renderRecipesGrid() {
     const countEl = $('#kitchen-recipe-count'); if (countEl) countEl.textContent = `${filtered.length} de ${KIN.KITCHEN_DISHES.length} receitas`;
     grid.innerHTML = filtered.map((d) => {
         const check = canCookDish(d);
-        const famInfo = KIN.KITCHEN_EFFECTS[d.family];
+        const effInfo = KIN.effectForDish(d, 2);
         const ingChips = d.ingredients.map((i) => {
             const have = foodCountAll(i.id);
             const m = ECO?.MATERIAL_BY_ID?.[i.id];
             return `<span class="recipe-ing ${have >= i.qty ? 'ok' : 'missing'}" title="${escapeHtml(m?.name || i.id)}">${m?.emoji || '?'} ${have}/${i.qty}</span>`;
         }).join('');
-        return `<div class="recipe-card"><span class="recipe-card-emoji">${d.emoji}</span><div class="recipe-card-main"><span class="recipe-card-name">${escapeHtml(d.name)}</span><span class="recipe-card-tier">${KIN.TIER_LABEL[d.tier]}</span><span class="recipe-card-effect">${famInfo.emoji} ${escapeHtml(famInfo.name)}</span><span class="recipe-card-ings">${ingChips}</span><span class="recipe-prep-tag">${KIN.PREP_METHODS[d.prep].emoji} ${escapeHtml(KIN.PREP_METHODS[d.prep].name)}</span></div><button class="recipe-cook-btn" data-kitchen-cook="${d.id}" ${check.ok ? '' : 'disabled'} title="${check.ok ? 'Preparar este prato' : `Faltam: ${escapeHtml(check.missing)}`}">Cozinhar</button></div>`;
+        return `<div class="recipe-card"><span class="recipe-card-emoji">${d.emoji}</span><div class="recipe-card-main"><span class="recipe-card-name">${escapeHtml(d.name)}</span><span class="recipe-card-tier">${KIN.TIER_LABEL[d.tier]}</span><span class="recipe-card-effect">${effInfo.emoji} ${escapeHtml(effInfo.name)}</span><span class="recipe-card-ings">${ingChips}</span><span class="recipe-prep-tag">${KIN.PREP_METHODS[d.prep].emoji} ${escapeHtml(KIN.PREP_METHODS[d.prep].name)}</span></div><button class="recipe-cook-btn" data-kitchen-cook="${d.id}" ${check.ok ? '' : 'disabled'} title="${check.ok ? 'Preparar este prato' : `Faltam: ${escapeHtml(check.missing)}`}">Cozinhar</button></div>`;
     }).join('') || '<p class="inv-empty">Nada encontrado com esse filtro 🔍</p>';
 }
 
@@ -3236,7 +3268,9 @@ function consumeForDish(dish) {
         }
     }
     const avg = consumedQ.reduce((a, b) => a + b, 0) / Math.max(1, consumedQ.length);
-    return { food, quality: Math.max(1, Math.min(3, Math.round(avg))) };
+    let quality = Math.max(1, Math.min(3, Math.round(avg)));
+    if (Math.random() < buffValue('kitchen_quality')) quality = Math.min(3, quality + 1);
+    return { food, quality };
 }
 
 function startKitchenCook(dishId) {
@@ -3313,17 +3347,18 @@ async function finishPrepCook() {
     }
     const consumed = consumeForDish(dish);
     if (!consumed) { showToast('Ops — os ingredientes acabaram no meio do preparo!', 'error'); closePrepGame(false); renderKitchen(); return; }
-    const timeMs = OVEN_BASE_MS[dish.tier] || 60000;
+    const timeMs = Math.max(5000, Math.round((OVEN_BASE_MS[dish.tier] || 60000) * (1 - Math.min(0.5, buffValue('oven_speed')))));
     kitchenBench = [];
     kitchenPickedDish = null;
     if ((economyState.oven || []).length >= OVEN_MAX_SLOTS) {
         const dishes = { ...(economyState.dishes || {}) };
         const k = foodKeyOf(dish.id, consumed.quality);
-        dishes[k] = (dishes[k] || 0) + 1;
+        const crit = Math.random() < buffValue('kitchen_crit');
+        dishes[k] = (dishes[k] || 0) + 1 + (crit ? 1 : 0);
         await saveEconomy({ food: consumed.food, dishes });
         closePrepGame(false);
         renderKitchen();
-        showToast(`🍽️ Fornalha cheia — ${dish.name} foi direto pra despensa!`, 'success', 4000);
+        showToast(`🍽️ Fornalha cheia — ${dish.name} foi direto pra despensa!${crit ? ' (Dose Dupla!)' : ''}`, 'success', 4000);
         return;
     }
     const oven = [...(economyState.oven || []), { dishId: dish.id, quality: consumed.quality, readyAt: Date.now() + timeMs, totalMs: timeMs }];
@@ -3829,7 +3864,9 @@ async function claimGifts() {
                     const u = (await tx.get(ref)).data() || {};
                     const patch = {};
                     const gold = Number(g.gold || 0);
-                    const luckBonus = g.type === 'market' && Math.floor(gold * buffValue('market_luck'));
+                    const giftBoost = Math.min(1.5, buffValue('gift_gold'));
+                    const marketBonus = g.type === 'market' ? buffValue('market_luck') : 0;
+                    const luckBonus = Math.floor(gold * (Math.min(1.5, giftBoost) + marketBonus));
                     if (gold > 0) {
                         patch.gold = (typeof u.gold === 'number' ? u.gold : 0) + gold + luckBonus;
                         received.push(g.type === 'job'
@@ -3837,7 +3874,7 @@ async function claimGifts() {
                             : g.type === 'market'
                                 ? `🤝 ${fmtGold(gold)} de venda no Mercado — ${g.fromName || 'alguém'}`
                                 : `🪙 ${fmtGold(gold)} de ${g.fromName || 'alguém'}`);
-                        if (luckBonus > 0) received.push(`🛒 +${fmtGold(luckBonus)} de Lábia de Feirante na venda!`);
+                        if (luckBonus > 0) received.push(`🎁 +${fmtGold(luckBonus)} de bônus de presente${marketBonus > 0 ? ' e ábia de Feirante' : ''}!`);
                         addLedger(g.type === 'job' ? 'freela' : g.type === 'market' ? 'mercado' : 'presente',
                             g.type === 'job' ? `Freela pago por ${g.fromName || 'alguém'}`
                                 : g.type === 'market' ? `Venda no Mercado para ${g.fromName || 'alguém'}`
@@ -3991,7 +4028,7 @@ async function collectGain(goldDelta, sourceLabel) {
     try {
         if (!activeLoan) activeLoan = await getActiveLoan();
         if (activeLoan && Date.now() > (activeLoan.dueAt || 0)) {
-            const pct = loanTerms(activeLoan).lateDays >= GARNISH_TOTAL_DAYS ? 1 : GARNISH_PCT;
+            const pct = Math.max(0.15, (loanTerms(activeLoan).lateDays >= GARNISH_TOTAL_DAYS ? 1 : GARNISH_PCT) - Math.min(0.5, buffValue('garnish_cut')));
             const garnish = Math.floor(goldDelta * pct);
             if (garnish > 0) {
                 const lref = doc(db, 'loans', activeLoan.id);
@@ -4117,7 +4154,8 @@ async function takeLoan(amount) {
     try {
         activeLoan = await getActiveLoan();
         if (activeLoan) { showToast('Você já tem um empréstimo ativo. Quite antes de pegar outro 😅', 'warn'); return; }
-        const totalDue = Math.ceil(value * (1 + LOAN_INTEREST));
+        const interest = Math.max(0, LOAN_INTEREST - Math.min(LOAN_INTEREST, buffValue('bank_interest')));
+        const totalDue = Math.ceil(value * (1 + interest));
         await runTransaction(db, async (tx) => {
             const ref = ecoUserRef();
             const d = (await tx.get(ref)).data() || {};
@@ -4531,7 +4569,8 @@ async function buyMarketListing(id) {
     if (!l) { showToast('Anúncio não encontrado — atualizando…', 'info'); await refreshMarket(); return; }
     if (l.seller === currentUser.uid) { showToast('Esse anúncio é seu 😄', 'info'); return; }
     const qty = Number(l.qty) || 1;
-    const total = Number(l.price) || 0;
+    const marketDiscount = Math.min(0.5, buffValue('market_buy'));
+    const total = Math.max(1, Math.floor((Number(l.price) || 0) * (1 - marketDiscount)));
     const m = marketItemOf(l.itemId);
     try {
         await runTransaction(db, async (tx) => {
@@ -7557,7 +7596,7 @@ setInterval(tickClock, 1000);
 /* ================= ATUALIZAÇÃO DO APP (NOVA VERSÃO) ================= */
 // ATENÇÃO: subir junto com version.json/sw.js em CADA release — se ficar pra
 // trás, o app acha que há atualização pra sempre e o aviso não some.
-const APP_VERSION = '6.1.0';
+const APP_VERSION = '7.0.0';
 const appVersionEl = $('#app-version');
 if (appVersionEl) appVersionEl.textContent = `Good Vibes 🌊 · O Refúgio · v${APP_VERSION}`;
 let swRegistration = null;

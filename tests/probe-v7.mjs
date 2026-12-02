@@ -56,24 +56,25 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const doc = () => JSON.parse(window.eval('JSON.stringify(globalThis.__ecoDoc)'));
 const now = Date.now();
 const refillDish = window.eval(`(() => { const d = window.GV_KITCHEN.KITCHEN_DISHES.find((x) => x.family === 'stamina_refill' && x.tier === 1); return d.id; })()`);
+const refillValue = Number(window.eval(`(() => { const d = window.GV_KITCHEN.KITCHEN_DISHES.find((x) => x.id === '${refillDish}'); return window.GV_KITCHEN.effectForDish(d, 1).value; })()`));
 const MINUTE = 60 * 1000;
 
 const seedDoc = {
   gold: 0,
   inv: {},
-  buildings: {},
+  buildings: { barraca: 2 },          // 2 × +1/min, dobradas pelo buff de Obras
   artifacts: {},
   lastCollectAt: now,
   stamina: 100,
   staminaAt: now,
   food: { 'coentro@1': 5 },
-  dishes: { [`${refillDish}@1`]: 1 },   // efeito: 40⚡ × 0.75 (⭐) = +30 de energia
+  dishes: { [`${refillDish}@1`]: 1 },   // efeito único: valor consultado do prato
   farm: { unlocked: 6, plots: Array(24).fill(null) },
   oven: [],
   wateringCan: { water: 2, max: 8 },
   buffs: [
-    { effectId: 'income_boost', name: 'Galo do Refúgio', emoji: '🏦', desc: '+50 gold/min', value: 50, quality: 2, expiresAt: now + 15 * MINUTE },
-    { effectId: 'income_boost', name: 'Galo APAGADO', emoji: '🏦', desc: '+999 gold/min', value: 999, quality: 2, expiresAt: now - 1000 },   // expirado: NÃO pode contar
+    { effectId: 'construction_income', name: 'Máquina de Obras', emoji: '🏗️', desc: 'Renda das construções +100%', value: 1.0, quality: 2, expiresAt: now + 15 * MINUTE },
+    { effectId: 'construction_income', name: 'Obra APAGADA', emoji: '🏗️', desc: 'Renda +999%', value: 9.99, quality: 2, expiresAt: now - 1000 },   // expirado: NÃO pode contar
     { effectId: 'stamina_max', name: 'Pulmão de Surf', emoji: '🫁', desc: '+30 energia', value: 30, quality: 2, expiresAt: now + 30 * MINUTE },
     { effectId: 'work_pay', name: 'Mão Lucrativa', emoji: '💼', desc: '+100% gold', value: 1.0, quality: 2, expiresAt: now + 15 * MINUTE },
     { effectId: 'work_cd', name: 'Ritmo de Trabalho', emoji: '⏱️', desc: '−50% recarga', value: 0.5, quality: 2, expiresAt: now + 20 * MINUTE },
@@ -89,12 +90,12 @@ window.eval('globalThis.__authCb && globalThis.__authCb({ uid: "u123", metadata:
 await sleep(300);
 assert.ok($('#home-screen').classList.contains('active'), 'home visível');
 
-// ---------- 1) income_boost (+999 EXPIRADO não conta) ----------
+// ---------- 1) construction_income (buff expirado não conta) ----------
 $('#app-grid [data-open-app="construction"]').click();
 await sleep(150);
 const incomeTxt = $('#construction-income').textContent;
-assert.ok(incomeTxt.includes('50 gold/min'), `income_boost ativo vale 50/min, expirado ignora (got: "${incomeTxt}")`);
-console.log('✓ income_boost: expirado ignorado, ativo somado');
+assert.ok(incomeTxt.includes('4 gold/min'), `construções dobraram com construction_income (2 base × 2 = 4, got: "${incomeTxt}")`);
+console.log('✓ construction_income: expirado ignorado, ativo dobra a renda');
 
 // ---------- 2) stamina_max: cap de 100 vira 130 ----------
 $('#app-grid [data-open-app="work"]').click();
@@ -137,7 +138,7 @@ assert.ok(rioCd > 0 && rioCd <= 75 * 1000 + 2000, `gather_speed 0.5 → descanso
 assert.equal(afterGather.wateringCan?.water, 7, `Rio & Praia repôs +3 💧 (4→7, got ${afterGather.wateringCan?.water})`);
 console.log('✓ gather_rolls (+5 itens) · gather_speed (75s) · regador +3 💧');
 
-// ---------- 5) stamina_refill: comer prato tier-1 ⭐ repõe +30 ----------
+// ---------- 5) stamina_refill: comer o prato repõe energia conforme seu próprio efeito ----------
 $('[data-kitchen-tab="pantry"]');   // navegação direta abaixo
 $('#app-grid [data-open-app="kitchen"]').click();
 await sleep(120);
@@ -148,9 +149,9 @@ assert.ok(eatBtn, 'prato stamina_refill na despensa');
 eatBtn.click();
 await sleep(150);
 const afterEat = doc();
-assert.equal(afterEat.stamina, 100 - 20 + 30, `energia 80 + 30 do prato ⭐ (got ${afterEat.stamina})`);
+assert.equal(afterEat.stamina, Math.min(130, 100 - 20 + refillValue), `energia 80 + ${refillValue} do prato ⭐ (got ${afterEat.stamina})`);
 assert.equal(Object.keys(afterEat.dishes || {}).length, 0, 'prato consumido');
-console.log('✓ stamina_refill: +30⚡ aplicado (80 → 110, cap 130)');
+console.log(`✓ stamina_refill: +${refillValue}⚡ aplicado`);
 
 // ---------- 6) staminaRegen não testável por tempo — conferência estrutural ----------
 console.log('✓ stamina_regen/market_luck/arena_inspire/gather_luck: hooks revisados no código (mesmo padrão dos verificados acima)');

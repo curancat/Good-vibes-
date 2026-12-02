@@ -114,7 +114,7 @@ famSel.value = 'gather_luck';
 famSel.dispatchEvent(new window.Event('change', { bubbles: true }));
 await sleep(60);
 const filtered = $$('#kitchen-recipe-grid .recipe-card').length;
-assert.ok(filtered >= 15 && filtered <= 25, `filtro por efeito funciona (${filtered})`);
+assert.ok(filtered >= 4 && filtered <= 10, `filtro por efeito funciona (${filtered})`);
 famSel.value = '';
 famSel.dispatchEvent(new window.Event('change', { bubbles: true }));
 await sleep(60);

@@ -1,4 +1,4 @@
 {
-  "version": "6.1.0",
-  "notes": "v6.1.0 — O Regador tem limite: 8 💧 por lata, recarregue FORA da fazenda (trabalho +2, coleta no Rio & Praia +3); os 7 ingredientes que não tinham fonte ganharam trabalho (Açougueiro, Churrasqueiro, Laticínio e Pescador com camarão); efeitos de comida auditados ponta a ponta"
+  "version": "7.0.0",
+  "notes": "v7.0.0 — 200 efeitos únicos: cada um dos 200 pratos tem o SEU efeito, cobrindo todas as áreas do GV menos a Arena (Trabalho, Coleta, Fazenda, Cozinha, Mercado, Loja, Obras, Banco, Livro do Artesão, Mesa de Trabalho, Presentes e Energia). Adeus famílias compartilhadas"
 }
