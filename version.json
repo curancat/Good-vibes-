@@ -1,4 +1,4 @@
 {
-  "version": "7.1.0",
-  "notes": "v7.1.0 — Tetos dos efeitos: os 30 efeitos de comida ganharam um teto (o máximo que a mecânica entrega). Nenhum prato passa do teto e pratos do mesmo efeito não somam além dele — só estendem o tempo. Acima de 75% do teto o ganho é comprimido em linha reta, então os 200 pratos continuam com efeitos próprios (200 tuplas únicas em ⭐, ⭐⭐ e ⭐⭐⭐). 75 pratos foram comprimidos; os maiores outliers (forno 80% → 40%, regador 30 💧 → 8, fôlego 294% → 150%, juros 8 p.p. → 5 p.p.) deixaram de prometer o que a mecânica não entrega"
+  "version": "8.0.0",
+  "notes": "v8.0.0 — Armas do Oblívio: o Relógio de Bolso, o primeiro item único do jogo. Quem carrega o relógio abre o app Relógio na tela inicial (12 mecanismos, um por hora do mostrador); quem perde o item perde o app e o domínio, e os ciclos e habilidades vão junto para o novo portador. Minigames, materiais, artefatos, relíquias, construções e trabalhos ganharam nomes reais, sem fantasia."
 }

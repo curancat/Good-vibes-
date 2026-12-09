@@ -50,6 +50,7 @@ Object.defineProperty(window.HTMLElement.prototype, 'offsetHeight', { get() { re
 window.fetch = async () => { throw new Error('offline'); };
 window.addEventListener('error', () => {});
 window.eval(readFileSync(`${root}/js/economy-data.js`, 'utf8'));
+window.eval(readFileSync(`${root}/js/oblivion-data.js`, 'utf8'));
 window.eval(js);
 
 // Login simulado (o callback vive no realm do jsdom)
@@ -75,11 +76,11 @@ assert.ok($('#recipes-progress-text').textContent.includes('0 de 49'), 'progress
 console.log('✓ abertura: 49 páginas trancadas, progresso 0/49');
 
 // Seções presentes
-for (const t of ['Relíquias da Arena', 'Núcleos de Evolução', 'Artefatos do Refúgio', 'Refinaria & Bancada']) {
+for (const t of ['Relíquias da Arena', 'Núcleos de Evolução', 'Artefatos', 'Refinaria & Bancada']) {
   assert.ok($('#recipes-book').textContent.includes(t), `seção ${t}`);
 }
 
-// Forja a Escama de Aço na bancada: liga de aço ×2 em coluna
+// Forja a Placa de Aço na bancada: liga de aço ×2 em coluna
 $('[data-open-app="refinery"]')?.click();
 await new Promise((r) => setTimeout(r, 50));
 // toca os materiais no Baú → na grade (fluxo real de tap-to-place)
@@ -88,10 +89,10 @@ const craftBtn = $('#craft-do-btn');
 assert.ok(!craftBtn.disabled, 'botão craftar habilitado para Liga de Aço ×2 em coluna');
 craftBtn.click();
 await new Promise((r) => setTimeout(r, 300));
-assert.strictEqual(JSON.stringify([...store.knownRecipes]), JSON.stringify(['r_relic_escama']), `Escama de Aço catalogada (veio: ${JSON.stringify(store.knownRecipes)})`);
+assert.strictEqual(JSON.stringify([...store.knownRecipes]), JSON.stringify(['r_relic_escama']), `Placa de Aço catalogada (veio: ${JSON.stringify(store.knownRecipes)})`);
 assert.strictEqual(JSON.stringify([...store.arenaRelics]), JSON.stringify(['relic_escama']), 'relíquia forjada foi para o baú de relíquias');
 assert.ok(!store.inv.liga_de_aco || store.inv.liga_de_aco === 2, 'consumiu 2 ligas (veio: ' + store.inv.liga_de_aco + ')');
-console.log('✓ forja: Escama de Aço consumiu as 2 ligas e catalogou a página');
+console.log('✓ forja: Placa de Aço consumiu as 2 ligas e catalogou a página');
 
 // Volta ao livro: a página da Escama deve estar aberta
 const recipesIcon = $$('#app-grid .app-icon').find((el) => el.getAttribute('aria-label') === 'Abrir Livro do Artesão');
@@ -100,7 +101,7 @@ await new Promise((r) => setTimeout(r, 50));
 assert.ok($('#recipes-progress-text').textContent.includes('1 de 49'), `progresso 1 de 49 (veio: ${$('#recipes-progress-text').textContent})`);
 const knownCards = $$('#recipes-book .recipe-card.known');
 assert.strictEqual(knownCards.length, 1, `exatamente 1 página aberta (veio: ${knownCards.length})`);
-assert.ok(knownCards[0].textContent.includes('Escama de Aço'), 'página aberta é a Escama de Aço');
+assert.ok(knownCards[0].textContent.includes('Placa de Aço'), 'página aberta é a Placa de Aço');
 assert.ok(knownCards[0].innerHTML.includes('recipe-grid-mini'), 'grade 3x3 desenhada na página aberta');
 assert.ok(knownCards[0].innerHTML.includes('Liga de Aço'), 'ingredientes listados');
 console.log('✓ livro: página da Escama abriu com grade e ingredientes');

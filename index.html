@@ -452,6 +452,17 @@
                         </label>
                     </div>
 
+                    <div class="settings-card card">
+                        <h3>⏱️ Armas do Oblívio</h3>
+                        <p class="field-hint">Itens únicos: quem carrega abre o aplicativo, e só existe um de cada. O Relógio de Bolso é o primeiro.</p>
+                        <label class="field-label" for="oblivion-code">Código do dono</label>
+                        <div class="avatar-url-row">
+                            <input type="text" id="oblivion-code" placeholder="Digite o código…" autocomplete="off">
+                            <button class="chip-btn accent" id="oblivion-forge-btn">Abrir</button>
+                        </div>
+                        <p class="field-hint" id="oblivion-forge-msg"></p>
+                    </div>
+
                     <div class="settings-card danger-card">
                         <h3>⚠️ Zona de Perigo</h3>
                         <button id="logout-btn" class="danger-outline-btn wide">Sair da conta</button>
@@ -484,8 +495,8 @@
                         <div class="rule-item card"><span class="rule-emoji">🎟️</span><div><strong>Cadastro aberto, casa íntima</strong><p>Qualquer um pode criar conta, mas o Refúgio continua pequeno: a moderação é manual e, se a convivência apertar, novos cadastros podem ser pausados.</p></div></div>
                         <div class="rule-item card"><span class="rule-emoji">🛡️</span><div><strong>Moderação</strong><p>Algo te incomodou? Denuncie no PV: <a href="https://wa.me/5584999528925" target="_blank" rel="noopener">+55 84 99952-8925</a>. Contas que não respeitarem o ambiente serão desativadas ou excluídas.</p></div></div>
                         <div class="rule-item card"><span class="rule-emoji">🌊</span><div><strong>Energia da casa</strong><p>De tempos em tempos, com o app aberto, a casa distribui curtidas e descurtidas nos posts — é o app respirando junto com a galera, não uma pessoa tocando. Posts sensíveis (🔞) e do próprio autor ficam de fora.</p></div></div>
-                        <div class="rule-item card"><span class="rule-emoji">🏦</span><div><strong>Banco do Refúgio & Freelas</strong><p>Seu gold é SEU — todo movimento fica registrado no seu extrato e guardado pelo banco. Empréstimo em dia = bom score e crédito maior. Empréstimo vencido = mora de 8%/dia, surcharge de 50% após 30 dias, penhora de 70% dos seus ganhos (100% com 60+ dias) e nome na Caderneta dos Devedores até quitar. Freelas publicados no Quadro têm a recompensa travada na publicação: ninguém some com o seu trabalho (nem com o seu escrow).</p></div></div>
-                        <div class="rule-item card"><span class="rule-emoji">🪙</span><div><strong>Economia do Refúgio</strong><p>Gold é a moeda oficial do refúgio — ganha-se trabalhando, coletando e construindo. Vale só aqui e numa boa: sem trapacear pelo Console, sem vender gold de verdade, sem anunciar. Super Like (PIX) é outra história: é mimo real, tratado com o mesmo cuidado.</p></div></div>
+                        <div class="rule-item card"><span class="rule-emoji">🏦</span><div><strong>Banco & Freelas</strong><p>Seu gold é SEU — todo movimento fica registrado no seu extrato e guardado pelo banco. Empréstimo em dia = bom score e crédito maior. Empréstimo vencido = mora de 8%/dia, surcharge de 50% após 30 dias, penhora de 70% dos seus ganhos (100% com 60+ dias) e nome na Caderneta dos Devedores até quitar. Freelas publicados no Quadro têm a recompensa travada na publicação: ninguém some com o seu trabalho (nem com o seu escrow).</p></div></div>
+                        <div class="rule-item card"><span class="rule-emoji">🪙</span><div><strong>Economia</strong><p>Gold é a moeda oficial do refúgio — ganha-se trabalhando, coletando e construindo. Vale só aqui e numa boa: sem trapacear pelo Console, sem vender gold de verdade, sem anunciar. Super Like (PIX) é outra história: é mimo real, tratado com o mesmo cuidado.</p></div></div>
                         <div class="rule-item card"><span class="rule-emoji">💸</span><div><strong>Super Like (PIX)</strong><p>É apenas um “mimo” para os criadores — não abuse. O site não processa o dinheiro, não cobra taxas e não se responsabiliza pelas transferências. <strong>Confira sempre os dados no app do seu banco</strong> antes de confirmar.</p></div></div>
                     </div>
                     <p class="rules-footnote">Lembrando: as regras valem para casos de desconforto de algum usuário — no geral, usem sem medo e abusem. 💜</p>
@@ -494,13 +505,13 @@
             </section>
 
             <!-- ============ APP: BANCO ============ -->
-            <section class="app-window" id="app-bank" data-app="bank" aria-label="Banco do Refúgio">
+            <section class="app-window" id="app-bank" data-app="bank" aria-label="Banco">
                 <header class="app-header">
                     <button class="app-back" data-close-app aria-label="Voltar para a tela inicial">
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg>
                         <span>Início</span>
                     </button>
-                    <h2 class="app-title">🏦 Banco do Refúgio</h2>
+                    <h2 class="app-title">🏦 Banco</h2>
                     <span class="app-header-spacer"></span>
                 </header>
                 <div class="app-body">
@@ -599,7 +610,7 @@
                     </div>
 
                     <div class="eco-pane" id="shop-pane-itens" role="tabpanel" hidden>
-                        <p class="card-sub">O sistema <strong>não vende e não compra</strong> materiais — os itens abaixo são de <strong>outros jogadores do Refúgio</strong>. Negocie de igual pra igual, direto com quem anunciou.</p>
+                        <p class="card-sub">O sistema <strong>não vende e não compra</strong> materiais — os itens abaixo são de <strong>outros jogadores</strong>. Negocie de igual pra igual, direto com quem anunciou.</p>
                         <button class="secondary-btn wide" id="shop-items-refresh" style="margin-bottom:10px">Atualizar vitrine 🔄</button>
                         <div class="market-list" id="shop-items-list"><p class="muted">Carregando vitrine…</p></div>
                         <button class="primary-btn wide" data-open-app="market" style="margin-top:10px"><span class="btn-label">Abrir o Mercado para anunciar 🛒</span></button>
@@ -701,14 +712,14 @@
                         <button class="primary-btn compact" id="collect-btn"><span class="btn-label">Coletar</span></button>
                     </div>
                     <div class="building-list" id="construction-list"></div>
-                    <h3 class="eco-h3">🧿 Artefatos do Refúgio <span class="eco-h3-count">renda pequena, para sempre</span></h3>
+                    <h3 class="eco-h3">🧿 Artefatos <span class="eco-h3-count">renda pequena, para sempre</span></h3>
                     <p class="card-sub">Artefatos são craftados na <strong>Mesa de Trabalho 🛠️</strong> — o formato é um segredo que você descobre. Uma vez ativados, rendem gold/min <strong>para sempre</strong>, sem custo de manutenção.</p>
                     <div class="artifact-list" id="artifact-list"></div>
                 </div>
             </section>
 
             <!-- ============ APP: MERCADO ============ -->
-            <section class="app-window" id="app-market" data-app="market" aria-label="Mercado do Refúgio">
+            <section class="app-window" id="app-market" data-app="market" aria-label="Mercado">
                 <header class="app-header">
                     <button class="app-back" data-close-app aria-label="Voltar para a tela inicial">
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg>
@@ -763,7 +774,7 @@
                             </div>
                             <div class="arena-hero-info">
                                 <span class="arena-hero-kicker">PvP ao vivo · turnos reais</span>
-                                <h3>Arena do Refúgio</h3>
+                                <h3>Arena</h3>
                                 <p>Crie cartas, monte seu deck de 30 pontos e vença o pote.</p>
                             </div>
                             <div class="arena-hero-gold" title="Seu saldo">
@@ -801,7 +812,7 @@
                                 <div class="arena-tree-head">
                                     <div class="arena-tree-emblem" aria-hidden="true"><svg viewBox="0 0 24 24"><use href="#arena-tree-icon"></use></svg></div>
                                     <div class="arena-tree-title">
-                                        <h4>Árvore do Refúgio</h4>
+                                        <h4>Árvore de Evolução</h4>
                                         <p>Cada ponto soma <b>+6%</b> no ramo. Cada carta do ramo no deck soma <b>+2%</b> de afinidade.</p>
                                     </div>
                                     <div class="arena-tree-total" title="Pontos investidos na árvore"><strong id="arena-tree-points">0</strong><span>/30</span></div>
@@ -828,6 +839,7 @@
                                     Nova carta
                                 </button>
                             </div>
+                            <div id="arena-oblivion-proposals" hidden></div>
                             <div class="arena-cards-grid" id="arena-cards-grid"></div>
                         </div>
 
@@ -1119,7 +1131,7 @@
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg>
                         <span>Início</span>
                     </button>
-                    <h2 class="app-title">🍳 Cozinha do Refúgio</h2>
+                    <h2 class="app-title">🍳 Cozinha</h2>
                     <span class="app-header-spacer"></span>
                 </header>
                 <div class="app-body">
@@ -1152,7 +1164,7 @@
                     </div>
 
                     <div class="eco-pane" id="kitchen-pane-oven" role="tabpanel" hidden>
-                        <p class="card-sub">Fornalha do Refúgio 🔥 Tudo que passou pelo minigame de preparo vai para a fornalha: pratos <strong>🥄 simples</strong> ficam prontos em <strong>30s</strong>, <strong>🍽️ de mestre</strong> em <strong>90s</strong> e <strong>👑 de gala</strong> em <strong>3min</strong>. Cada <strong>carvão vegetal 🪵</strong> jogado no fogo tira <strong>30s</strong> de tudo que está assando.</p>
+                        <p class="card-sub">Fornalha 🔥 Tudo que passou pelo minigame de preparo vai para a fornalha: pratos <strong>🥄 simples</strong> ficam prontos em <strong>30s</strong>, <strong>🍽️ de mestre</strong> em <strong>90s</strong> e <strong>👑 de gala</strong> em <strong>3min</strong>. Cada <strong>carvão vegetal 🪵</strong> jogado no fogo tira <strong>30s</strong> de tudo que está assando.</p>
                         <div class="oven-actions">
                             <button class="secondary-btn" id="oven-coal-btn">🔥 Jogar carvão no fogo (−30s em tudo) <span class="oven-coal-count" id="oven-coal-count">0 🪵</span></button>
                         </div>
@@ -1179,6 +1191,22 @@
                         <p class="card-sub">Efeitos de comida ativos no momento. Cada um some quando o tempo acaba — cozinhe de novo para manter o baque!</p>
                         <div class="buff-list" id="buff-list"></div>
                     </div>
+                </div>
+            </section>
+
+            <!-- ============ ARMAS DO OBLÍVIO: RELÓGIO DE BOLSO ============ -->
+            <section class="app-window" id="app-oblivion" data-app="oblivion" aria-label="Relógio de Bolso">
+                <header class="app-header">
+                    <button class="app-back" data-close-app aria-label="Voltar para a tela inicial">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg>
+                        <span>Início</span>
+                    </button>
+                    <h2 class="app-title">⏱️ Relógio de Bolso</h2>
+                    <span class="app-header-spacer"></span>
+                </header>
+                <div class="app-body">
+                    <p class="card-sub">Arma do Oblívio — existe um só relógio. Os <strong>minutos</strong> escolhem a função, as <strong>horas</strong> mostram a energia e os <strong>segundos</strong> fazem a idade andar.</p>
+                    <div id="oblivion-root"></div>
                 </div>
             </section>
 
@@ -1258,6 +1286,21 @@
                     <div class="gather-feedback" id="gather-feedback" aria-live="assertive">Toque para começar! 💪</div>
                     <button class="mash-btn" id="mash-btn" aria-label="Toque o máximo que puder"><span id="mash-btn-emoji">⛏️</span><small>TOQUE!</small></button>
                     <button class="primary-btn wide" id="gather-done-btn" hidden><span class="btn-label">Guardar no baú 🎒</span></button>
+                </div>
+            </div>
+
+            <!-- ============ MODAL: MECANISMO DO RELÓGIO ============ -->
+            <div id="oblivion-popup" class="modal" role="dialog" aria-modal="true" aria-label="Mecanismo do Relógio">
+                <div class="modal-content card obv-pop">
+                    <button class="close-modal" data-close-modal="oblivion-popup" aria-label="Fechar">&times;</button>
+                    <h2 class="modal-title" id="obv-pop-title">12h — Fragmentado</h2>
+                    <p class="obv-pop-text" id="obv-pop-text"></p>
+                    <div id="obv-pop-options"></div>
+                    <p class="obv-pop-cost" id="obv-pop-cost"></p>
+                    <div class="obv-pop-actions">
+                        <button class="secondary-btn" data-close-modal="oblivion-popup">Fechar</button>
+                        <button class="primary-btn" id="obv-pop-ok">Confirmar</button>
+                    </div>
                 </div>
             </div>
 
@@ -1373,6 +1416,7 @@
 
 <script src="js/economy-data.js"></script>
 <script src="js/kitchen-data.js"></script>
+<script src="js/oblivion-data.js"></script>
 <script type="module" src="js/app.js"></script>
     <!-- ============ ÍCONES DA ARENA (SVG vetorial inline — sem emojis) ============ -->
     <svg width="0" height="0" style="position:absolute" aria-hidden="true">

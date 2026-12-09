@@ -47,6 +47,7 @@ window.addEventListener('error', (e) => console.error('WINDOW ERROR:', e.message
 
 try {
   window.eval(readFileSync('js/economy-data.js', 'utf8'));
+  window.eval(readFileSync('js/oblivion-data.js', 'utf8'));
   window.eval(readFileSync('js/kitchen-data.js', 'utf8'));
   window.eval(js);
   console.log('✓ app.js executou sem lançar exceção');

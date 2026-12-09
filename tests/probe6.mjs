@@ -60,6 +60,7 @@ window.scrollTo = () => {};
 window.Element.prototype.scrollIntoView = () => {};
 Object.defineProperty(window.HTMLElement.prototype, 'offsetHeight', { get() { return 100; } });
 window.eval(readFileSync(`${root}/js/economy-data.js`, 'utf8'));
+window.eval(readFileSync(`${root}/js/oblivion-data.js`, 'utf8'));
 window.eval(js);
 console.log('✓ app.js executou sem lançar exceção');
 

@@ -1,5 +1,5 @@
 /* ============================================================
-   GOOD VIBES 🌊 — COZINHA & FAZENDA (v7.1.0)
+   GOOD VIBES 🌊 — COZINHA & FAZENDA (v8.0.0)
    Dados determinísticos: canteiros, efeitos, 200 receitas.
    ============================================================ */
 (function () {
@@ -346,7 +346,7 @@ const DISH_EFFECTS = {
 const PLACE_RE = /\b(do|da|di|de|à|ao|aos|às)\s+([A-Za-zÀ-ÿ][A-Za-zÀ-ÿ'\-]*(?: [A-Za-zÀ-ÿ][A-Za-zÀ-ÿ'\-]*)?)\s*$/;
 function placeOf(dishName) {
     const m = PLACE_RE.exec(String(dishName || '').trim());
-    return m ? `${m[1]} ${m[2]}` : 'do Refúgio';
+    return m ? `${m[1]} ${m[2]}` : 'da Casa';
 }
 const effectNameFor = (dish) => { const st = KITCHEN_EFFECT_STATS[DISH_EFFECTS[dish.id]?.stat || dish.family]; return st ? `${st.noun} ${placeOf(dish.name)}` : 'Efeito Desconhecido'; };
 const QUALITY_MULT = [0.75, 1, 1.35];
@@ -355,16 +355,16 @@ const TIER_LABEL = ['', 'Comida de Dias 🥄', 'Prato de Mestre 🍽️', 'Banqu
 
 /* ---------- OS 10 MINIGAMES DE PREPARO ---------- */
 const PREP_METHODS = {
-    rapido:    { name: 'Picar na Tábua',    emoji: '🔪', desc: 'Toque rápido como um chef profissional' },
-    ponto:     { name: 'Ponto Perfeito',    emoji: '🌡️', desc: 'Pare o indicador dentro da zona verde' },
-    sequencia: { name: 'Receita de Cor',    emoji: '🧠', desc: 'Repita a sequência de passos do chef' },
-    whac:      { name: 'Só Ingrediente Bom',emoji: '🧺', desc: 'Toque no bom, fuja do estragado' },
-    balanca:   { name: 'Equilíbrio do Chef',emoji: '⚖️', desc: 'Mantenha a agulha na zona verde' },
-    memoria:   { name: 'Memória do Sabor',  emoji: '🃏', desc: 'Encontre os pares antes do tempo' },
-    fatiar:    { name: 'Fatiar Fino',       emoji: '✂️', desc: 'Corte cada tira no risco' },
-    encher:    { name: 'No Ponto da Panela',emoji: '🍲', desc: 'Encha até a marca sem passar' },
-    reflexo:   { name: 'Reflexo de Fogão',  emoji: '🔥', desc: 'Toque quando a tela acender' },
-    ritmo:     { name: 'Bater No Ritmo',    emoji: '🥁', desc: 'Toque no tempo, como um batedor' }
+    rapido:    { name: 'Corte Rápido',      emoji: '🔪', desc: 'Toque rápido na tábua' },
+    ponto:     { name: 'Ponto Certo',       emoji: '🌡️', desc: 'Pare o indicador dentro da zona verde' },
+    sequencia: { name: 'Sequência',         emoji: '🧠', desc: 'Repita a sequência de cores' },
+    whac:      { name: 'Pegue os Bons',     emoji: '🧺', desc: 'Toque no bom, fuja do estragado' },
+    balanca:   { name: 'Equilíbrio',        emoji: '⚖️', desc: 'Mantenha a agulha na zona verde' },
+    memoria:   { name: 'Jogo da Memória',   emoji: '🃏', desc: 'Encontre os pares antes do tempo' },
+    fatiar:    { name: 'Corte no Risco',    emoji: '✂️', desc: 'Corte cada tira no risco' },
+    encher:    { name: 'Encher até a Marca',emoji: '🍲', desc: 'Encha até a marca sem passar' },
+    reflexo:   { name: 'Reflexo',           emoji: '🔥', desc: 'Toque quando a tela acender' },
+    ritmo:     { name: 'Ritmo',             emoji: '🥁', desc: 'Toque no tempo, como um batedor' }
 };
 const PREP_IDS = Object.keys(PREP_METHODS);
 
@@ -409,7 +409,7 @@ const KITCHEN_DISHES = [
     D('quiabo_a_sertaneja_10', 'Quiabo à Sertaneja', '🥒', 1, 'construction_income', [['quiabo',3],['linguica',2],['camarao',2]], 'memoria', 'Receita caseira com Quiabo e Linguiça e Camarão.'),
     D('refogado_de_manga_da_varanda_11', 'Refogado de Manga da Varanda', '🥭', 1, 'work_cd', [['manga',4],['quiabo',1],['mandioca',2]], 'encher', 'Receita caseira com Manga e Quiabo e Mandioca.'),
     D('alho_ao_molho_de_caju_12', 'Alho ao Molho de Caju', '🧄', 1, 'gather_speed', [['alho',3],['carne_bovina',2]], 'whac', 'Receita caseira com Alho e Carne Bovina.'),
-    D('torta_de_queijo_do_refugio_13', 'Torta de Queijo do Refúgio', '🧀', 1, 'kitchen_quality', [['queijo',4],['laranja',1],['carne_bovina',1]], 'rapido', 'Receita caseira com Queijo e Laranja e Carne Bovina.'),
+    D('torta_de_queijo_do_refugio_13', 'Torta de Queijo', '🧀', 1, 'kitchen_quality', [['queijo',4],['laranja',1],['carne_bovina',1]], 'rapido', 'Receita caseira com Queijo e Laranja e Carne Bovina.'),
     D('mandioca_ao_molho_de_ervas_finas_14', 'Mandioca ao Molho de Ervas Finas', '🍠', 1, 'farm_yield', [['mandioca',3],['cenoura',1],['feijao',1]], 'ritmo', 'Receita caseira com Mandioca e Cenoura e Feijão.'),
     D('mandioca_recheado_do_sertao_15', 'Mandioca Recheado do Sertão', '🍠', 2, 'gift_gold', [['mandioca',4],['alface',1]], 'ponto', 'Receita de mestre com Mandioca e Alface.'),
     D('camarao_recheado_do_sol_poente_16', 'Camarão Recheado do Sol Poente', '🦐', 2, 'build_discount', [['camarao',4],['manjericao',1],['laranja',2]], 'ritmo', 'Receita de mestre com Camarão e Manjericão e Laranja.'),
@@ -417,7 +417,7 @@ const KITCHEN_DISHES = [
     D('risoto_de_mandioca_da_aurora_18', 'Risoto de Mandioca da Aurora', '🍠', 3, 'work_bonus', [['mandioca',6],['queijo',1],['linguica',1]], 'whac', 'Receita de gala com Mandioca e Queijo e Linguiça.'),
     D('hortela_a_capixaba_19', 'Hortelã à Capixaba', '🍃', 3, 'oven_speed', [['hortela',5],['linguica',1],['feijao',1]], 'sequencia', 'Receita de gala com Hortelã e Linguiça e Feijão.'),
     D('uva_ao_molho_de_caju_20', 'Uva ao Molho de Caju', '🍇', 1, 'garnish_cut', [['uva',4],['manteiga',1],['abacate',2]], 'memoria', 'Receita caseira com Uva e Manteiga e Abacate.'),
-    D('fricasse_de_banana_do_refugio_21', 'Fricassê de Banana do Refúgio', '🍌', 1, 'farm_cost', [['banana',3],['tomate',2]], 'memoria', 'Receita caseira com Banana e Tomate.'),
+    D('fricasse_de_banana_do_refugio_21', 'Fricassê de Banana', '🍌', 1, 'farm_cost', [['banana',3],['tomate',2]], 'memoria', 'Receita caseira com Banana e Tomate.'),
     D('banana_recheado_da_mare_22', 'Banana Recheado da Maré', '🍌', 1, 'craft_refund', [['banana',3],['limao',2]], 'balanca', 'Receita caseira com Banana e Limão.'),
     D('escondidinho_de_manteiga_da_baia_23', 'Escondidinho de Manteiga da Baía', '🧈', 1, 'market_buy', [['manteiga',3],['cebola',2],['mandioca',2]], 'ponto', 'Receita caseira com Manteiga e Cebola e Mandioca.'),
     D('capim_cidreira_ao_molho_de_limao_siciliano_24', 'Capim-cidreira ao Molho de Limão Siciliano', '🍵', 1, 'stamina_max', [['capim_cidreira',4],['cenoura',2]], 'memoria', 'Receita caseira com Capim-cidreira e Cenoura.'),
@@ -425,7 +425,7 @@ const KITCHEN_DISHES = [
     D('arroz_recheado_do_sol_poente_26', 'Arroz Recheado do Sol Poente', '🍚', 2, 'work_double', [['arroz',5],['coentro',1],['alface',2]], 'whac', 'Receita de mestre com Arroz e Coentro e Alface.'),
     D('carne_bovina_a_portuguesa_27', 'Carne Bovina à Portuguesa', '🥩', 2, 'farm_quality', [['carne_bovina',4],['cebolinha',1]], 'encher', 'Receita de mestre com Carne Bovina e Cebolinha.'),
     D('abobora_a_caicara_28', 'Abóbora à Caiçara', '🎃', 3, 'stamina_regen', [['abobora',6],['abacate',2],['arroz',2]], 'ponto', 'Receita de gala com Abóbora e Abacate e Arroz.'),
-    D('batata_recheado_do_refugio_29', 'Batata Recheado do Refúgio', '🥔', 3, 'farm_water', [['batata',5],['manteiga',1]], 'reflexo', 'Receita de gala com Batata e Manteiga.'),
+    D('batata_recheado_do_refugio_29', 'Batata Recheada', '🥔', 3, 'farm_water', [['batata',5],['manteiga',1]], 'reflexo', 'Receita de gala com Batata e Manteiga.'),
     D('laranja_recheado_do_chef_30', 'Laranja Recheado do Chef', '🍊', 1, 'work_pay', [['laranja',4],['linguica',2],['limao',1]], 'fatiar', 'Receita caseira com Laranja e Linguiça e Limão.'),
     D('cebola_ao_molho_de_ervas_finas_31', 'Cebola ao Molho de Ervas Finas', '🧅', 1, 'farm_grow', [['cebola',4],['banana',1],['pao',2],['alface',1]], 'whac', 'Receita caseira com Cebola e Banana e Pão e Alface.'),
     D('guisado_de_laranja_da_mare_32', 'Guisado de Laranja da Maré', '🍊', 1, 'gather_rolls', [['laranja',3],['manteiga',1],['hortela',2]], 'sequencia', 'Receita caseira com Laranja e Manteiga e Hortelã.'),
@@ -445,7 +445,7 @@ const KITCHEN_DISHES = [
     D('gratinado_de_batata_da_ilha_46', 'Gratinado de Batata da Ilha', '🥔', 2, 'build_discount', [['batata',5],['abacate',1],['hortela',1]], 'balanca', 'Receita de mestre com Batata e Abacate e Hortelã.'),
     D('mandioca_recheado_da_roca_47', 'Mandioca Recheado da Roça', '🍠', 2, 'gather_stamina', [['mandioca',4],['abacate',1],['manga',1],['arroz',2]], 'rapido', 'Receita de mestre com Mandioca e Abacate e Manga e Arroz.'),
     D('carne_bovina_ao_molho_de_azeite_da_roca_48', 'Carne Bovina ao Molho de Azeite da Roça', '🥩', 3, 'work_bonus', [['carne_bovina',6],['queijo',1],['alho',2],['uva',1]], 'ponto', 'Receita de gala com Carne Bovina e Queijo e Alho e Uva.'),
-    D('escondidinho_de_morango_do_refugio_49', 'Escondidinho de Morango do Refúgio', '🍓', 3, 'oven_speed', [['morango',6],['carne_bovina',2],['linguica',1]], 'fatiar', 'Receita de gala com Morango e Carne Bovina e Linguiça.'),
+    D('escondidinho_de_morango_do_refugio_49', 'Escondidinho de Morango', '🍓', 3, 'oven_speed', [['morango',6],['carne_bovina',2],['linguica',1]], 'fatiar', 'Receita de gala com Morango e Carne Bovina e Linguiça.'),
     D('risoto_de_cebola_da_mare_50', 'Risoto de Cebola da Maré', '🧅', 1, 'garnish_cut', [['cebola',4],['capim_cidreira',2]], 'rapido', 'Receita caseira com Cebola e Capim-cidreira.'),
     D('caldo_de_queijo_da_varanda_51', 'Caldo de Queijo da Varanda', '🧀', 1, 'farm_cost', [['queijo',4],['bacon',2],['uva',1],['quiabo',1]], 'rapido', 'Receita caseira com Queijo e Bacon e Uva e Quiabo.'),
     D('risoto_de_alho_da_mare_52', 'Risoto de Alho da Maré', '🧄', 1, 'craft_refund', [['alho',3],['abacate',1]], 'rapido', 'Receita caseira com Alho e Abacate.'),
@@ -496,7 +496,7 @@ const KITCHEN_DISHES = [
     D('sopa_de_arroz_da_aurora_97', 'Sopa de Arroz da Aurora', '🍚', 2, 'bank_interest', [['arroz',4],['queijo',1],['alface',1],['bacon',2]], 'ponto', 'Receita de mestre com Arroz e Queijo e Alface e Bacon.'),
     D('quiabo_a_caicara_98', 'Quiabo à Caiçara', '🥒', 3, 'craft_double', [['quiabo',6],['carne_bovina',2],['coentro',2],['hortela',2]], 'sequencia', 'Receita de gala com Quiabo e Carne Bovina e Coentro e Hortelã.'),
     D('moqueca_de_hortela_da_brisa_99', 'Moqueca de Hortelã da Brisa', '🍃', 3, 'book_luck', [['hortela',5],['alface',1],['abacate',2],['morango',1]], 'encher', 'Receita de gala com Hortelã e Alface e Abacate e Morango.'),
-    D('coentro_recheado_do_refugio_100', 'Coentro Recheado do Refúgio', '🌿', 1, 'construction_income', [['coentro',4],['carne_bovina',2],['alface',1],['queijo',1]], 'reflexo', 'Receita caseira com Coentro e Carne Bovina e Alface e Queijo.'),
+    D('coentro_recheado_do_refugio_100', 'Coentro Recheado', '🌿', 1, 'construction_income', [['coentro',4],['carne_bovina',2],['alface',1],['queijo',1]], 'reflexo', 'Receita caseira com Coentro e Carne Bovina e Alface e Queijo.'),
     D('escondidinho_de_limao_do_chef_101', 'Escondidinho de Limão do Chef', '🍋', 1, 'work_cd', [['limao',3],['cebolinha',1],['bacon',1]], 'ponto', 'Receita caseira com Limão e Cebolinha e Bacon.'),
     D('refogado_de_hortela_da_roca_102', 'Refogado de Hortelã da Roça', '🍃', 1, 'gather_speed', [['hortela',3],['banana',1]], 'whac', 'Receita caseira com Hortelã e Banana.'),
     D('cenoura_recheado_da_aurora_103', 'Cenoura Recheado da Aurora', '🥕', 1, 'kitchen_quality', [['cenoura',4],['morango',2],['manjericao',1],['batata',2]], 'memoria', 'Receita caseira com Cenoura e Morango e Manjericão e Batata.'),
@@ -523,7 +523,7 @@ const KITCHEN_DISHES = [
     D('manga_recheado_da_mare_124', 'Manga Recheado da Maré', '🥭', 1, 'stamina_refill', [['manga',4],['cebolinha',1]], 'whac', 'Receita caseira com Manga e Cebolinha.'),
     D('guisado_de_manga_da_casa_125', 'Guisado de Manga da Casa', '🥭', 2, 'kitchen_crit', [['manga',4],['uva',2],['cebola',2],['manteiga',1]], 'ponto', 'Receita de mestre com Manga e Uva e Cebola e Manteiga.'),
     D('mandioca_a_sertaneja_126', 'Mandioca à Sertaneja', '🍠', 2, 'market_luck', [['mandioca',5],['uva',2]], 'fatiar', 'Receita de mestre com Mandioca e Uva.'),
-    D('manteiga_recheado_da_ilha_127', 'Manteiga Recheado da Ilha', '🧈', 2, 'bank_interest', [['manteiga',4],['mandioca',1]], 'memoria', 'Receita de mestre com Manteiga e Mandioca.'),
+    D('manteiga_recheado_da_ilha_127', 'Manteiga Recheada da Ilha', '🧈', 2, 'bank_interest', [['manteiga',4],['mandioca',1]], 'memoria', 'Receita de mestre com Manteiga e Mandioca.'),
     D('torta_de_manteiga_do_sertao_128', 'Torta de Manteiga do Sertão', '🧈', 3, 'craft_double', [['manteiga',5],['cebola',1],['quiabo',2],['mandioca',1]], 'ritmo', 'Receita de gala com Manteiga e Cebola e Quiabo e Mandioca.'),
     D('pure_de_frango_da_baia_129', 'Purê de Frango da Baía', '🍗', 3, 'book_luck', [['frango',6],['hortela',1],['limao',2]], 'fatiar', 'Receita de gala com Frango e Hortelã e Limão.'),
     D('cenoura_ao_molho_de_ervas_finas_130', 'Cenoura ao Molho de Ervas Finas', '🥕', 1, 'construction_income', [['cenoura',3],['alho',2]], 'rapido', 'Receita caseira com Cenoura e Alho.'),
@@ -544,14 +544,14 @@ const KITCHEN_DISHES = [
     D('pimentao_a_maranhense_145', 'Pimentão à Maranhense', '🫑', 2, 'gather_luck', [['pimentao',5],['hortela',2],['mandioca',1],['arroz',2]], 'balanca', 'Receita de mestre com Pimentão e Hortelã e Mandioca e Arroz.'),
     D('quiabo_ao_molho_de_capim_cidreira_146', 'Quiabo ao Molho de Capim-cidreira', '🥒', 2, 'work_double', [['quiabo',5],['mandioca',2]], 'sequencia', 'Receita de mestre com Quiabo e Mandioca.'),
     D('fricasse_de_uva_da_aurora_147', 'Fricassê de Uva da Aurora', '🍇', 2, 'farm_quality', [['uva',4],['pimentao',2]], 'fatiar', 'Receita de mestre com Uva e Pimentão.'),
-    D('bacon_recheado_do_refugio_148', 'Bacon Recheado do Refúgio', '🥓', 3, 'stamina_regen', [['bacon',5],['linguica',2]], 'balanca', 'Receita de gala com Bacon e Linguiça.'),
+    D('bacon_recheado_do_refugio_148', 'Bacon Recheado', '🥓', 3, 'stamina_regen', [['bacon',5],['linguica',2]], 'balanca', 'Receita de gala com Bacon e Linguiça.'),
     D('risoto_de_pimentao_do_porto_149', 'Risoto de Pimentão do Porto', '🫑', 3, 'farm_water', [['pimentao',5],['carne_bovina',1]], 'memoria', 'Receita de gala com Pimentão e Carne Bovina.'),
     D('salada_de_quiabo_do_porto_150', 'Salada de Quiabo do Porto', '🥒', 1, 'work_pay', [['quiabo',4],['cebolinha',2],['frango',2]], 'ponto', 'Receita caseira com Quiabo e Cebolinha e Frango.'),
     D('empadao_de_cenoura_da_mare_151', 'Empadão de Cenoura da Maré', '🥕', 1, 'farm_grow', [['cenoura',4],['alface',2],['pao',1]], 'ponto', 'Receita caseira com Cenoura e Alface e Pão.'),
     D('arroz_recheado_da_aurora_152', 'Arroz Recheado da Aurora', '🍚', 1, 'gather_rolls', [['arroz',3],['frango',1],['cebola',1]], 'encher', 'Receita caseira com Arroz e Frango e Cebola.'),
     D('gratinado_de_quiabo_do_petisqueiro_153', 'Gratinado de Quiabo do Petisqueiro', '🥒', 1, 'shop_discount', [['quiabo',4],['abobora',1]], 'encher', 'Receita caseira com Quiabo e Abóbora.'),
     D('cenoura_recheado_da_brisa_154', 'Cenoura Recheado da Brisa', '🥕', 1, 'stamina_refill', [['cenoura',3],['cebolinha',2]], 'fatiar', 'Receita caseira com Cenoura e Cebolinha.'),
-    D('abobora_recheado_do_refugio_155', 'Abóbora Recheado do Refúgio', '🎃', 2, 'kitchen_crit', [['abobora',5],['banana',2]], 'reflexo', 'Receita de mestre com Abóbora e Banana.'),
+    D('abobora_recheado_do_refugio_155', 'Abóbora Recheada', '🎃', 2, 'kitchen_crit', [['abobora',5],['banana',2]], 'reflexo', 'Receita de mestre com Abóbora e Banana.'),
     D('estrogonofe_de_coentro_do_sol_poente_156', 'Estrogonofe de Coentro do Sol Poente', '🌿', 2, 'market_luck', [['coentro',5],['bacon',1],['cebola',1]], 'memoria', 'Receita de mestre com Coentro e Bacon e Cebola.'),
     D('pure_de_manteiga_do_sol_poente_157', 'Purê de Manteiga do Sol Poente', '🧈', 2, 'bank_interest', [['manteiga',5],['morango',1],['limao',2],['frango',1]], 'fatiar', 'Receita de mestre com Manteiga e Morango e Limão e Frango.'),
     D('tomate_ao_molho_de_ervas_finas_158', 'Tomate ao Molho de Ervas Finas', '🍅', 3, 'craft_double', [['tomate',6],['pao',2],['quiabo',1]], 'ritmo', 'Receita de gala com Tomate e Pão e Quiabo.'),
@@ -566,13 +566,13 @@ const KITCHEN_DISHES = [
     D('alface_ao_molho_de_ervas_finas_167', 'Alface ao Molho de Ervas Finas', '🥬', 2, 'gather_stamina', [['alface',4],['laranja',1],['manteiga',1],['feijao',1]], 'encher', 'Receita de mestre com Alface e Laranja e Manteiga e Feijão.'),
     D('abobora_recheado_da_baia_168', 'Abóbora Recheado da Baía', '🎃', 3, 'work_bonus', [['abobora',6],['capim_cidreira',1],['cenoura',2],['frango',1]], 'fatiar', 'Receita de gala com Abóbora e Capim-cidreira e Cenoura e Frango.'),
     D('morango_recheado_da_mare_169', 'Morango Recheado da Maré', '🍓', 3, 'oven_speed', [['morango',6],['manjericao',1]], 'whac', 'Receita de gala com Morango e Manjericão.'),
-    D('pure_de_mandioca_do_refugio_170', 'Purê de Mandioca do Refúgio', '🍠', 1, 'garnish_cut', [['mandioca',3],['camarao',2],['abacate',1],['linguica',2]], 'whac', 'Receita caseira com Mandioca e Camarão e Abacate e Linguiça.'),
+    D('pure_de_mandioca_do_refugio_170', 'Purê de Mandioca', '🍠', 1, 'garnish_cut', [['mandioca',3],['camarao',2],['abacate',1],['linguica',2]], 'whac', 'Receita caseira com Mandioca e Camarão e Abacate e Linguiça.'),
     D('coentro_recheado_da_varanda_171', 'Coentro Recheado da Varanda', '🌿', 1, 'farm_cost', [['coentro',4],['quiabo',1],['mandioca',1],['limao',2]], 'sequencia', 'Receita caseira com Coentro e Quiabo e Mandioca e Limão.'),
     D('estrogonofe_de_uva_do_sol_poente_172', 'Estrogonofe de Uva do Sol Poente', '🍇', 1, 'craft_refund', [['uva',3],['quiabo',1],['manteiga',2],['pao',2]], 'memoria', 'Receita caseira com Uva e Quiabo e Manteiga e Pão.'),
     D('sopa_de_carne_bovina_da_mare_173', 'Sopa de Carne Bovina da Maré', '🥩', 1, 'market_buy', [['carne_bovina',4],['capim_cidreira',2]], 'ritmo', 'Receita caseira com Carne Bovina e Capim-cidreira.'),
-    D('empadao_de_queijo_do_refugio_174', 'Empadão de Queijo do Refúgio', '🧀', 1, 'stamina_max', [['queijo',3],['alho',1],['feijao',2]], 'ritmo', 'Receita caseira com Queijo e Alho e Feijão.'),
+    D('empadao_de_queijo_do_refugio_174', 'Empadão de Queijo', '🧀', 1, 'stamina_max', [['queijo',3],['alho',1],['feijao',2]], 'ritmo', 'Receita caseira com Queijo e Alho e Feijão.'),
     D('bolinho_de_manga_da_roca_175', 'Bolinho de Manga da Roça', '🥭', 2, 'gather_luck', [['manga',5],['morango',2],['coentro',1],['cenoura',2]], 'fatiar', 'Receita de mestre com Manga e Morango e Coentro e Cenoura.'),
-    D('risoto_de_cebolinha_do_refugio_176', 'Risoto de Cebolinha do Refúgio', '🌱', 2, 'work_double', [['cebolinha',5],['feijao',2],['camarao',2],['manjericao',1]], 'ritmo', 'Receita de mestre com Cebolinha e Feijão e Camarão e Manjericão.'),
+    D('risoto_de_cebolinha_do_refugio_176', 'Risoto de Cebolinha', '🌱', 2, 'work_double', [['cebolinha',5],['feijao',2],['camarao',2],['manjericao',1]], 'ritmo', 'Receita de mestre com Cebolinha e Feijão e Camarão e Manjericão.'),
     D('queijo_recheado_da_roca_177', 'Queijo Recheado da Roça', '🧀', 2, 'farm_quality', [['queijo',5],['limao',2],['cebolinha',1]], 'memoria', 'Receita de mestre com Queijo e Limão e Cebolinha.'),
     D('ensopado_de_hortela_da_mare_178', 'Ensopado de Hortelã da Maré', '🍃', 3, 'stamina_regen', [['hortela',5],['alface',2],['banana',2],['feijao',2]], 'ritmo', 'Receita de gala com Hortelã e Alface e Banana e Feijão.'),
     D('estrogonofe_de_capim_cidreira_da_mare_179', 'Estrogonofe de Capim-cidreira da Maré', '🍵', 3, 'farm_water', [['capim_cidreira',6],['quiabo',2]], 'memoria', 'Receita de gala com Capim-cidreira e Quiabo.'),
@@ -594,7 +594,7 @@ const KITCHEN_DISHES = [
     D('alface_ao_molho_de_alho_e_oleo_195', 'Alface ao Molho de Alho e Óleo', '🥬', 2, 'gift_gold', [['alface',5],['camarao',1],['cebola',2],['alho',1]], 'reflexo', 'Receita de mestre com Alface e Camarão e Cebola e Alho.'),
     D('pao_ao_molho_de_capim_cidreira_196', 'Pão ao Molho de Capim-cidreira', '🍞', 2, 'build_discount', [['pao',5],['abobora',1],['manteiga',1],['limao',1]], 'encher', 'Receita de mestre com Pão e Abóbora e Manteiga e Limão.'),
     D('cebola_a_nordestina_197', 'Cebola à Nordestina', '🧅', 2, 'gather_stamina', [['cebola',5],['queijo',1]], 'sequencia', 'Receita de mestre com Cebola e Queijo.'),
-    D('ensopado_de_arroz_do_refugio_198', 'Ensopado de Arroz do Refúgio', '🍚', 3, 'work_bonus', [['arroz',6],['hortela',2],['bacon',1]], 'balanca', 'Receita de gala com Arroz e Hortelã e Bacon.'),
+    D('ensopado_de_arroz_do_refugio_198', 'Ensopado de Arroz', '🍚', 3, 'work_bonus', [['arroz',6],['hortela',2],['bacon',1]], 'balanca', 'Receita de gala com Arroz e Hortelã e Bacon.'),
     D('estrogonofe_de_arroz_da_varanda_199', 'Estrogonofe de Arroz da Varanda', '🍚', 3, 'oven_speed', [['arroz',6],['cebolinha',2],['hortela',2],['alho',2]], 'encher', 'Receita de gala com Arroz e Cebolinha e Hortelã e Alho.'),
 ];
 

@@ -25,6 +25,7 @@ console.log('✓ app: registrado na home, abre o livro e tem visual próprio');
 /* ---------- 2) As 49 receitas cabem exatamente numa das 4 seções ---------- */
 global.window = {};
 eval(readFileSync(`${root}/js/economy-data.js`, 'utf8'));
+eval(readFileSync(`${root}/js/oblivion-data.js`, 'utf8'));
 const E = window.GV_ECO;
 const CORES = ['core_evo', 'core_primus'];
 const relics = E.RECIPES.filter((r) => E.ARENA_RELIC_BY_ID?.[r.out]);
@@ -54,7 +55,7 @@ console.log('✓ migração: única, persistida no Firestore, sem mudar regras')
 
 /* ---------- 5) Livro renderiza 4 seções e barra de progresso ---------- */
 assert.ok(js.includes('renderRecipeBook'), 'renderizador presente');
-for (const section of ['Relíquias da Arena', 'Núcleos de Evolução', 'Artefatos do Refúgio', 'Refinaria & Bancada']) {
+for (const section of ['Relíquias da Arena', 'Núcleos de Evolução', 'Artefatos', 'Refinaria & Bancada']) {
   assert.ok(js.includes(section), `seção "${section}" existe`);
 }
 assert.ok(js.includes("recipes-progress-fill"), 'barra de progresso ligada');

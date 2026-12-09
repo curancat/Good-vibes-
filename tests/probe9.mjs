@@ -96,6 +96,7 @@ window.__WRITTEN = written;
 window.__UPDATED = updated;
 window.__MATCH = {};
 window.eval(readFileSync(`${root}/js/economy-data.js`, 'utf8'));
+window.eval(readFileSync(`${root}/js/oblivion-data.js`, 'utf8'));
 window.eval(js);
 console.log('✓ app.js executou sem lançar exceção');
 await new Promise((r) => setTimeout(r, 300));
@@ -129,7 +130,7 @@ const lockedBtns = $$('#ctm-branches .evo-branch.is-locked');
 assert.equal(lockedBtns.length, 2, 'dois caminhos selados (Amputar e Execução)');
 console.log('✓ modal: evolução mostra caminho selado, patamar 2/2');
 
-// ---------- 3) Relíquia: comprar e equipar (Escama de Aço) ----------
+// ---------- 3) Relíquia: comprar e equipar (Placa de Aço) ----------
 window.eval('buyArenaRelic("relic_escama")');
 await new Promise((r) => setTimeout(r, 200));
 assert.ok($('#ctm-gold').textContent.replace(/\D/g, '') === '4400', `modal mostra 4.400 gold (veio: ${$('#ctm-gold').textContent})`);
@@ -185,7 +186,7 @@ assert.equal(hit.dotB?.turns, 1, 'sangramento gastou 1 turno no início do turno
 assert.equal(hit.shieldB.phys, 99, 'escudo físico intacto');
 const foeRex = (hit.fieldB || []).find((u) => u.uid === 'foe1');
 assert.ok(foeRex && foeRex.hp === 2, `Lâmina Arrancadora feriu criatura 6→2 (veio ${JSON.stringify(foeRex)})`);
-assert.equal(hit.shieldA.phys, 0, 'Escama de Aço: +4, mas a criatura do rival absorveu (6 → 4 no escudo, 2 na vida)');
+assert.equal(hit.shieldA.phys, 0, 'Placa de Aço: +4, mas a criatura do rival absorveu (6 → 4 no escudo, 2 na vida)');
 assert.equal(hit.hpA, 58, 'o Golpe do T-Rex do rival: 2 de vida perfuraram após o escudo');
 assert.equal(hit.turn, 'B', 'vez do rival depois da jogada');
 const resquicio = (hit.fieldA || []).find((u) => u.kind === 'resquicio');

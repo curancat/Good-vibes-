@@ -49,7 +49,7 @@ const RAW_MATERIALS = [
     M('turquesa', 'Turquesa', '🩵', 65),
     M('opala', 'Opala', '🌈', 130),
     M('granada', 'Granada', '❤️', 75),
-    M('cristal_do_mar', 'Cristal do Mar', '💧', 35),
+    M('cristal_do_mar', 'Sal-gema', '💧', 35),
     M('agua_marinha', 'Água-marinha', '🌊', 95),
     M('esmeralda', 'Esmeralda', '💚', 180),
     M('rubi', 'Rubi', '❤️', 220),
@@ -60,7 +60,7 @@ const RAW_MATERIALS = [
     M('petala_de_lotus', 'Pétala de Lótus', '🪷', 28),
     M('musgo', 'Musgo', '🍃', 4),
     M('cogumelo_vermelho', 'Cogumelo Vermelho', '🍄', 12),
-    M('folha_dourada', 'Folha Dourada', '🍂', 40),
+    M('folha_dourada', 'Folha Seca', '🍂', 40),
     M('mel', 'Mel', '🍯', 18),
     M('cera_de_abelha', 'Cera de Abelha', '🐝', 10),
     M('la_de_ovelha', 'Lã de Ovelha', '🐑', 14),
@@ -77,16 +77,16 @@ const RAW_MATERIALS = [
     M('alga', 'Alga', '🌱', 4),
     M('esponja', 'Esponja', '🧽', 8),
     M('ambar', 'Âmbar', '🟠', 88),
-    M('essencia_de_fogo', 'Essência de Fogo', '🔥', 75),
-    M('essencia_de_agua', 'Essência de Água', '💧', 42),
-    M('essencia_de_terra', 'Essência de Terra', '🌍', 38),
-    M('essencia_de_ar', 'Essência de Ar', '💨', 36),
-    M('lagrima_de_lua', 'Lágrima de Lua', '🌙', 110),
-    M('poeira_de_estrela', 'Poeira de Estrela', '✨', 190),
-    M('coracao_de_vulcao', 'Coração de Vulcão', '🌋', 210),
-    M('pena_de_fenix', 'Pena de Fênix', '🪶', 260),
+    M('essencia_de_fogo', 'Enxofre', '🔥', 75),
+    M('essencia_de_agua', 'Água Destilada', '💧', 42),
+    M('essencia_de_terra', 'Húmus', '🌍', 38),
+    M('essencia_de_ar', 'Gás Hélio', '💨', 36),
+    M('lagrima_de_lua', 'Pedra da Lua', '🌙', 110),
+    M('poeira_de_estrela', 'Irídio', '✨', 190),
+    M('coracao_de_vulcao', 'Rocha Vulcânica', '🌋', 210),
+    M('pena_de_fenix', 'Pena de Águia', '🪶', 260),
     M('semente_de_abajeru', 'Semente de Abajeru', '🌰', 33),
-    M('lagrima_de_sereia', 'Lágrima de Sereia', '🧜', 230),
+    M('lagrima_de_sereia', 'Madrepérola', '🧜', 230),
     M('farinha', 'Farinha', '🌾', 6),
     M('milho', 'Milho', '🌽', 5),
     M('cacau', 'Cacau', '🍫', 15),
@@ -96,18 +96,18 @@ const RAW_MATERIALS = [
     M('argila', 'Argila', '🧱', 5),
     M('areia_preta', 'Areia Preta', '◼️', 17),
     M('carvao_vegetal', 'Carvão Vegetal', '🔥', 9),
-    M('gelo_eterno', 'Gelo Eterno', '🧊', 95),
+    M('gelo_eterno', 'Gelo Seco', '🧊', 95),
     M('couro_de_crocodilo', 'Couro de Crocodilo', '🐊', 85),
     M('osso_de_baleia', 'Osso de Baleia', '🐋', 65),
     M('pedra_pomes', 'Pedra-pomes', '🪨', 10),
     M('salitre', 'Salitre', '🧂', 19),
     M('grafite', 'Grafite', '✏️', 23),
     M('cinza_de_vulcao', 'Cinza de Vulcão', '🌋', 31),
-    M('orvalho_dourado', 'Orvalho Dourado', '🌟', 58),
-    M('mecha_de_raio', 'Mecha de Raio', '⚡', 105),
-    M('cristal_runico', 'Cristal Rúnico', '🔷', 150),
+    M('orvalho_dourado', 'Pó de Ouro', '🌟', 58),
+    M('mecha_de_raio', 'Fulgurito', '⚡', 105),
+    M('cristal_runico', 'Fluorita', '🔷', 150),
     M('meteorito', 'Meteorito', '☄️', 320),
-    M('fragmento_lunar', 'Fragmento Lunar', '🌜', 125),
+    M('fragmento_lunar', 'Rocha Lunar', '🌜', 125),
     // 🌿 Hortaliças e frutas da Fazenda (qualidade varia!)
     M('tomate', 'Tomate', '🍅', 9),
     M('alface', 'Alface', '🥬', 6),
@@ -162,16 +162,16 @@ const REFINED_MATERIALS = [
     M('liga_de_bronze', 'Liga de Bronze', '🟤', 95),
     M('perola_polida', 'Pérola Polida', '🦪', 350),
     M('gema_lapidada', 'Gema Lapidada', '💎', 500),
-    M('essencia_concentrada', 'Essência Concentrada', '🌈', 250),
+    M('essencia_concentrada', 'Extrato Concentrado', '🌈', 250),
     M('fibra_trancada', 'Fibra Trançada', '🪢', 25),
     M('couro_curtido', 'Couro Curtido', '🐂', 60),
     M('la_fiada', 'Lã Fiada', '🧶', 45),
-    M('mel_nobre', 'Mel Nobre', '🍯', 90),
+    M('mel_nobre', 'Mel de Laranjeira', '🍯', 90),
     M('pergaminho', 'Pergaminho', '📜', 55),
     M('tinta_violeta', 'Tinta Violeta', '🖋️', 120),
     M('sal_refinado', 'Sal Refinado', '🧂', 12),
     M('cristal_lapidado', 'Cristal Lapidado', '🔮', 270),
-    M('lingote_enfeitiçado', 'Lingote Enfeitiçado', '🪄', 600)
+    M('lingote_enfeitiçado', 'Lingote de Titânio', '🪄', 600)
 ];
 
 /* ---------- 49 RECEITAS DA MESA DE TRABALHO ---------- */
@@ -237,10 +237,10 @@ const ARTIFACTS = [
     { id: 'art_amuleto_cobre', name: 'Amuleto de Cobre', emoji: '🧿', passive: 2, hint: 'Dois cobres lado a lado…', desc: '+2 gold/min, para sempre' },
     { id: 'art_anel_prata', name: 'Anel de Prata', emoji: '💍', passive: 3, hint: 'Prata sobre uma pérola polida…', desc: '+3 gold/min, para sempre' },
     { id: 'art_candelabro_aco', name: 'Candelabro de Aço', emoji: '🕯️', passive: 4, hint: 'Liga de aço sobre vidro…', desc: '+4 gold/min, para sempre' },
-    { id: 'art_rosario_bronze', name: 'Rosário de Bronze', emoji: '📿', passive: 5, hint: 'Lã, bronze e lã em pé…', desc: '+5 gold/min, para sempre' },
-    { id: 'art_idolo_marmore', name: 'Ídolo de Mármore', emoji: '🏺', passive: 8, hint: 'Dois mármores e um pingo de tinta…', desc: '+8 gold/min, para sempre' },
-    { id: 'art_coroa_refugio', name: 'Coroa do Refúgio', emoji: '👑', passive: 12, hint: 'Ouro, gema, ouro — em coroa…', desc: '+12 gold/min, para sempre' },
-    { id: 'art_orbe_encantado', name: 'Orbe Encantado', emoji: '🔮', passive: 18, hint: 'Lingote enfeitiçado, cristal e essência…', desc: '+18 gold/min, para sempre' }
+    { id: 'art_rosario_bronze', name: 'Colar de Bronze', emoji: '📿', passive: 5, hint: 'Lã, bronze e lã em pé…', desc: '+5 gold/min, para sempre' },
+    { id: 'art_idolo_marmore', name: 'Estátua de Mármore', emoji: '🏺', passive: 8, hint: 'Dois mármores e um pingo de tinta…', desc: '+8 gold/min, para sempre' },
+    { id: 'art_coroa_refugio', name: 'Coroa de Ouro', emoji: '👑', passive: 12, hint: 'Ouro, gema, ouro — em coroa…', desc: '+12 gold/min, para sempre' },
+    { id: 'art_orbe_encantado', name: 'Globo de Cristal', emoji: '🔮', passive: 18, hint: 'Lingote de titânio, cristal e extrato…', desc: '+18 gold/min, para sempre' }
 ];
 const ARTIFACT_BY_ID = Object.fromEntries(ARTIFACTS.map((a) => [a.id, a]));
 
@@ -266,30 +266,30 @@ const BUILDINGS = [
     { id: 'jardim', name: 'Jardim', emoji: '🌻', costGold: 1500, costMats: { fibra_vegetal: 6, semente_de_abajeru: 2 }, rate: 3, desc: 'Flores que pagam. +3 gold/min' },
     { id: 'oficina', name: 'Oficina', emoji: '🔧', costGold: 2500, costMats: { prancha: 6, barra_cobre: 2 }, rate: 4, desc: 'Onde as ideias viram coisas. +4 gold/min' },
     { id: 'fazenda', name: 'Fazenda', emoji: '🚜', costGold: 3000, costMats: { prancha: 8, farinha: 10 }, rate: 5, desc: 'Comida e renda na mesma terra. +5 gold/min' },
-    { id: 'forja', name: 'Forja', emoji: '🔥', costGold: 4000, costMats: { tijolo: 10, barra_ferro: 3 }, rate: 7, desc: 'O coração quente do refúgio. +7 gold/min' },
-    { id: 'feitiçaria', name: 'Feitiçaria', emoji: '🪄', costGold: 5500, costMats: { cristal_lapidado: 2, essencia_de_terra: 3 }, rate: 9, desc: 'Estudos arcanos lucrativos. +9 gold/min' },
+    { id: 'forja', name: 'Forja', emoji: '🔥', costGold: 4000, costMats: { tijolo: 10, barra_ferro: 3 }, rate: 7, desc: 'O coração quente da oficina. +7 gold/min' },
+    { id: 'feitiçaria', name: 'Laboratório', emoji: '🪄', costGold: 5500, costMats: { cristal_lapidado: 2, essencia_de_terra: 3 }, rate: 9, desc: 'Estudos que rendem. +9 gold/min' },
     { id: 'mina', name: 'Mina Pessoal', emoji: '⛏️', costGold: 6000, costMats: { barra_ferro: 5, tijolo: 8 }, rate: 10, desc: 'Seu próprio filão. +10 gold/min' },
     { id: 'biblioteca', name: 'Biblioteca', emoji: '📚', costGold: 8000, costMats: { prancha: 12, pergaminho: 4 }, rate: 13, desc: 'O conhecimento paga bem. +13 gold/min' },
-    { id: 'farol', name: 'Torre do Farol', emoji: '🗼', costGold: 12000, costMats: { pedra_pomes: 6, cristal_lapidado: 4 }, rate: 16, desc: 'Guia os navegantes (e o seu ouro). +16 gold/min' },
-    { id: 'mansao', name: 'Mansão do Refúgio', emoji: '🏖️', costGold: 22000, costMats: { bloco_de_marmore: 8, barra_ouro: 4 }, rate: 22, desc: 'A casa dos sonhos na beira-mar. +22 gold/min' },
-    { id: 'trono_do_refugio', name: 'Trono do Refúgio', emoji: '👑', costGold: 50000, costMats: { barra_platina: 6, lagrima_de_lua: 8, cristal_runico: 10 }, rate: 40, desc: 'A lenda viva da ilha. +40 gold/min' }
+    { id: 'farol', name: 'Farol', emoji: '🗼', costGold: 12000, costMats: { pedra_pomes: 6, cristal_lapidado: 4 }, rate: 16, desc: 'Guia os navegantes (e o seu ouro). +16 gold/min' },
+    { id: 'mansao', name: 'Mansão', emoji: '🏖️', costGold: 22000, costMats: { bloco_de_marmore: 8, barra_ouro: 4 }, rate: 22, desc: 'A casa dos sonhos na beira-mar. +22 gold/min' },
+    { id: 'trono_do_refugio', name: 'Castelo', emoji: '👑', costGold: 50000, costMats: { barra_platina: 6, lagrima_de_lua: 8, cristal_runico: 10 }, rate: 40, desc: 'O maior imóvel da ilha. +40 gold/min' }
 ];
 
 /* ---------- 8 TRABALHOS ---------- */
 const JOBS = [
-    { id: 'freelancer', name: 'Freelancer do Refúgio', emoji: '💻', cdMinutes: 10, goldMin: 60, goldMax: 95, desc: 'Jobs rápidos pro pessoal da ilha.' },
+    { id: 'freelancer', name: 'Freelancer', emoji: '💻', cdMinutes: 10, goldMin: 60, goldMax: 95, desc: 'Jobs rápidos pro pessoal da ilha.' },
     { id: 'carregador', name: 'Carregador de Feira', emoji: '📦', cdMinutes: 8, goldMin: 45, goldMax: 70, desc: 'Força, ritmo e bom humor.' },
     { id: 'pescador', name: 'Pescador', emoji: '🎣', cdMinutes: 12, goldMin: 70, goldMax: 110, bonus: { id: 'peixe_dourado', chance: 0.35, qty: 1 }, bonus2: { id: 'camarao', chance: 0.45, qty: 2 }, desc: 'Pode voltar com algo dourado — ou com camarão.' },
     { id: 'lenhador', name: 'Lenhador', emoji: '🪓', cdMinutes: 10, goldMin: 55, goldMax: 85, bonus: { id: 'madeira_carvalho', chance: 0.6, qty: 1 }, desc: 'Madeira boa vale ouro.' },
     { id: 'minerador', name: 'Minerador', emoji: '⛏️', cdMinutes: 15, goldMin: 100, goldMax: 150, bonus: { id: 'minerio_ferro', chance: 0.6, qty: 1 }, desc: 'Batendo na rocha desde cedo.' },
     { id: 'professor_yoga', name: 'Professor(a) de Yoga', emoji: '🧘', cdMinutes: 18, goldMin: 150, goldMax: 220, desc: 'Respira fundo e cobra bem.' },
-    { id: 'dj_do_refugio', name: 'DJ do Refúgio', emoji: '🎧', cdMinutes: 22, goldMin: 200, goldMax: 300, desc: 'O som da ilha é com você.' },
-    { id: 'lenda_do_surf', name: 'Lenda do Surf', emoji: '🏄', cdMinutes: 40, goldMin: 500, goldMax: 750, bonus: { id: 'perola', chance: 0.3, qty: 1 }, desc: 'Mandando a melhor onda da vida.' },
-    { id: 'acougueiro', name: 'Açougueiro do Refúgio', emoji: '🥩', cdMinutes: 15, goldMin: 120, goldMax: 190, bonus: { id: 'carne_bovina', chance: 0.55, qty: 1 }, bonus2: { id: 'frango', chance: 0.5, qty: 1 }, desc: 'Corte do dia, fresco na tábua.' },
-    { id: 'churrasqueiro', name: 'Churrasqueiro do Refúgio', emoji: '🔥', cdMinutes: 15, goldMin: 120, goldMax: 190, bonus: { id: 'linguica', chance: 0.55, qty: 1 }, bonus2: { id: 'bacon', chance: 0.5, qty: 1 }, desc: 'O fogo faz a mágica (e a fila).' },
-    { id: 'laticinio', name: 'Laticínio da Ilha', emoji: '🧀', cdMinutes: 15, goldMin: 120, goldMax: 190, bonus: { id: 'queijo', chance: 0.55, qty: 1 }, bonus2: { id: 'manteiga', chance: 0.5, qty: 1 }, desc: 'Ordenha cedinho, queijo fresquinho.' },
-    { id: 'padeiro', name: 'Padeiro do Refúgio', emoji: '🥖', cdMinutes: 18, goldMin: 150, goldMax: 230, bonus: { id: 'pao', chance: 0.5, qty: 2 }, desc: 'Fornada quente, pão na sacola.' },
-    { id: 'feirante', name: 'Feirante da Ilha', emoji: '🧺', cdMinutes: 12, goldMin: 80, goldMax: 130, bonus: { id: 'tomate', chance: 0.6, qty: 2 }, desc: 'A feira te paga com troco e insumo.' }
+    { id: 'dj_do_refugio', name: 'DJ', emoji: '🎧', cdMinutes: 22, goldMin: 200, goldMax: 300, desc: 'O som da ilha é com você.' },
+    { id: 'lenda_do_surf', name: 'Surfista', emoji: '🏄', cdMinutes: 40, goldMin: 500, goldMax: 750, bonus: { id: 'perola', chance: 0.3, qty: 1 }, desc: 'Mandando a melhor onda da vida.' },
+    { id: 'acougueiro', name: 'Açougueiro', emoji: '🥩', cdMinutes: 15, goldMin: 120, goldMax: 190, bonus: { id: 'carne_bovina', chance: 0.55, qty: 1 }, bonus2: { id: 'frango', chance: 0.5, qty: 1 }, desc: 'Corte do dia, fresco na tábua.' },
+    { id: 'churrasqueiro', name: 'Churrasqueiro', emoji: '🔥', cdMinutes: 15, goldMin: 120, goldMax: 190, bonus: { id: 'linguica', chance: 0.55, qty: 1 }, bonus2: { id: 'bacon', chance: 0.5, qty: 1 }, desc: 'O fogo faz a mágica (e a fila).' },
+    { id: 'laticinio', name: 'Laticínio', emoji: '🧀', cdMinutes: 15, goldMin: 120, goldMax: 190, bonus: { id: 'queijo', chance: 0.55, qty: 1 }, bonus2: { id: 'manteiga', chance: 0.5, qty: 1 }, desc: 'Ordenha cedinho, queijo fresquinho.' },
+    { id: 'padeiro', name: 'Padeiro', emoji: '🥖', cdMinutes: 18, goldMin: 150, goldMax: 230, bonus: { id: 'pao', chance: 0.5, qty: 2 }, desc: 'Fornada quente, pão na sacola.' },
+    { id: 'feirante', name: 'Feirante', emoji: '🧺', cdMinutes: 12, goldMin: 80, goldMax: 130, bonus: { id: 'tomate', chance: 0.6, qty: 2 }, desc: 'A feira te paga com troco e insumo.' }
 ];
 
 /* ---------- 6 PONTOS DE COLETA ---------- */
@@ -400,10 +400,10 @@ const CARD_COSMETICS = COSMETIC_THEMES.map((theme, i) => {
 const CARD_COSMETIC_BY_ID = Object.fromEntries(CARD_COSMETICS.map((c) => [c.id, c]));
 
 const ARENA_RELICS = [
-    { id: 'relic_orbe', name: 'Orbe de Poder', emoji: '🔮', price: 900, desc: '+20% no efeito principal da carta', tint: '#a78bfa', hint: 'Lingote enfeitiçado sobre essência…' },
-    { id: 'relic_sifao', name: 'Sifão de Sangue', emoji: '🩸', price: 1200, desc: 'Ao jogar, você se cura 25% do efeito principal', tint: '#f87171', hint: 'Ouro, gema e pérola, em coluna…' },
-    { id: 'relic_eco', name: 'Eco Arcano', emoji: '🐚', price: 1500, desc: 'O efeito principal dispara de novo com 40% de potência', tint: '#38bdf8', hint: 'Lingote, cristal e gema em coluna…' },
-    { id: 'relic_escama', name: 'Escama de Aço', emoji: '🛡️', price: 600, desc: 'Ao jogar, concede +4 de escudo físico', tint: '#cbd5e1', hint: 'Duas ligas de aço em coluna…' }
+    { id: 'relic_orbe', name: 'Amplificador', emoji: '🔮', price: 900, desc: '+20% no efeito principal da carta', tint: '#a78bfa', hint: 'Lingote de titânio sobre extrato…' },
+    { id: 'relic_sifao', name: 'Frasco de Cura', emoji: '🩸', price: 1200, desc: 'Ao jogar, você se cura 25% do efeito principal', tint: '#f87171', hint: 'Ouro, gema e pérola, em coluna…' },
+    { id: 'relic_eco', name: 'Repetidor', emoji: '🐚', price: 1500, desc: 'O efeito principal dispara de novo com 40% de potência', tint: '#38bdf8', hint: 'Lingote de titânio, cristal e gema em coluna…' },
+    { id: 'relic_escama', name: 'Placa de Aço', emoji: '🛡️', price: 600, desc: 'Ao jogar, concede +4 de escudo físico', tint: '#cbd5e1', hint: 'Duas ligas de aço em coluna…' }
 ];
 const ARENA_RELIC_BY_ID = Object.fromEntries(ARENA_RELICS.map((r) => [r.id, r]));
 
@@ -413,9 +413,13 @@ const SELL_RATE = 0.6; // venda = 60% do preço
 /* ---------- NÚCLEOS DA ARENA ⚔️ (saídas especiais da Mesa de Trabalho) ---------- */
 const ARENA_MATERIALS = [
     { id: 'core_evo', name: 'Núcleo de Evolução', emoji: '✦', price: 250, hint: 'Essência e cristal, em coluna…' },
-    { id: 'core_primus', name: 'Núcleo Primordial', emoji: '✦✦', price: 700, hint: 'Lingote enfeitiçado sobre uma gema…' }
+    { id: 'core_primus', name: 'Núcleo Duplo', emoji: '✦✦', price: 700, hint: 'Lingote de titânio sobre uma gema…' }
 ];
-const ALL_MATERIALS = [...RAW_MATERIALS, ...REFINED_MATERIALS, ...ARENA_MATERIALS];
+/* ---------- ARMAS DO OBLÍVIO (itens únicos: existe um só de cada no mundo) ---------- */
+const OBLIVION_MATERIALS = [
+    { id: 'arma_relogio_de_bolso', name: 'Relógio de Bolso', emoji: '⏱️', price: 0, weapon: true, unique: true }
+];
+const ALL_MATERIALS = [...RAW_MATERIALS, ...REFINED_MATERIALS, ...ARENA_MATERIALS, ...OBLIVION_MATERIALS];
 const MATERIAL_BY_ID = Object.fromEntries(ALL_MATERIALS.map((m) => [m.id, m]));
 const COSMETIC_BY_ID = Object.fromEntries(COSMETICS.map((c) => [c.id, c]));
 
@@ -427,6 +431,7 @@ window.GV_ECO = {
     FOOD_MATERIAL_IDS,
     ALL_MATERIALS,
     ARENA_MATERIALS,
+    OBLIVION_MATERIALS,
     MATERIAL_BY_ID,
     RECIPES,
     ARTIFACTS,

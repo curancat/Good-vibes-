@@ -45,6 +45,7 @@ window.addEventListener('error', (e) => console.error('WINDOW ERROR:', e.message
 
 try {
   window.eval(readFileSync('js/economy-data.js', 'utf8'));
+  window.eval(readFileSync('js/oblivion-data.js', 'utf8'));
   window.eval(readFileSync('js/kitchen-data.js', 'utf8'));
   window.eval(js);
   console.log('✓ app.js executou sem lançar exceção');
@@ -159,7 +160,7 @@ await sleep(150);
 assert.ok($('#kitchen-cook-btn').disabled === false, 'bancada fechou uma receita — botão de preparo habilitado');
 console.log('✓ bancada: receita exata reconhecida');
 
-// ---------- 4) Minigame (Picar na Tábua) → fornalha ----------
+// ---------- 4) Minigame (Corte Rápido) → fornalha ----------
 const beforeFood = ecoDocRef().food;
 $('#kitchen-cook-btn').click();
 await sleep(120);

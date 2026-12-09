@@ -2,6 +2,59 @@
 
 Uma rede social privada entre amigos, agora com cara de **tela inicial de telefone**: cada menu é um aplicativo. Feita em HTML/CSS/JS puro (sem build), com Firebase (Auth + Firestore), instalável como **PWA** no celular.
 
+## ⏱️ v8.0.0 — Armas do Oblívio: o Relógio de Bolso
+
+> **v8.0.0** — Nasce a primeira **Arma do Oblívio**: o **Relógio de Bolso**. É um **item único** — existe um só no mundo inteiro. Quem carrega o relógio abre, na tela inicial, o aplicativo **Relógio**; quem perde o item **perde o aplicativo e o domínio**. Os ciclos e as habilidades vão junto para o novo portador.
+
+**Como o relógio funciona**
+- **Ponteiro dos minutos** — você arrasta: escolhe uma das 12 funções (uma por hora). Arrastar **não executa nada**: a função só roda quando você confirma no aviso ou toca no **centro** do relógio.
+- **Ponteiro das horas** — mostra a **energia** (12 pontos = 12 horas). Cada mecanismo pago gasta energia; quando a reserva zera, ela **renova** e o contador de **ciclos** sobe.
+- **Ponteiro dos segundos** — gira sozinho, **1 volta por minuto real** (conta o tempo com o app fechado). Cada volta soma **1 ano** de idade; com **ferimentos**, soma **2 anos e cura 1 ferimento** (críticos primeiro). A idade vai de **26 a 50**: não morre aos 50, mas a partir dos 45 o relógio avisa que **algo ruim se aproxima** e os mecanismos pagos começam a falhar por interferência.
+- **Rejuvenescer** (12h, grátis) tira até 8 anos de uma vez, sem passar dos 26, e **não zera o tempo da volta atual**.
+
+**Os 12 mecanismos**
+
+| Hora | Mecanismo | Custo | O que faz no Good Vibes |
+|---|---|---|---|
+| 12h | **Fragmentado** | 0 / 3 / 4 / 6 | O mecanismo que sustenta o relógio. Padrão: **Rejuvenescer** (grátis). Pode ser trocado por **Dose calmante** (cura os ferimentos e enche a energia do Trabalho), **Avançar um objeto** (plantações amadurecem, fornalha termina ou as recargas zeram) ou **Montar item** (1 item da Mesa de Trabalho sem gastar materiais — até 300 / 500 / 800 gold de valor, conforme o nível). |
+| 1h | **Retrasar** | 5 | Desfaz a última alteração aprovada numa carta (se a carta não foi editada depois). De quebra, **recuo**: por 10 min ninguém altera suas cartas. |
+| 2h | **Retorno** | 6 | Volta ao ponto marcado: energia, recargas de trabalho e coleta, fazenda, fornalha e despensa. Gold e baú não voltam. |
+| 3h | **Alarme** | 4 | O relógio vira arma: a próxima coleta (30 min) **rende o máximo, sem depender dos toques**. |
+| 4h | **Acelerador** | 5 | Prepara uma alteração para uma carta: **+1 poder**, **−1 custo**, **+1 poder e +1 custo** ou **trocar de categoria**. Carta sua: aplica na hora. Carta de outra pessoa: vira **proposta** e depende da aprovação do dono. |
+| 5h | **Estase** | 3 | Guarda uma cópia temporal de uma carta (3 espaços). O original não muda. |
+| 6h | **Eco** | 7 | Cria uma cópia da carta observada na sua coleção. O original fica intacto. |
+| 7h | **Âncora** | 2 | Guarda uma versão exata de uma carta para consulta (3 espaços) e **marca o ponto de retorno** do Relógio. |
+| 8h | **Desvio** | 5 | Pega uma cópia em estase, altera e propõe a mudança ao dono da carta (ou aplica, se a carta for sua). |
+| 9h | **Fratura** | 6 | Cria uma variação da carta na sua coleção: outra categoria, outro traço, poder e custo deslocados. O original não muda. |
+| 10h | **Aurora** | 4 | Ilumina você ou outra pessoa (**+50% no ouro do trabalho por 10 min**) e revela os **rastros** do alvo (saldo, baú, recargas, plantações, pratos). |
+| 11h | **Crepúsculo** | 4 | Véu de penumbra por 20 min: seus rastros ficam ocultos para quem tentar iluminá-lo, e os ecos temporais do mundo aparecem destacados. |
+
+**Ciclos, habilidades e custos**
+- Cada **ciclo** completo (reserva de energia zerada e renovada) dá **1 ponto de habilidade** e **aprimora o relógio no geral**: **Reserva** (+1 de energia máxima), **Rejuvenescimento** (+2 anos por nível), **Estabilidade** (−6 p.p. de falha por nível), **Recuperação** (+1 ferimento curado por minuto), **Duração** (+20% nos efeitos temporários).
+- A cada **2 ciclos** o custo de **todos** os mecanismos cai **1 ponto** (mínimo **2**). Cada mecanismo também evolui sozinho com o uso (4 usos → nível II, 12 → nível III), e cada nível tira mais 1 ponto do custo.
+- **Ferimentos** vêm das derrotas na Arena (crítico quando havia aposta). A **Dose calmante** cura todos.
+
+**Forjar, passar adiante e perder**
+- **Forjar** (só o dono): **Ajustes → Armas do Oblívio**, código `oblivio`. A forja confere os baús de todo mundo e só cria o item se ele **não existir em lugar nenhum**.
+- **Passar adiante**: vender no **Mercado** ou **Presentear** (dentro do app Relógio). Quem recebe fica com o item, com os ciclos e as habilidades; quem entregou perde o app e o domínio.
+- **Unicidade no banco** (regras **v5.4.0**, publicação manual): a coleção `oblivion_weapons` guarda **um documento por arma**. Criar é a forja e só passa se a arma ainda não existir; só o portador atual pode passar o registro adiante. **O app funciona sem publicar** (a forja confere os baús). Para "perder" a arma de vez, apague o documento no Console do Firebase.
+
+**Nomes reais, menos fantasiosos** (o pedido: nada de "jogo da memória do refúgio")
+
+| Tipo | Antes → agora |
+|---|---|
+| Minigames de preparo | Picar na Tábua → **Corte Rápido** · Ponto Perfeito → **Ponto Certo** · Receita de Cor → **Sequência** · Só Ingrediente Bom → **Pegue os Bons** · Equilíbrio do Chef → **Equilíbrio** · Memória do Sabor → **Jogo da Memória** · Fatiar Fino → **Corte no Risco** · No Ponto da Panela → **Encher até a Marca** · Reflexo de Fogão → **Reflexo** · Bater No Ritmo → **Ritmo** |
+| Materiais | Folha Dourada → **Folha Seca** · Essência de Fogo → **Enxofre** · Essência de Água → **Água Destilada** · Essência de Terra → **Húmus** · Essência de Ar → **Gás Hélio** · Lágrima de Lua → **Pedra da Lua** · Poeira de Estrela → **Irídio** · Coração de Vulcão → **Rocha Vulcânica** · Pena de Fênix → **Pena de Águia** · Lágrima de Sereia → **Madrepérola** · Cristal do Mar → **Sal-gema** · Gelo Eterno → **Gelo Seco** · Orvalho Dourado → **Pó de Ouro** · Mecha de Raio → **Fulgurito** · Cristal Rúnico → **Fluorita** · Fragmento Lunar → **Rocha Lunar** · Mel Nobre → **Mel de Laranjeira** · Essência Concentrada → **Extrato Concentrado** · Lingote Enfeitiçado → **Lingote de Titânio** |
+| Artefatos | Rosário de Bronze → **Colar de Bronze** · Ídolo de Mármore → **Estátua de Mármore** · Coroa do Refúgio → **Coroa de Ouro** · Orbe Encantado → **Globo de Cristal** |
+| Relíquias e núcleos | Orbe de Poder → **Amplificador** · Sifão de Sangue → **Frasco de Cura** · Eco Arcano → **Repetidor** · Escama de Aço → **Placa de Aço** · Núcleo Primordial → **Núcleo Duplo** |
+| Construções | Feitiçaria → **Laboratório** · Torre do Farol → **Farol** · Mansão do Refúgio → **Mansão** · Trono do Refúgio → **Castelo** |
+| Trabalhos | Freelancer do Refúgio → **Freelancer** · DJ do Refúgio → **DJ** · Lenda do Surf → **Surfista** · Açougueiro do Refúgio → **Açougueiro** · Churrasqueiro do Refúgio → **Churrasqueiro** · Laticínio da Ilha → **Laticínio** · Padeiro do Refúgio → **Padeiro** · Feirante da Ilha → **Feirante** |
+| Pratos e telas | 11 pratos "… do Refúgio" perderam o sufixo (Torta de Queijo, Fricassê de Banana, Batata Recheada, Escondidinho de Morango, Coentro Recheado, Bacon Recheado, Abóbora Recheada, Purê de Mandioca, Empadão de Queijo, Risoto de Cebolinha, Ensopado de Arroz) · Cozinha do Refúgio → **Cozinha** · Banco do Refúgio → **Banco** · Artefatos do Refúgio → **Artefatos** · Arena do Refúgio → **Arena** · Árvore do Refúgio → **Árvore de Evolução** |
+
+Os **ids** não mudaram: nada se perde no Firestore, e as regras, preços e efeitos continuam os mesmos.
+
+**Testes** — `tests/probe-v10.mjs` (novo): regras puras do relógio, mostrador (arrastar seleciona, confirmar executa), Alarme na coleta, os 12 mecanismos, propostas na Arena, ferimentos, troca de mãos e unicidade. Suíte inteira: **17/17**.
+
 ## ⚖️ v7.1.0 — Tetos dos efeitos: ninguém promete o que não entrega
 
 > **v7.1.0** — **Cada um dos 30 efeitos de comida ganhou um TETO**: o máximo que a mecânica entrega. Nenhum prato passa do teto — e pratos do mesmo efeito **não somam além dele**, só estendem o tempo. As 200 receitas, os 30 efeitos e a Arena continuam exatamente como estão.

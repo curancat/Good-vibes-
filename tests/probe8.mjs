@@ -114,6 +114,7 @@ window.__MATCH_DOCS = MATCH_DOCS;
 window.__WRITTEN = written;
 window.__UPDATED = updated;
 window.eval(readFileSync(`${root}/js/economy-data.js`, 'utf8'));
+window.eval(readFileSync(`${root}/js/oblivion-data.js`, 'utf8'));
 window.eval(js);
 console.log('✓ app.js executou sem lançar exceção');
 await new Promise((r) => setTimeout(r, 300));

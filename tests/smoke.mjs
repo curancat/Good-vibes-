@@ -62,6 +62,7 @@ window.addEventListener('error', (e) => errors.push(e.message));
 // Execute the module code (imports already replaced by stubs)
 try {
   window.eval(readFileSync('js/economy-data.js', 'utf8')); // igual ao index.html (script clássico antes do módulo)
+  window.eval(readFileSync('js/oblivion-data.js', 'utf8')); // igual ao index.html (script clássico antes do módulo)
   window.eval(readFileSync('js/kitchen-data.js', 'utf8')); // igual ao index.html (script clássico antes do módulo)
 window.eval(js);
   console.log('✓ app.js executou sem lançar exceção');

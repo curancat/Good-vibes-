@@ -14,6 +14,7 @@ const css = readFileSync(`${root}/css/style.css`, 'utf8');
 /* ---------- 1) Catálogo ---------- */
 global.window = {};
 eval(readFileSync(`${root}/js/economy-data.js`, 'utf8'));
+eval(readFileSync(`${root}/js/oblivion-data.js`, 'utf8'));
 const E = window.GV_ECO;
 assert.ok(E.ARENA_MATERIALS && E.ARENA_MATERIALS.length === 2, 'ARENA_MATERIALS exporta 2 núcleos');
 for (const id of ['core_evo', 'core_primus']) {

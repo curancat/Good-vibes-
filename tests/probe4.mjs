@@ -54,6 +54,7 @@ const errors = [];
 window.addEventListener('error', (e) => errors.push(e.message));
 
 window.eval(readFileSync('js/economy-data.js', 'utf8'));
+window.eval(readFileSync('js/oblivion-data.js', 'utf8'));
 window.eval(js);
 console.log('✓ app.js executou sem lançar exceção');
 

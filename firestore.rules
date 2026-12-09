@@ -12,12 +12,13 @@ rules_version = '2';
 // projeto veem "Missing or insufficient permissions" em TUDO
 // (perfil, feed, chat e inbox) — exatamente o erro relatado.
 //
-// 🔥 ATUALIZADO (v5.3.0): o índice 'dms' agora exige que 'members'
-//    continue IDÊNTICO (ninguém inclui um terceiro no "chat secreto"
-//    de outra pessoa), limita os campos gravados ao que o app usa e
-//    exige que lastSenderId seja quem está escrevendo. O bloco
-//    'inbox' deixa de permitir update/delete (o app só lê).
+// 🔥 ATUALIZADO (v5.4.0): nova coleção 'oblivion_weapons' — o registro
+//    de unicidade das Armas do Oblívio (um documento por arma). Criar é
+//    a "forja" e só passa se a arma ainda não existir; só o portador
+//    atual pode passar o registro adiante. O item em si continua
+//    viajando pelo baú (presentes e Mercado), sem mudar nada.
 //    ⚠️ publique de novo no Console depois de substituir.
+//    (O app funciona sem publicar: a forja confere os baús de todo mundo.)
 // ============================================================
 
 service cloud.firestore {
@@ -368,6 +369,29 @@ service cloud.firestore {
                .hasOnly(['stakeA']);
       }
       allow update: if signedIn() && (acceptIsValid() || playIsValid() || settleIsValid() || cancelWaitingIsValid() || declineIsValid() || markRefundedIsValid());
+      allow delete: if false;
+    }
+
+    // ---------- ARMAS DO OBLÍVIO ⏱️ (itens únicos) ----------
+    // Registro de unicidade: existe UM documento por arma. Criar é a forja
+    // e só passa se o documento ainda não existir (o Firestore recusa
+    // 'create' em documento existente). Só quem está no registro como
+    // portador pode passar a arma para outra pessoa.
+    // Para "perder" a arma de vez (ex.: conta apagada), apague o documento
+    // no Console: Firestore → oblivion_weapons → arma_relogio_de_bolso.
+    match /oblivion_weapons/{weaponId} {
+      allow read: if signedIn();
+      allow create: if signedIn()
+        && request.resource.data.holder == request.auth.uid
+        && request.resource.data.holderName is string
+        && request.resource.data.keys().hasOnly(['holder', 'holderName', 'forgedAt']);
+      allow update: if signedIn()
+        && resource.data.holder == request.auth.uid
+        && request.resource.data.holder is string
+        && request.resource.data.holder != request.auth.uid
+        && request.resource.data.holderName is string
+        && request.resource.data.diff(resource.data).affectedKeys()
+             .hasOnly(['holder', 'holderName']);
       allow delete: if false;
     }
 
