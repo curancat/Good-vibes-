@@ -1,5 +1,5 @@
 /* ============================================================
-   GOOD VIBES 🌊 — ARMAS DO OBLÍVIO (v8.0.0)
+   GOOD VIBES 🌊 — ARMAS DO OBLÍVIO (v9.0.0)
    Dados + regras puras (sem DOM, sem Firebase) de window.GV_OBLIVION.
 
    Uma Arma do Oblívio é um ITEM ÚNICO: existe um só no mundo inteiro e
@@ -14,6 +14,9 @@
                   e o contador de ciclos sobe (cada ciclo melhora o relógio)
      • segundos — gira sozinho, 1 volta por minuto real: cada volta soma
                   idade (+1 ano; +2 e cura 1 ferimento se houver ferimentos)
+
+   Cada hora mexe em uma parte do app: posts, chat, avisos, trabalho,
+   coleta, loja, banco de dados da conta e o app inteiro (Crepúsculo).
    ============================================================ */
 (function () {
 'use strict';
@@ -31,11 +34,8 @@ const AGE_WARN = 45;           // a partir daqui o relógio avisa que algo ruim 
 const TURN_MS = 60 * 1000;     // 1 volta do ponteiro dos segundos = 1 minuto real
 const ENERGY_BASE = 12;        // reserva de energia (12 pontos = 12 horas do mostrador)
 const COST_MIN = 2;            // custo mínimo de qualquer mecanismo pago
-const STASIS_MAX = 3;          // cópias temporais guardadas
-const ANCHOR_MAX = 3;          // versões exatas guardadas
 const WOUND_MAX = 6;           // ferimentos acumulados
-const JOURNAL_MAX = 8;         // alterações registradas
-const CARD_SOFT_CAP = 45;      // teto de cartas contando Eco/Fratura (o normal é 30)
+const POST_MOVES_MAX = 3;      // mexidas do Relógio nos posts que dá para desfazer
 const LEVEL_USES = [0, 4, 12]; // usos para os níveis I, II e III de cada mecanismo
 const FORGE_CODE = 'oblivio';  // código do dono para forjar a primeira arma (Ajustes)
 
@@ -60,32 +60,34 @@ const FRAGMENTADO_MODES = [
 const MECHANISMS = [
     { hour: 12, id: 'fragmentado', name: 'Fragmentado', cost: 0, modes: FRAGMENTADO_MODES,
         text: 'O mecanismo que sustenta o relógio. Rejuvenescer é o padrão; pode ser trocado por dose calmante, avançar um objeto ou montar item.' },
-    { hour: 1, id: 'retrasar', name: 'Retrasar', cost: 5,
-        text: 'Desfaz a última alteração aprovada em uma carta — desde que a carta não tenha sido editada depois. De quebra, recua seu espaço pessoal: por 10 minutos ninguém altera suas cartas.' },
+    { hour: 1, id: 'retrasar', name: 'Retrasar', cost: 3,
+        text: 'Desfaz a última mexida do Relógio nos seus posts (um eco ou uma fratura) e, por 10 minutos, o feed anda de trás para frente.' },
     { hour: 2, id: 'retorno', name: 'Retorno', cost: 6,
         text: 'Volta ao ponto que você marcou: energia, recargas de trabalho e coleta, fazenda, fornalha e despensa. Gold e baú não voltam.' },
     { hour: 3, id: 'alarme', name: 'Alarme', cost: 4,
-        text: 'Desdobra o relógio em arma: a próxima coleta (30 min) rende o máximo, sem depender dos toques. Também é o painel de alertas.' },
+        text: 'Desdobra o relógio em arma: a próxima coleta (30 min) rende o máximo, sem depender dos toques.' },
     { hour: 4, id: 'acelerador', name: 'Acelerador', cost: 5,
-        text: 'Prepara uma alteração para uma carta. Carta sua: aplica na hora. Carta de outra pessoa: vira proposta e depende da aprovação do dono.' },
+        text: 'Acelera o Trabalho: o seu próximo trabalho rende em dobro.' },
     { hour: 5, id: 'estase', name: 'Estase', cost: 3,
-        text: 'Guarda uma cópia temporal de uma carta (3 espaços). O original não muda.' },
-    { hour: 6, id: 'eco', name: 'Eco', cost: 7,
-        text: 'Cria uma cópia da carta observada na sua coleção. O original fica intacto.' },
-    { hour: 7, id: 'ancora', name: 'Âncora', cost: 2,
-        text: 'Guarda uma versão exata de uma carta para consulta (3 espaços) e marca o ponto de retorno do Relógio.' },
-    { hour: 8, id: 'desvio', name: 'Desvio', cost: 5,
-        text: 'Pega uma cópia em estase, altera e propõe a mudança ao dono da carta — ou aplica, se a carta for sua.' },
-    { hour: 9, id: 'fratura', name: 'Fratura', cost: 6,
-        text: 'Cria uma variação da carta na sua coleção: outra categoria, outro traço, poder e custo deslocados. O original não muda.' },
+        text: 'Congela os Avisos: por 10 minutos, nenhuma notificação chega — nem badge, nem som, nem aviso do sistema.' },
+    { hour: 6, id: 'eco', name: 'Eco', cost: 5,
+        text: 'O seu último post é publicado de novo, marcado como eco. Todo mundo vê.' },
+    { hour: 7, id: 'ancora', name: 'Âncora', cost: 4,
+        text: 'Ancora os preços no passado: desconto na Loja por 10 minutos. Também marca o ponto de retorno do Relógio.' },
+    { hour: 8, id: 'desvio', name: 'Desvio', cost: 2,
+        text: 'Desvia a sua próxima mensagem do Chat: ela sai com as palavras trocadas.' },
+    { hour: 9, id: 'fratura', name: 'Fratura', cost: 5,
+        text: 'Racha o seu último post em dois: o original é apagado e ficam dois pedaços. Curtidas e comentários dele somem.' },
     { hour: 10, id: 'aurora', name: 'Aurora', cost: 4,
         text: 'Ilumina você ou outra pessoa (+50% no ouro do trabalho por 10 min) e revela os rastros recentes do alvo.' },
-    { hour: 11, id: 'crepusculo', name: 'Crepúsculo', cost: 4,
-        text: 'Cria um véu de penumbra por 20 minutos: seus rastros ficam ocultos para quem tentar iluminá-lo, e os ecos temporais do mundo aparecem destacados.' }
+    { hour: 11, id: 'crepusculo', name: 'Crepúsculo', cost: 6,
+        text: 'Penumbra por 20 minutos: o app inteiro sai do tempo — tela escura, relógio andando para trás, ícones e listas fora de ordem — e seus rastros ficam ocultos.' }
 ];
 const MECHANISM_BY_HOUR = Object.fromEntries(MECHANISMS.map((m) => [m.hour, m]));
 const MECHANISM_BY_ID = Object.fromEntries(MECHANISMS.map((m) => [m.id, m]));
 const MODE12_BY_ID = Object.fromEntries(FRAGMENTADO_MODES.map((m) => [m.id, m]));
+/* Desconto da Âncora na Loja, por nível do mecanismo. */
+const salePctFor = (level) => [0, 0.3, 0.4, 0.5][level] || 0.3;
 
 /* ---------- estado ---------- */
 function freshState(uid, name, now = Date.now()) {
@@ -103,13 +105,17 @@ function freshState(uid, name, now = Date.now()) {
         wounds: [],         // [{ sev: 'critico' | 'grave', at }]
         lastTurnAt: now,    // início da volta atual do ponteiro dos segundos
         mode12: 'rejuvenescer',
-        stasis: [],         // cópias temporais (Estase)
-        anchors: [],        // versões exatas (Âncora)
-        journal: [],        // alterações: { cardId, cardName, ownerId, before, after, at, status }
+        postMoves: [],      // mexidas nos posts que o Retrasar desfaz: { kind, ids, original, at }
         point: null,        // ponto de retorno marcado
         armed: 0,           // Alarme: coleta garantida até este instante
-        veil: 0,            // Crepúsculo: véu até este instante
-        recuo: 0,           // Retrasar: cartas protegidas até este instante
+        veil: 0,            // Crepúsculo: penumbra até este instante
+        veilAt: 0,          // início da penumbra (o relógio da tela volta a partir daqui)
+        rewind: 0,          // Retrasar: feed de trás para frente até este instante
+        mute: 0,            // Estase: avisos silenciados até este instante
+        sale: 0,            // Âncora: desconto na Loja até este instante
+        salePct: 0,         // Âncora: quanto é o desconto
+        doubleJob: false,   // Acelerador: próximo trabalho em dobro
+        balbucio: false,    // Desvio: próxima mensagem com as palavras trocadas
         seenLosses: [],     // partidas da Arena já contadas como ferimento
         handedTo: ''        // para quem o relógio foi entregue (presente)
     };
@@ -117,7 +123,8 @@ function freshState(uid, name, now = Date.now()) {
 function normalizeState(s, uid, name, now = Date.now()) {
     const base = freshState(uid, name, now);
     if (!s || typeof s !== 'object' || s.v !== 1) return base;
-    const out = { ...base, ...s };
+    const out = { ...base };
+    for (const k of Object.keys(base)) if (k !== 'v' && k in s) out[k] = s[k];   // campos desconhecidos (versões antigas) ficam de fora
     out.holder = uid || out.holder;
     out.holderName = name || out.holderName;
     out.age = Math.max(AGE_START, Math.min(AGE_MAX, Math.round(Number(out.age) || AGE_START)));
@@ -134,8 +141,11 @@ function normalizeState(s, uid, name, now = Date.now()) {
     out.wounds = (Array.isArray(out.wounds) ? out.wounds : []).filter((w) => w && (w.sev === 'critico' || w.sev === 'grave')).slice(0, WOUND_MAX);
     out.lastTurnAt = Number(out.lastTurnAt) > 0 ? Number(out.lastTurnAt) : now;
     if (!MODE12_BY_ID[out.mode12]) out.mode12 = 'rejuvenescer';
-    for (const k of ['stasis', 'anchors', 'journal', 'seenLosses']) out[k] = Array.isArray(out[k]) ? out[k] : [];
-    for (const k of ['armed', 'veil', 'recuo']) out[k] = Number(out[k]) || 0;
+    for (const k of ['postMoves', 'seenLosses']) out[k] = Array.isArray(out[k]) ? out[k] : [];
+    out.postMoves = out.postMoves.filter((m) => m && Array.isArray(m.ids)).slice(-POST_MOVES_MAX);
+    for (const k of ['armed', 'veil', 'veilAt', 'rewind', 'mute', 'sale', 'salePct']) out[k] = Number(out[k]) || 0;
+    out.doubleJob = out.doubleJob === true;
+    out.balbucio = out.balbucio === true;
     out.point = out.point && typeof out.point === 'object' ? out.point : null;
     out.handedTo = typeof out.handedTo === 'string' ? out.handedTo : '';
     return out;
@@ -224,22 +234,43 @@ function applySkill(s, id) {
     if (id === 'reserva') s.energy += 1;
     return true;
 }
-/* Assinatura de uma carta: muda se qualquer campo de jogo for editado. */
-const cardSig = (c) => JSON.stringify([c?.name || '', c?.category || '', Number(c?.cost) || 0, Number(c?.power) || 0, c?.effect || '', c?.flavor || '']);
-const cardFields = (c) => ({ name: String(c?.name || '').slice(0, 40), category: c?.category || 'dano', cost: Math.max(1, Math.min(5, Number(c?.cost) || 1)), power: Math.max(1, Math.min(5, Number(c?.power) || 1)), effect: String(c?.effect || ''), flavor: String(c?.flavor || '').slice(0, 120) });
-/* Alterações que o relógio sabe fazer numa carta. */
-const CHANGES = [
-    { id: 'poder', label: '+1 de poder', apply: (f) => (f.power >= 5 ? null : { ...f, power: f.power + 1 }) },
-    { id: 'custo', label: '−1 de custo', apply: (f) => (f.cost <= 1 ? null : { ...f, cost: f.cost - 1 }) },
-    { id: 'ambos', label: '+1 de poder e +1 de custo', apply: (f) => (f.power >= 5 || f.cost >= 5 ? null : { ...f, power: f.power + 1, cost: f.cost + 1 }) },
-    { id: 'categoria', label: 'Trocar de categoria', apply: (f, cats) => { const i = cats.indexOf(f.category); const next = cats[(i + 1) % cats.length]; return { ...f, category: next }; } }
-];
+
+/* ---------- texto: Fratura (rachar) e Desvio (embaralhar) ---------- */
+/* Rachar ao meio, no espaço mais perto do meio (nunca dentro de uma palavra). */
+function splitText(text) {
+    const t = String(text || '').trim();
+    if (t.length < 12) return null;
+    const mid = t.length / 2;
+    let best = -1, bestD = Infinity;
+    for (let i = 1; i < t.length - 1; i += 1) {
+        if (!/\s/.test(t[i])) continue;
+        const d = Math.abs(i - mid);
+        if (d < bestD) { bestD = d; best = i; }
+    }
+    if (best < 0) return null;   // uma palavra só: não dá para rachar sem quebrá-la
+    const a = t.slice(0, best).trim(), b = t.slice(best).trim();
+    return a && b ? [a, b] : null;
+}
+/* Trocar as palavras de lugar; uma palavra só vira de trás para frente. */
+function scramble(text) {
+    const t = String(text || '').trim();
+    if (!t) return t;
+    const words = t.split(/\s+/);
+    if (words.length < 2) return [...words[0]].reverse().join('');
+    const out = words.slice();
+    for (let i = out.length - 1; i > 0; i -= 1) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [out[i], out[j]] = [out[j], out[i]];
+    }
+    if (out.every((w, i) => w === words[i])) out.push(out.shift());   // nunca sai igual
+    return out.join(' ');
+}
 
 window.GV_OBLIVION = {
     WEAPON_ID, WEAPONS, WEAPON_BY_ID,
-    AGE_START, AGE_MAX, AGE_WARN, TURN_MS, ENERGY_BASE, COST_MIN, STASIS_MAX, ANCHOR_MAX, WOUND_MAX, JOURNAL_MAX, CARD_SOFT_CAP, LEVEL_USES, FORGE_CODE,
-    SKILLS, SKILL_BY_ID, MECHANISMS, MECHANISM_BY_HOUR, MECHANISM_BY_ID, FRAGMENTADO_MODES, MODE12_BY_ID, CHANGES,
+    AGE_START, AGE_MAX, AGE_WARN, TURN_MS, ENERGY_BASE, COST_MIN, WOUND_MAX, POST_MOVES_MAX, LEVEL_USES, FORGE_CODE,
+    SKILLS, SKILL_BY_ID, MECHANISMS, MECHANISM_BY_HOUR, MECHANISM_BY_ID, FRAGMENTADO_MODES, MODE12_BY_ID,
     freshState, normalizeState, levelForUses, skillOf, energyMax, mechLevel, efficiency, costOf, durationMul, rejuvenateYears, healPerTurn,
-    failChance, turnProgress, hourHandAngle, healWounds, addWound, advance, spend, applySkill, cardSig, cardFields
+    failChance, turnProgress, hourHandAngle, healWounds, addWound, advance, spend, applySkill, salePctFor, splitText, scramble
 };
 })();

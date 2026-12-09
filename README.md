@@ -2,7 +2,38 @@
 
 Uma rede social privada entre amigos, agora com cara de **tela inicial de telefone**: cada menu é um aplicativo. Feita em HTML/CSS/JS puro (sem build), com Firebase (Auth + Firestore), instalável como **PWA** no celular.
 
+## ⏱️ v9.0.0 — O Relógio quebra o tempo do app inteiro
+
+> **v9.0.0** — O Relógio de Bolso deixa de mexer só na Arena: **nenhum mecanismo fala de cartas**. Cada hora do mostrador agora bagunça uma parte do app — **posts, Chat, Avisos, Trabalho, Loja, coleta, a conta inteira e o app todo**.
+
+**Os 12 mecanismos (v9)**
+
+| Hora | Mecanismo | Custo | Onde mexe | O que faz |
+|---|---|---|---|---|
+| 12h | **Fragmentado** | 0 / 3 / 4 / 6 | o próprio relógio | **Rejuvenescer** (grátis, até 8 anos), **Dose calmante** (cura ferimentos e enche a energia do Trabalho), **Avançar um objeto** (plantações, fornalha ou recargas) e **Montar item** (sem gastar materiais) — igual à v8. |
+| 1h | **Retrasar** | 3 | **Feed** | Desfaz a última mexida do Relógio nos seus posts (um **eco** é apagado; uma **fratura** some e o post volta inteiro) e, por 10 min, o **feed anda de trás para frente**. |
+| 2h | **Retorno** | 6 | a conta | Volta ao ponto marcado: energia do Trabalho, recargas, fazenda, fornalha, despensa e buffs. Gold e baú não voltam — igual à v8. |
+| 3h | **Alarme** | 4 | **Coleta** | A próxima coleta (30 min) rende o máximo, sem depender dos toques — igual à v8. |
+| 4h | **Acelerador** | 5 | **Trabalho** | O seu **próximo trabalho rende em dobro**. |
+| 5h | **Estase** | 3 | **Avisos** | Por 10 min, **nenhuma notificação chega**: nem badge, nem som, nem aviso do sistema. |
+| 6h | **Eco** | 5 | **Feed** | O seu **último post é publicado de novo**, com o selo “⏱️ eco”. Todo mundo vê. |
+| 7h | **Âncora** | 4 | **Loja** | Preços do passado: **30% de desconto na Loja** por 10 min (40% no nível II, 50% no III). Também marca o ponto do Retorno. |
+| 8h | **Desvio** | 2 | **Chat** | A sua **próxima mensagem sai com as palavras trocadas** (uma palavra só vira de trás para frente; link de foto fica intacto). |
+| 9h | **Fratura** | 5 | **Feed** | O seu **último post racha em dois** (no espaço mais perto do meio). O original é apagado; curtidas e comentários dele somem. |
+| 10h | **Aurora** | 4 | Trabalho e Pessoas | +50% no ouro do trabalho por 10 min; em outra pessoa, envia a luz e revela os rastros — igual à v8. |
+| 11h | **Crepúsculo** | 6 | **o app inteiro** | **Penumbra por 20 min**: tela escura, relógio da tela de bloqueio e da home andando para trás, ícones fora de ordem, listas embaralhadas (feed, mensagens, avisos, pessoas, mídia, baú, fazenda, cozinha, extrato) e seus rastros ocultos. |
+
+**O que sai** — tudo que era tema de cartas: propostas de alteração, cópias em estase, âncoras de carta, ecos e fraturas de carta e o recuo. A caixa de propostas na Arena e o campo `oblivionInbox` saíram do app; estados da v8 são migrados sozinhos ao abrir o Relógio.
+
+**Até onde vai o caos** — o Relógio só mexe no que é **seu**: seus posts, suas mensagens, sua conta e a sua tela. Post de outra pessoa nunca é alterado, e nada é apagado sem o seu “confirmar”. Na penumbra, as listas em que um toque gasta gold ou assume compromisso (Loja, Mercado, Trabalho, Obras, Freelas) e a Arena **não** são embaralhadas, para um toque não virar uma compra errada. Sem o item na mão, todos os efeitos param na hora.
+
+**Regras do Firestore** — sem mudança (segue a **v5.4.0**): criar e apagar o próprio post já era permitido. O registro de unicidade `oblivion_weapons` continua dependendo de publicar as regras no Console.
+
+**Testes** — `tests/probe-v11.mjs` (novo, no lugar do `probe-v10`): dados, mostrador, os 12 mecanismos pelo app inteiro (Fratura, Retrasar, Eco, Desvio, Estase, Acelerador, Âncora, Retorno, Aurora, Crepúsculo, Alarme, Fragmentado), ferimentos, troca de mãos e unicidade. Suíte inteira: **16/16**.
+
 ## ⏱️ v8.0.0 — Armas do Oblívio: o Relógio de Bolso
+
+> **Superada pela v9.0.0**: os mecanismos de cartas (1h, 4h, 5h, 6h, 7h, 8h e 9h) saíram. O que vale hoje está na seção **v9.0.0** acima.
 
 > **v8.0.0** — Nasce a primeira **Arma do Oblívio**: o **Relógio de Bolso**. É um **item único** — existe um só no mundo inteiro. Quem carrega o relógio abre, na tela inicial, o aplicativo **Relógio**; quem perde o item **perde o aplicativo e o domínio**. Os ciclos e as habilidades vão junto para o novo portador.
 

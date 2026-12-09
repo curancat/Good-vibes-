@@ -2399,10 +2399,14 @@ button.chat-bubble-name:hover { color: #7dd3fc; text-decoration: underline; }
 .obv-pop-note { color: var(--text-muted, #94a3b8); }
 .obv-pop-cost { font-weight: 700; color: #fbbf24; }
 .obv-pop-actions { display: flex; gap: 8px; justify-content: flex-end; }
-.obv-prop { display: flex; align-items: center; gap: 10px; padding: 10px 12px; margin-bottom: 8px; }
-.obv-prop-main { flex: 1; display: flex; flex-direction: column; gap: 2px; font-size: 12px; }
-.obv-prop-main span { font-size: 11px; color: var(--text-muted, #94a3b8); }
-.obv-prop-actions { display: flex; gap: 6px; align-items: center; }
-.obv-prop-block { font-size: 10.5px; font-weight: 700; color: #fbbf24; }
+/* Crepúsculo: o app inteiro em penumbra (não intercepta toque) */
+#obv-penumbra { position: fixed; inset: 0; z-index: 9998; pointer-events: none; background: radial-gradient(ellipse at center, rgba(30,10,60,.16) 0%, rgba(8,4,24,.52) 100%); mix-blend-mode: multiply; animation: obvPenumbraIn .6s ease both; }
+@keyframes obvPenumbraIn { from { opacity: 0; } to { opacity: 1; } }
+/* Retrasar: aviso no topo do feed */
+.obv-feed-banner { margin: 0 0 10px; padding: 8px 12px; border-radius: 12px; font-size: 12px; font-weight: 700; color: #fbbf24; background: rgba(245,158,11,.12); border: 1px solid rgba(245,158,11,.35); text-align: center; }
+/* Eco e Fratura: selo no post */
+.post-obv-tag { display: inline-block; margin-left: 6px; padding: 1px 7px; border-radius: 999px; font-size: 9.5px; font-weight: 800; color: #fbbf24; background: rgba(245,158,11,.14); border: 1px solid rgba(245,158,11,.4); }
+/* Âncora: preço do passado na Loja */
+.cosmetic-price s, .cosmetic-buy s { opacity: .55; font-weight: 400; }
 .inv-weapon { border-color: rgba(245,158,11,.6); background: rgba(245,158,11,.10); }
 .inv-weapon .inv-qty { color: #fbbf24; font-weight: 800; }
