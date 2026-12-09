@@ -2,7 +2,46 @@
 
 Uma rede social privada entre amigos, agora com cara de **tela inicial de telefone**: cada menu é um aplicativo. Feita em HTML/CSS/JS puro (sem build), com Firebase (Auth + Firestore), instalável como **PWA** no celular.
 
+## ⏱️ v11.0.0 — O Relógio de Bolso, refeito do zero (etapa 1 de 7: a base)
+
+> **v11.0.0** — O Relógio foi redesenhado por entrevista, uma hora por vez, e os 12 mecanismos da v10 saíram do app. Esta é a **etapa 1**: o item único, a forja por código, o registro de unicidade, o mostrador, a energia e a idade. As outras 11 horas entram nas etapas 2 a 7. O desenho completo está em [`docs/relogio-v11.md`](docs/relogio-v11.md).
+
+**O que é o Relógio agora**
+
+- **Item único.** Existe um só Relógio de Bolso. Quem está no registro de unicidade (coleção `oblivion_weapons`) como portador abre o app **Relógio** na tela inicial; mais ninguém.
+- **Forja pelo dono.** Em *Ajustes → Relógio de Bolso*, o dono digita o código secreto. O aparelho manda só o resumo (SHA-256) do código; quem confere é a regra do Firestore. O código não fica no app nem no banco.
+- **Mostrador.** Arraste o ponteiro dos **minutos** até a hora e solte: abre o aviso, e a hora só é usada quando você confirma. Os **segundos** mostram o ano passando; as **horas**, a energia gasta.
+- **Energia: 10 pontos, +10 por hora** (+1 a cada 6 min). Cada hora tem o seu custo.
+- **Idade: começa aos 20 e sobe 1 ano por minuto — só com o app aberto.** Com o app fechado ou a aba escondida, congela. A **12h (Rejuvenescer)** é grátis e baixa 8 anos (mínimo 20).
+- **Aos 60, o portador perde tudo o que é do Relógio:** posts, gold, itens do Baú, o Relógio e os poderes. Perfil, cosméticos e o resto da conta ficam. O Relógio fica **guardado** até uma nova forja.
+- **Passar adiante.** Só pelo app Relógio → *Presentear* (o Mercado e o presente comum recusam o Relógio). Quem recebe começa aos 20 anos, com a energia cheia.
+
+**As 12 horas**
+
+| Hora | Poder | Custo | Em quem | Como termina |
+|---|---|---|---|---|
+| 1h | **Impostor** — marca temporal | 6 | uma pessoa | o portador fecha a marca |
+| 2h | **Olhos em você** — lê tudo de alguém por 2 h | 2 | uma pessoa | o portador encerra |
+| 3h | **Repassar** — empresta uma hora a alguém | 4 | uma pessoa | o portador desfaz, ou ela se quebra |
+| 4h | **Chantagem** — ultimato anônimo | 3 | uma pessoa | pagar antes do prazo |
+| 5h | **Pausa** — 5 min congelando o app de todos | 6 | todos, menos o portador | acaba sozinha |
+| 6h | **Ilusão** — app falso de alguém | 3 | uma pessoa (todos veem) | o portador desfaz, ou quebra sozinha |
+| 7h | **Pirataria** — copia até 3 itens do baú | 3 | uma pessoa | não tem volta |
+| 8h | **Teletransporte** — move itens, gold, posts e mensagens | 5 | origem e destino | não tem volta |
+| 9h | **Mecanismo** — máquinas com itens emprestados, por 6 h | 5 | todos | acaba sozinha |
+| 10h | **Réplica** — anula e guarda o último poder sofrido | 4 | o portador | acaba sozinha |
+| 11h | **Comunicação** — espaço reservado com alguém | 1 | uma pessoa | o portador desfaz |
+| 12h | **Rejuvenescer** — baixa 8 anos | 0 | o portador | não tem volta |
+
+Nesta etapa só a **12h** funciona; as outras aparecem na lista como *em breve* e não gastam energia.
+
+**Regras do banco (`firestore.rules` v6.0.0) — publique no Console**
+
+A forja e o app Relógio só funcionam com as regras novas publicadas (Firebase Console → Firestore → Regras → colar o arquivo → Publicar). Sem isso, o registro não existe para o app e a forja avisa.
+
 ## ⏱️ v10.0.0 — O Relógio ataca de frente: os 12 mecanismos atingem outras contas
+
+> **Superada pela v11.0.0.** Os mecanismos descritos abaixo saíram do app; o que vale agora está na seção v11, logo acima.
 
 > **v10.0.0** — O Relógio de Bolso deixa de mexer só no que é do portador. **As 12 horas do mostrador agora também podem ser usadas em outra conta** — para ajudar, para atacar ou para causar caos. É uma arma de frente: usada errado, ou por quem não pensa, faz estrago de verdade.
 

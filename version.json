@@ -1,4 +1,4 @@
 {
-  "version": "10.0.0",
-  "notes": "v10.0.0 — O Relógio de Bolso virou atacante de frente: os 12 mecanismos agora também atingem OUTRAS CONTAS, para o bem e para o mal. Sanguessuga suga 20% do ouro de alguém (até 1.000); Fratura racha o último post da pessoa e apaga o original; Crepúsculo deixa o app dela em penumbra; Estase congela os avisos dela; Desvio troca as palavras das mensagens dela; Retrasar vira o feed dela. Do lado bom: Alarme, Acelerador, Âncora, Aurora, Eco e os cacos do Fragmentado (Dose, Avançar, Montar item) também chegam na conta dela. O golpe viaja como aviso e é aplicado quando a pessoa abre o app (até 6 h). Efeitos mais fortes: durações dobradas, Aurora +100% a +150%, Montar item dá até 3 itens. Se o Relógio estiver velho e o golpe falhar por interferência, ele ricocheteia e cai em você."
+  "version": "11.0.0",
+  "notes": "v11.0.0 (etapa 1 de 7) — O Relógio de Bolso foi refeito a partir de uma entrevista hora por hora. Esta etapa entrega a base: item único, forja pelo código do dono (conferido pelas regras do banco), mostrador, energia 10 (+10 por hora), idade que sobe 1 ano por minuto só com o app aberto e, aos 60, o portador perde posts, gold, itens do Baú, o Relógio e os poderes. As outras 11 horas chegam nas próximas etapas."
 }

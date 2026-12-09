@@ -1,294 +1,264 @@
-/* ============================================================
-   GOOD VIBES 🌊 — ARMAS DO OBLÍVIO (v10.0.0)
-   Dados + regras puras (sem DOM, sem Firebase) de window.GV_OBLIVION.
+/* =====================================================================
+   GOOD VIBES 🌊 — Relógio de Bolso (v11.0.0): dados e regras puras
+   window.GV_OBLIVION. Sem DOM e sem Firebase: tudo aqui é testável sozinho.
 
-   Uma Arma do Oblívia é um ITEM ÚNICO: existe um só no mundo inteiro e
-   apenas quem o carrega abre o aplicativo que ele libera. Perdeu o item,
-   perdeu o aplicativo e o domínio. Os dados do relógio (idade, energia,
-   ciclos, habilidades) viajam com o item.
-
-   O RELÓGIO DE BOLSO é uma arma de frente: cada hora do mostrador é um
-   mecanismo que pode ser usado em você ou em OUTRA CONTA. Quando o alvo é
-   outra pessoa, o Relógio manda um "golpe" (um aviso na coleção gifts) e
-   é o aparelho da própria pessoa que aplica o efeito na conta dela.
-
-   Os três ponteiros:
-     • minutos  — você arrasta: escolhe uma das 12 funções (não executa)
-     • horas    — mostra a energia: usar um mecanismo gasta energia e o
-                  ponteiro avança; ao completar a volta, a reserva renova
-                  e o contador de ciclos sobe (cada ciclo melhora o relógio)
-     • segundos — gira sozinho, 1 volta por minuto real: cada volta soma
-                  idade (+1 ano; +2 e cura 1 ferimento se houver ferimentos)
-   ============================================================ */
+   O Relógio é um item único. Quem está no registro de unicidade como
+   portador abre o app "Relógio" e escolhe, no mostrador, uma das 12 horas.
+   Cada hora é um poder. A 12h (Rejuvenescer) segura a idade: 1 ano por
+   minuto com o app aberto; aos 60, o portador perde tudo.
+   ===================================================================== */
 (function () {
-'use strict';
+    const WEAPON_ID = 'arma_relogio_de_bolso';
+    const STATE_VERSION = 2;
 
-const WEAPON_ID = 'arma_relogio_de_bolso';
-const WEAPONS = [
-    { id: WEAPON_ID, name: 'Relógio de Bolso', emoji: '⏱️', app: 'oblivion', kind: 'Arma do Oblívio', desc: 'Dá ao portador o aplicativo Relógio: 12 mecanismos, 1 por hora do mostrador. Cada um atinge você ou outra conta.' }
-];
-const WEAPON_BY_ID = Object.fromEntries(WEAPONS.map((w) => [w.id, w]));
+    /* ---------- energia ---------- */
+    const ENERGY_MAX = 10;
+    const ENERGY_REGEN_MS = 6 * 60 * 1000;        // +1 a cada 6 min = 10 por hora
 
-/* ---------- constantes do relógio ---------- */
-const AGE_START = 26;          // idade inicial
-const AGE_MAX = 50;            // não passa disso
-const AGE_WARN = 45;           // a partir daqui o relógio avisa que algo ruim se aproxima
-const TURN_MS = 60 * 1000;     // 1 volta do ponteiro dos segundos = 1 minuto real
-const ENERGY_BASE = 12;        // reserva de energia (12 pontos = 12 horas do mostrador)
-const COST_MIN = 2;            // custo mínimo de qualquer mecanismo pago
-const WOUND_MAX = 6;           // ferimentos acumulados
-const POST_MOVES_MAX = 3;      // mexidas do Relógio nos posts que dá para desfazer
-const LEVEL_USES = [0, 4, 12]; // usos para os níveis I, II e III de cada mecanismo
-const FORGE_CODE = 'oblivio';  // código do dono para forjar a primeira arma (Ajustes)
+    /* ---------- idade ---------- */
+    const AGE_START = 20;
+    const AGE_LIMIT = 60;
+    const AGE_MS = 60 * 1000;                     // 1 ano por minuto com o app aberto
+    const AGE_WARN = 50;
+    const AGE_DANGER = 58;
+    const REJUVENATE_YEARS = 8;
 
-/* ---------- constantes dos golpes (Relógio em outra conta) ---------- */
-const HIT_TTL_MS = 6 * 60 * 60 * 1000; // golpe que chega depois disso se desfaz (a pessoa tem 6 h para abrir o app)
-const HIT_CD_MS = 60 * 1000;          // no máximo 1 golpe do mesmo mecanismo por minuto, por conta
-const HIT_LOG_MAX = 12;               // últimos golpes que a conta guarda
-const STEAL_PCT = 0.2;                // Sanguessuga: 20% do ouro da conta atingida
-const STEAL_CAP = 1000;               // ... até 1.000 por vez
-const STEAL_CD_MS = 10 * 60 * 1000;   // ... e 10 min entre uma e outra na mesma conta
+    /* ---------- durações e limites ---------- */
+    const EYES_MS = 2 * 60 * 60 * 1000;           // 2h: Olhos em você
+    const PAUSE_MS = 5 * 60 * 1000;               // 5h: Pausa
+    const MACHINE_MS = 6 * 60 * 60 * 1000;        // 9h: Mecanismo
+    const REPLICA_MS = 60 * 60 * 1000;            // 10h: Réplica
+    const PIRACY_MAX = 3;                         // 7h: até 3 itens
+    const CHANT_MIN_MS = 5 * 60 * 1000;           // 4h: prazo mínimo
+    const CHANT_MAX_MS = 24 * 60 * 60 * 1000;     // 4h: prazo máximo
+    const CHANT_MAX_GOLD = 10000000;              // 4h: valor máximo
+    const CHANNEL_TEXT_MAX = 2000;                // 11h: tamanho da mensagem
+    const POST_TEXT_MAX = 1000;                   // o que o app aceita num post
+    const MACHINE_MAX_STEPS = 12;                 // 9h: passos por máquina
+    const MACHINE_MIN_EVERY_MS = 60 * 1000;       // 9h: intervalo mínimo
+    const LENDABLE_HOURS = [2, 4, 6, 7, 8, 9, 10, 11];   // 3h: o que pode ser repassado
+    const UNIQUE_ITEMS = [WEAPON_ID];             // não podem ser copiados nem movidos
 
-/* ---------- habilidades gerais: 1 ponto por ciclo de energia ---------- */
-const SKILLS = [
-    { id: 'reserva', name: 'Reserva', max: 5, text: '+1 de energia máxima por nível', effect: (n) => `Energia máxima ${ENERGY_BASE + n}` },
-    { id: 'rejuvenescimento', name: 'Rejuvenescimento', max: 5, text: 'Rejuvenescer tira +2 anos por nível', effect: (n) => `Rejuvenescer tira até ${8 + 2 * n} anos` },
-    { id: 'estabilidade', name: 'Estabilidade', max: 5, text: '−6 pontos de falha por interferência, por nível', effect: (n) => `Falha por interferência −${6 * n} p.p.` },
-    { id: 'recuperacao', name: 'Recuperação', max: 3, text: '+1 ferimento curado por minuto, por nível', effect: (n) => `Cura ${1 + n} ferimento(s) por minuto` },
-    { id: 'duracao', name: 'Duração', max: 5, text: '+20% de duração nos efeitos temporários, por nível', effect: (n) => `Efeitos temporários ${100 + 20 * n}% do tempo` }
-];
-const SKILL_BY_ID = Object.fromEntries(SKILLS.map((s) => [s.id, s]));
+    /* ---------- as 12 horas ---------- */
+    const MECHANISMS = [
+        {
+            hour: 1, target: true, id: 'impostor', name: 'Impostor', cost: 6, who: 'pessoa escolhida', undo: 'holder',
+            text: 'Cria uma marca temporal numa pessoa. Enquanto a marca existe, ela se passa por quem quiser e você não pode se rejuvenecer. Quando você fecha a marca, o app inteiro volta ao momento em que ela foi criada.'
+        },
+        {
+            hour: 2, target: true, id: 'olhos', name: 'Olhos em você', cost: 2, who: 'pessoa escolhida', undo: 'holder',
+            text: 'Por 2 h, você e quem você escolher leem tudo de uma pessoa: posts, baú, extrato e mensagens, inclusive as privadas. Ela não fica sabendo.'
+        },
+        {
+            hour: 3, target: true, id: 'repassar', name: 'Repassar', cost: 4, who: 'pessoa escolhida', undo: 'holder',
+            text: 'Dá uma das horas do Relógio a uma pessoa, que usa por conta própria. Alguém sem marca quebra usando o Olhos em você nela e respondendo a um enigma.'
+        },
+        {
+            hour: 4, target: true, id: 'chantagem', name: 'Chantagem', cost: 3, who: 'pessoa escolhida', undo: 'holder',
+            text: 'Manda um ultimato anônimo: se a pessoa não pagar até o prazo, mensagens, extrato, posts e baú dela são publicados.'
+        },
+        {
+            hour: 5, target: false, id: 'pausa', name: 'Pausa', cost: 6, who: 'todos, menos você', undo: 'self',
+            text: 'Por 5 min o app congela para todo mundo, menos para você, que transfere gold e itens entre as contas.'
+        },
+        {
+            hour: 6, target: true, id: 'ilusao', name: 'Ilusão', cost: 3, who: 'pessoa escolhida (todos veem)', undo: 'holder',
+            text: 'Monta o app falso de uma pessoa: nome, foto, gold, baú, posts e mensagens. Todos veem, inclusive ela.'
+        },
+        {
+            hour: 7, target: true, id: 'pirataria', name: 'Pirataria', cost: 3, who: 'pessoa escolhida', undo: 'none',
+            text: 'Copia até 3 itens do baú de uma pessoa para o seu. Ela não fica sabendo.'
+        },
+        {
+            hour: 8, target: true, id: 'teletransporte', name: 'Teletransporte', cost: 5, who: 'conta de origem e de destino', undo: 'none',
+            text: 'Move itens, gold, posts e mensagens de uma conta para outra. O que foi teleportado some da origem.'
+        },
+        {
+            hour: 9, target: false, id: 'mecanismo', name: 'Mecanismo', cost: 5, who: 'todos', undo: 'self',
+            text: 'Por 6 h, monta máquinas com itens emprestados dos baús de todo mundo. Elas fazem o que você programar.'
+        },
+        {
+            hour: 10, target: false, id: 'replica', name: 'Réplica', cost: 4, who: 'você (contra todos)', undo: 'self',
+            text: 'Por 1 h, o último poder usado contra você é anulado e fica guardado para usar uma vez.'
+        },
+        {
+            hour: 11, target: true, id: 'comunicacao', name: 'Comunicação', cost: 1, who: 'pessoa escolhida', undo: 'holder',
+            text: 'Abre um espaço reservado com uma pessoa. Ela não sabe quem você é e nenhum outro poder alcança.'
+        },
+        {
+            hour: 12, target: false, id: 'rejuvenescer', name: 'Rejuvenescer', cost: 0, who: 'só você', undo: 'none',
+            text: 'Baixa 8 anos. Aos 60, você perde tudo, inclusive os poderes.'
+        }
+    ];
+    const MECHANISM_BY_HOUR = Object.fromEntries(MECHANISMS.map((m) => [m.hour, m]));
+    const MECHANISM_BY_ID = Object.fromEntries(MECHANISMS.map((m) => [m.id, m]));
 
-/* ---------- as 12 horas do mostrador ---------- */
-/* cost = custo base de energia. polar = bem (ajuda) | mal (ataca) | caos.
-   mode12 = funções do Fragmentado (12h). remote = a função também vale em outra conta. */
-const FRAGMENTADO_MODES = [
-    { id: 'rejuvenescer', name: 'Rejuvenescer', cost: 0, remote: false, text: 'Tira até 8 anos de uma vez, sem passar dos 26. Não gasta energia. Só funciona em você.' },
-    { id: 'dose', name: 'Dose calmante', cost: 3, remote: true, text: 'Cura todos os ferimentos e enche a energia do Trabalho. Em outra conta: a energia do Trabalho dela fica cheia.' },
-    { id: 'avancar', name: 'Avançar um objeto', cost: 4, remote: true, text: 'Faz o tempo andar: plantações amadurecem, a fornalha termina ou as recargas zeram. Em outra conta: as três coisas de uma vez.' },
-    { id: 'montar', name: 'Montar item', cost: 6, remote: true, text: 'Monta 1 item da Mesa de Trabalho sem gastar materiais. Em outra conta: ela ganha 1 item (2 no nível II, 3 no III).' }
-];
-const MECHANISMS = [
-    { hour: 12, id: 'fragmentado', name: 'Fragmentado', cost: 0, polar: 'bem', modes: FRAGMENTADO_MODES,
-        text: 'O relógio se parte em cacos que atingem outra conta: Dose calmante, Avançar um objeto ou Montar item. Rejuvenescer (grátis) só funciona em você.' },
-    { hour: 1, id: 'retrasar', name: 'Retrasar', cost: 3, polar: 'caos',
-        text: 'Em você: desfaz a última mexida do Relógio nos seus posts e, por 20 min, o feed anda de trás para frente. Em outra conta: o feed dela anda de trás para frente por 20 min.' },
-    { hour: 2, id: 'sanguessuga', name: 'Sanguessuga', cost: 6, polar: 'mal',
-        text: 'Em outra conta: suga 20% do ouro dela (até 1.000) e o ouro vai para você. Em você: Retorno — volta ao ponto marcado (energia, recargas, fazenda, fornalha e despensa; gold e baú não voltam).' },
-    { hour: 3, id: 'alarme', name: 'Alarme', cost: 4, polar: 'bem',
-        text: 'A próxima coleta (30 min) rende o máximo, sem depender dos toques — sua ou de outra conta.' },
-    { hour: 4, id: 'acelerador', name: 'Acelerador', cost: 5, polar: 'bem',
-        text: 'O próximo trabalho rende em dobro — seu ou de outra conta.' },
-    { hour: 5, id: 'estase', name: 'Estase', cost: 3, polar: 'mal',
-        text: 'Congela os Avisos por 20 min: nenhuma notificação chega, nem badge, nem som, nem aviso do sistema — em você ou em outra conta.' },
-    { hour: 6, id: 'eco', name: 'Eco', cost: 5, polar: 'caos',
-        text: 'O último post é publicado de novo, marcado como eco — o seu ou o de outra conta.' },
-    { hour: 7, id: 'ancora', name: 'Âncora', cost: 4, polar: 'bem',
-        text: 'Preços do passado: desconto na Loja por 20 min (40%, 50% ou 60% por nível) — para você (e marca o ponto do Retorno) ou para outra conta.' },
-    { hour: 8, id: 'desvio', name: 'Desvio', cost: 2, polar: 'mal',
-        text: 'Por 10 min, as mensagens do Chat saem com as palavras trocadas — as suas ou as de outra conta. Link de foto fica intacto.' },
-    { hour: 9, id: 'fratura', name: 'Fratura', cost: 5, polar: 'mal',
-        text: 'O último post racha em dois e o original é apagado (curtidas e comentários somem) — o seu ou o de outra conta.' },
-    { hour: 10, id: 'aurora', name: 'Aurora', cost: 4, polar: 'bem',
-        text: 'Ilumina por 10 min: +100% no ouro do trabalho (125% no nível II, 150% no III) — você ou outra conta. Em outra conta, você ainda vê os rastros dela.' },
-    { hour: 11, id: 'crepusculo', name: 'Crepúsculo', cost: 6, polar: 'mal',
-        text: 'Penumbra por 20 min: o app inteiro sai do tempo — tela escura, relógio andando para trás, ícones e listas fora de ordem, rastros ocultos — no seu aparelho ou no de outra conta.' }
-];
-const MECHANISM_BY_HOUR = Object.fromEntries(MECHANISMS.map((m) => [m.hour, m]));
-const MECHANISM_BY_ID = Object.fromEntries(MECHANISMS.map((m) => [m.id, m]));
-const MODE12_BY_ID = Object.fromEntries(FRAGMENTADO_MODES.map((m) => [m.id, m]));
-/* Duração base (minutos) dos efeitos temporários, por hora. */
-const BASE_MIN = { 1: 20, 3: 30, 5: 20, 7: 20, 8: 10, 10: 10, 11: 20 };
-/* Desconto da Âncora na Loja, por nível do mecanismo. */
-const salePctFor = (level) => [0, 0.4, 0.5, 0.6][level] || 0.4;
-/* Bônus da Aurora no ouro do trabalho, por nível. */
-const auroraValue = (level) => 1 + 0.25 * (Math.max(1, Math.min(3, level)) - 1);
-/* Quantos itens o Montar item dá, por nível. */
-const montarCount = (level) => [0, 1, 2, 3][Math.max(1, Math.min(3, level))] || 1;
-
-/* ---------- estado ---------- */
-function freshState(uid, name, now = Date.now()) {
-    return {
-        v: 1,
-        holder: uid || '',
-        holderName: name || '',
-        since: now,
-        age: AGE_START,
-        energy: ENERGY_BASE,
-        cycles: 0,          // ciclos de energia completos = sintonia
-        skillPts: 0,        // pontos de habilidade ainda não gastos
-        skills: {},         // { reserva: 2, ... }
-        mech: {},           // { '12': { uses: 3, level: 1 }, ... }
-        wounds: [],         // [{ sev: 'critico' | 'grave', at }]
-        lastTurnAt: now,    // início da volta atual do ponteiro dos segundos
-        mode12: 'rejuvenescer',
-        postMoves: [],      // mexidas nos posts que o Retrasar desfaz: { kind, ids, original, at }
-        point: null,        // ponto de retorno marcado
-        armed: 0,           // Alarme: coleta garantida até este instante
-        veil: 0,            // Crepúsculo: penumbra até este instante
-        veilAt: 0,          // início da penumbra (o relógio da tela volta a partir daqui)
-        rewind: 0,          // Retrasar: feed de trás para frente até este instante
-        mute: 0,            // Estase: avisos congelados até este instante
-        sale: 0,            // Âncora: desconto na Loja até este instante
-        salePct: 0,         // Âncora: quanto é o desconto
-        doubleJob: false,   // Acelerador: próximo trabalho em dobro
-        balbucio: 0,        // Desvio: mensagens trocadas até este instante
-        seenLosses: [],     // partidas da Arena já contadas como ferimento
-        handedTo: ''        // para quem o relógio foi entregue (presente)
+    /* ---------- utilidades ---------- */
+    const num = (v, d = 0) => (Number.isFinite(Number(v)) ? Number(v) : d);
+    const clamp = (n, a, b) => Math.max(a, Math.min(b, n));
+    const isLendable = (hour) => LENDABLE_HOURS.includes(Number(hour));
+    const isUnique = (itemId) => UNIQUE_ITEMS.includes(String(itemId));
+    const fmtLeft = (ms) => {
+        const min = Math.max(0, Math.ceil(num(ms) / 60000));
+        if (min < 60) return `${min} min`;
+        const h = Math.floor(min / 60);
+        return min % 60 ? `${h} h ${min % 60} min` : `${h} h`;
     };
-}
-function normalizeState(s, uid, name, now = Date.now()) {
-    const base = freshState(uid, name, now);
-    if (!s || typeof s !== 'object' || s.v !== 1) return base;
-    const out = { ...base };
-    for (const k of Object.keys(base)) if (k !== 'v' && k in s) out[k] = s[k];   // campos desconhecidos (versões antigas) ficam de fora
-    out.holder = uid || out.holder;
-    out.holderName = name || out.holderName;
-    out.age = Math.max(AGE_START, Math.min(AGE_MAX, Math.round(Number(out.age) || AGE_START)));
-    out.cycles = Math.max(0, Math.floor(Number(out.cycles) || 0));
-    out.skillPts = Math.max(0, Math.floor(Number(out.skillPts) || 0));
-    out.skills = {};
-    for (const sk of SKILLS) out.skills[sk.id] = Math.max(0, Math.min(sk.max, Math.floor(Number(s.skills?.[sk.id]) || 0)));
-    out.mech = {};
-    for (const m of MECHANISMS) {
-        const uses = Math.max(0, Math.floor(Number(s.mech?.[m.hour]?.uses) || 0));
-        out.mech[m.hour] = { uses, level: levelForUses(uses) };
-    }
-    out.energy = Math.max(0, Math.min(energyMax(out), Math.floor(Number(out.energy) ?? energyMax(out))));
-    out.wounds = (Array.isArray(out.wounds) ? out.wounds : []).filter((w) => w && (w.sev === 'critico' || w.sev === 'grave')).slice(0, WOUND_MAX);
-    out.lastTurnAt = Number(out.lastTurnAt) > 0 ? Number(out.lastTurnAt) : now;
-    if (!MODE12_BY_ID[out.mode12]) out.mode12 = 'rejuvenescer';
-    for (const k of ['postMoves', 'seenLosses']) out[k] = Array.isArray(out[k]) ? out[k] : [];
-    out.postMoves = out.postMoves.filter((m) => m && Array.isArray(m.ids)).slice(-POST_MOVES_MAX);
-    for (const k of ['armed', 'veil', 'veilAt', 'rewind', 'mute', 'sale', 'salePct', 'balbucio']) out[k] = Number(out[k]) || 0;
-    out.doubleJob = out.doubleJob === true;
-    out.point = out.point && typeof out.point === 'object' ? out.point : null;
-    out.handedTo = typeof out.handedTo === 'string' ? out.handedTo : '';
-    return out;
-}
 
-/* ---------- contas puras ---------- */
-const levelForUses = (uses) => (uses >= LEVEL_USES[2] ? 3 : uses >= LEVEL_USES[1] ? 2 : 1);
-const skillOf = (s, id) => Number(s?.skills?.[id]) || 0;
-const energyMax = (s) => ENERGY_BASE + skillOf(s, 'reserva');
-const mechLevel = (s, hour) => levelForUses(Number(s?.mech?.[hour]?.uses) || 0);
-const efficiency = (s) => Math.floor((Number(s?.cycles) || 0) / 2);   // a cada 2 ciclos: −1 de custo
-/* Custo efetivo: base − eficiência − (nível − 1), nunca abaixo de 2. Base 0 = grátis. */
-function costOf(s, hour, baseCost) {
-    const base = Number.isFinite(baseCost) ? baseCost : MECHANISM_BY_HOUR[hour]?.cost || 0;
-    if (base <= 0) return 0;
-    return Math.max(COST_MIN, base - efficiency(s) - (mechLevel(s, hour) - 1));
-}
-const durationMul = (s) => 1 + 0.2 * skillOf(s, 'duracao');
-const rejuvenateYears = (s) => 8 + 2 * skillOf(s, 'rejuvenescimento');
-const healPerTurn = (s) => 1 + skillOf(s, 'recuperacao');
-/* Interferência: perto dos 50 anos os mecanismos pagos começam a falhar. */
-function failChance(s) {
-    const age = Number(s?.age) || AGE_START;
-    if (age < AGE_WARN) return 0;
-    return Math.max(0, Math.min(0.6, (age - (AGE_WARN - 1)) * 0.06 - skillOf(s, 'estabilidade') * 0.06));
-}
-const turnProgress = (s, now = Date.now()) => Math.max(0, Math.min(1, ((now - (Number(s?.lastTurnAt) || now)) % TURN_MS) / TURN_MS));
-/* Ponteiro das horas: 12 = reserva cheia; avança conforme a energia gasta. */
-const hourHandAngle = (s) => { const max = energyMax(s); return max > 0 ? ((max - (Number(s?.energy) || 0)) / max) * 360 : 0; };
+    /* ---------- estado do Relógio (fica no doc do portador) ---------- */
+    function freshState(uid, name, now = Date.now()) {
+        return {
+            v: STATE_VERSION,
+            holder: String(uid || ''),
+            holderName: String(name || '').slice(0, 60),
+            age: AGE_START,
+            energy: ENERGY_MAX,
+            energyAt: now,     // desde quando a regeneração conta
+            ageAt: now,        // desde quando o próximo ano conta (só com o app aberto)
+            since: now
+        };
+    }
+    /* Estado válido, com limites. Qualquer coisa de outra versão (v10 ou antes) vira relógio novo. */
+    function normalizeState(raw, uid, name, now = Date.now()) {
+        if (!raw || typeof raw !== 'object' || raw.v !== STATE_VERSION) return freshState(uid, name, now);
+        const s = freshState(uid, name, now);
+        s.holder = String(uid || raw.holder || '');
+        s.holderName = String(name || raw.holderName || '').slice(0, 60);
+        s.age = clamp(Math.round(num(raw.age, AGE_START)), AGE_START, AGE_LIMIT);
+        s.energy = clamp(Math.floor(num(raw.energy, ENERGY_MAX)), 0, ENERGY_MAX);
+        s.energyAt = clamp(Math.round(num(raw.energyAt, now)), 0, now);
+        s.ageAt = clamp(Math.round(num(raw.ageAt, now)), 0, now);
+        s.since = clamp(Math.round(num(raw.since, now)), 0, now);
+        return s;
+    }
 
-function healWounds(s, n) {
-    let healed = 0;
-    for (let i = 0; i < n; i += 1) {
-        if (!s.wounds.length) break;
-        const crit = s.wounds.findIndex((w) => w.sev === 'critico');
-        s.wounds.splice(crit >= 0 ? crit : 0, 1);
-        healed += 1;
+    /* ---------- energia ---------- */
+    const energyNow = (s, now = Date.now()) => {
+        const cur = clamp(Math.floor(num(s?.energy, 0)), 0, ENERGY_MAX);
+        const at = num(s?.energyAt, now);
+        if (cur >= ENERGY_MAX) return { energy: ENERGY_MAX, energyAt: now };
+        const gain = Math.max(0, Math.floor((now - at) / ENERGY_REGEN_MS));
+        const energy = Math.min(ENERGY_MAX, cur + gain);
+        return { energy, energyAt: energy >= ENERGY_MAX ? now : at + gain * ENERGY_REGEN_MS };
+    };
+    /* Aplica a regeneração no estado e devolve a energia atual. */
+    function refreshEnergy(s, now = Date.now()) {
+        if (!s) return 0;
+        const e = energyNow(s, now);
+        s.energy = e.energy;
+        s.energyAt = e.energyAt;
+        return s.energy;
     }
-    return healed;
-}
-function addWound(s, sev, now = Date.now()) {
-    if (s.wounds.length >= WOUND_MAX) return false;
-    s.wounds.push({ sev: sev === 'critico' ? 'critico' : 'grave', at: now });
-    return true;
-}
-/* Avanço passivo: cada volta dos segundos soma idade; com ferimentos, +2 e cura. */
-function advance(s, now = Date.now()) {
-    const turns = Math.floor((now - s.lastTurnAt) / TURN_MS);
-    if (turns <= 0) return { turns: 0, aged: 0, healed: 0 };
-    const n = Math.min(turns, 5000);
-    let aged = 0, healed = 0;
-    for (let i = 0; i < n; i += 1) {
-        const wounded = s.wounds.length > 0;
-        const before = s.age;
-        s.age = Math.min(AGE_MAX, s.age + (wounded ? 2 : 1));
-        aged += s.age - before;
-        if (wounded) healed += healWounds(s, healPerTurn(s));
+    const costOf = (hour) => num(MECHANISM_BY_HOUR[hour]?.cost, 0);
+    /* Pode usar a hora? { ok, code, text } */
+    function canUse(s, hour, now = Date.now(), extra = {}) {
+        const m = MECHANISM_BY_HOUR[hour];
+        if (!m) return { ok: false, code: 'unknown', text: 'Essa hora não existe.' };
+        if (!s) return { ok: false, code: 'noClock', text: 'O Relógio não está com você.' };
+        if (num(s.age) >= AGE_LIMIT) return { ok: false, code: 'old', text: 'Você chegou aos 60 anos.' };
+        if (hour === 12 && extra.markOpen) return { ok: false, code: 'blocked', text: 'A marca temporal está aberta: você não pode se rejuvenecer.' };
+        const have = energyNow(s, now).energy;
+        if (have < m.cost) return { ok: false, code: 'energy', text: `Faltam ${m.cost - have} de energia (volta 1 a cada 6 min).` };
+        return { ok: true, code: 'ok', text: '' };
     }
-    s.lastTurnAt += turns * TURN_MS;
-    return { turns, aged, healed };
-}
-/* Gasta energia. Ao zerar a reserva: renova, conta 1 ciclo e dá 1 ponto de habilidade. */
-function spend(s, hour, baseCost, now = Date.now()) {
-    const cost = costOf(s, hour, baseCost);
-    if (cost <= 0) return { cost: 0, cycle: false, levelUp: false };
-    if (s.energy < cost) return { cost, cycle: false, levelUp: false, noEnergy: true };
-    s.energy -= cost;
-    const m = s.mech[hour] || (s.mech[hour] = { uses: 0, level: 1 });
-    const before = m.level;
-    m.uses += 1;
-    m.level = levelForUses(m.uses);
-    let cycle = false;
-    if (s.energy <= 0) {
-        s.energy = energyMax(s);
-        s.cycles += 1;
-        s.skillPts += 1;
-        cycle = true;
+    /* Gasta o custo da hora. Devolve false se não houver energia. */
+    function spend(s, hour, now = Date.now()) {
+        const m = MECHANISM_BY_HOUR[hour];
+        if (!m || !s) return false;
+        refreshEnergy(s, now);
+        if (s.energy < m.cost) return false;
+        s.energy -= m.cost;
+        if (s.energy >= ENERGY_MAX) s.energyAt = now;
+        return true;
     }
-    return { cost, cycle, levelUp: m.level > before };
-}
-function applySkill(s, id) {
-    const sk = SKILL_BY_ID[id];
-    if (!sk || s.skillPts <= 0 || skillOf(s, id) >= sk.max) return false;
-    s.skills[id] = skillOf(s, id) + 1;
-    s.skillPts -= 1;
-    if (id === 'reserva') s.energy += 1;
-    return true;
-}
 
-/* ---------- texto: Fratura (rachar) e Desvio (embaralhar) ---------- */
-/* Rachar ao meio, no espaço mais perto do meio (nunca dentro de uma palavra). */
-function splitText(text) {
-    const t = String(text || '').trim();
-    if (t.length < 12) return null;
-    const mid = t.length / 2;
-    let best = -1, bestD = Infinity;
-    for (let i = 1; i < t.length - 1; i += 1) {
-        if (!/\s/.test(t[i])) continue;
-        const d = Math.abs(i - mid);
-        if (d < bestD) { bestD = d; best = i; }
+    /* ---------- idade ---------- */
+    /* Anos completos desde ageAt. Só é chamado com o app aberto. */
+    function ageTick(s, now = Date.now()) {
+        if (!s) return 0;
+        const at = num(s.ageAt, now);
+        const years = Math.max(0, Math.floor((now - at) / AGE_MS));
+        if (years > 0) {
+            s.age = Math.min(AGE_LIMIT, num(s.age, AGE_START) + years);
+            s.ageAt = at + years * AGE_MS;
+        }
+        return years;
     }
-    if (best < 0) return null;   // uma palavra só: não dá para rachar sem quebrá-la
-    const a = t.slice(0, best).trim(), b = t.slice(best).trim();
-    return a && b ? [a, b] : null;
-}
-/* Trocar as palavras de lugar; uma palavra só vira de trás para frente. */
-function scramble(text) {
-    const t = String(text || '').trim();
-    if (!t) return t;
-    const words = t.split(/\s+/);
-    if (words.length < 2) return [...words[0]].reverse().join('');
-    const out = words.slice();
-    for (let i = out.length - 1; i > 0; i -= 1) {
-        const j = Math.floor(Math.random() * (i + 1));
-        [out[i], out[j]] = [out[j], out[i]];
+    /* Reabertura: o tempo com o app fechado não conta. */
+    function reopenClock(s, now = Date.now()) { if (s) s.ageAt = now; return s; }
+    function rejuvenate(s) {
+        if (!s) return 0;
+        const before = num(s.age, AGE_START);
+        s.age = Math.max(AGE_START, before - REJUVENATE_YEARS);
+        return before - s.age;
     }
-    if (out.every((w, i) => w === words[i])) out.push(out.shift());   // nunca sai igual
-    return out.join(' ');
-}
+    const isYoung = (s) => num(s?.age, AGE_START) < AGE_LIMIT;
+    const yearsLeft = (s) => Math.max(0, AGE_LIMIT - num(s?.age, AGE_START));
 
-window.GV_OBLIVION = {
-    WEAPON_ID, WEAPONS, WEAPON_BY_ID,
-    AGE_START, AGE_MAX, AGE_WARN, TURN_MS, ENERGY_BASE, COST_MIN, WOUND_MAX, POST_MOVES_MAX, LEVEL_USES, FORGE_CODE,
-    HIT_TTL_MS, HIT_CD_MS, HIT_LOG_MAX, STEAL_PCT, STEAL_CAP, STEAL_CD_MS, BASE_MIN,
-    SKILLS, SKILL_BY_ID, MECHANISMS, MECHANISM_BY_HOUR, MECHANISM_BY_ID, FRAGMENTADO_MODES, MODE12_BY_ID,
-    freshState, normalizeState, levelForUses, skillOf, energyMax, mechLevel, efficiency, costOf, durationMul, rejuvenateYears, healPerTurn,
-    failChance, turnProgress, hourHandAngle, healWounds, addWound, advance, spend, applySkill,
-    salePctFor, auroraValue, montarCount, splitText, scramble
-};
+    /* ---------- ponteiros do mostrador ---------- */
+    const hourHandAngle = (s, now = Date.now()) => ((ENERGY_MAX - energyNow(s, now).energy) / ENERGY_MAX) * 360;   // horas = energia gasta
+    const turnProgress = (s, now = Date.now()) => (Math.max(0, now - num(s?.ageAt, now)) % AGE_MS) / AGE_MS;        // segundos = o ano que está passando
+
+    /* ---------- código da forja ---------- */
+    /* O código digitado vira só letras e números, em minúsculas. */
+    const normForgeCode = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+    /* SHA-256 (hex) em JS puro: o código nunca sai do aparelho, só o resumo dele. */
+    function sha256Hex(text) {
+        const str = String(text);
+        let bytes;
+        if (typeof TextEncoder !== 'undefined') bytes = Array.from(new TextEncoder().encode(str));
+        else bytes = Array.from(unescape(encodeURIComponent(str)), (c) => c.charCodeAt(0));
+        const K = [
+            0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5, 0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,
+            0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da, 0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967,
+            0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85, 0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070,
+            0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3, 0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2
+        ];
+        const H = [0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19];
+        const rotr = (v, n) => (v >>> n) | (v << (32 - n));
+        const bitLen = bytes.length * 8;
+        bytes.push(0x80);
+        while (bytes.length % 64 !== 56) bytes.push(0);
+        const hi = Math.floor(bitLen / 0x100000000);
+        const lo = bitLen >>> 0;
+        bytes.push((hi >>> 24) & 255, (hi >>> 16) & 255, (hi >>> 8) & 255, hi & 255, (lo >>> 24) & 255, (lo >>> 16) & 255, (lo >>> 8) & 255, lo & 255);
+        const w = new Int32Array(64);
+        for (let off = 0; off < bytes.length; off += 64) {
+            for (let i = 0; i < 16; i++) w[i] = (bytes[off + i * 4] << 24) | (bytes[off + i * 4 + 1] << 16) | (bytes[off + i * 4 + 2] << 8) | bytes[off + i * 4 + 3];
+            for (let i = 16; i < 64; i++) {
+                const s0 = rotr(w[i - 15], 7) ^ rotr(w[i - 15], 18) ^ (w[i - 15] >>> 3);
+                const s1 = rotr(w[i - 2], 17) ^ rotr(w[i - 2], 19) ^ (w[i - 2] >>> 10);
+                w[i] = (w[i - 16] + s0 + w[i - 7] + s1) | 0;
+            }
+            let [a, b, c, d, e, f, g, h] = H;
+            for (let i = 0; i < 64; i++) {
+                const S1 = rotr(e, 6) ^ rotr(e, 11) ^ rotr(e, 25);
+                const ch = (e & f) ^ (~e & g);
+                const t1 = (h + S1 + ch + K[i] + w[i]) | 0;
+                const S0 = rotr(a, 2) ^ rotr(a, 13) ^ rotr(a, 22);
+                const maj = (a & b) ^ (a & c) ^ (b & c);
+                const t2 = (S0 + maj) | 0;
+                h = g; g = f; f = e; e = (d + t1) | 0; d = c; c = b; b = a; a = (t1 + t2) | 0;
+            }
+            H[0] = (H[0] + a) | 0; H[1] = (H[1] + b) | 0; H[2] = (H[2] + c) | 0; H[3] = (H[3] + d) | 0;
+            H[4] = (H[4] + e) | 0; H[5] = (H[5] + f) | 0; H[6] = (H[6] + g) | 0; H[7] = (H[7] + h) | 0;
+        }
+        return H.map((x) => (x >>> 0).toString(16).padStart(8, '0')).join('');
+    }
+
+    window.GV_OBLIVION = {
+        VERSION: '11.0.0', STATE_VERSION, WEAPON_ID,
+        ENERGY_MAX, ENERGY_REGEN_MS,
+        AGE_START, AGE_LIMIT, AGE_MS, AGE_WARN, AGE_DANGER, REJUVENATE_YEARS,
+        EYES_MS, PAUSE_MS, MACHINE_MS, REPLICA_MS, PIRACY_MAX,
+        CHANT_MIN_MS, CHANT_MAX_MS, CHANT_MAX_GOLD, CHANNEL_TEXT_MAX, POST_TEXT_MAX,
+        MACHINE_MAX_STEPS, MACHINE_MIN_EVERY_MS, LENDABLE_HOURS, UNIQUE_ITEMS,
+        MECHANISMS, MECHANISM_BY_HOUR, MECHANISM_BY_ID,
+        isLendable, isUnique, fmtLeft,
+        freshState, normalizeState,
+        energyNow, refreshEnergy, costOf, canUse, spend,
+        ageTick, reopenClock, rejuvenate, isYoung, yearsLeft,
+        hourHandAngle, turnProgress,
+        normForgeCode, sha256Hex
+    };
 })();

@@ -12,13 +12,16 @@ rules_version = '2';
 // projeto veem "Missing or insufficient permissions" em TUDO
 // (perfil, feed, chat e inbox) — exatamente o erro relatado.
 //
-// 🔥 ATUALIZADO (v5.4.0): nova coleção 'oblivion_weapons' — o registro
-//    de unicidade das Armas do Oblívio (um documento por arma). Criar é
-//    a "forja" e só passa se a arma ainda não existir; só o portador
-//    atual pode passar o registro adiante. O item em si continua
-//    viajando pelo baú (presentes e Mercado), sem mudar nada.
-//    ⚠️ publique de novo no Console depois de substituir.
-//    (O app funciona sem publicar: a forja confere os baús de todo mundo.)
+// 🔥 ATUALIZADO (v6.0.0): o Relógio de Bolso (v11) — a forja passou a ser
+//    conferida por aqui. O aparelho manda só o resumo (SHA-256) do código
+//    do dono; o código em si nunca sai do aparelho. O registro de
+//    unicidade continua em 'oblivion_weapons' e é ele que diz quem é o
+//    portador: holder == '' significa "guardado, esperando uma nova forja"
+//    (acontece quando o portador chega aos 60 anos).
+//    ⚠️ publique de novo no Console depois de substituir. Sem publicar,
+//    o app Relógio não abre e a forja não funciona.
+//    (As horas que atingem outras contas chegam nas próximas versões,
+//    cada uma com a sua regra.)
 // ============================================================
 
 service cloud.firestore {
@@ -137,7 +140,11 @@ service cloud.firestore {
         && request.resource.data.keys().hasOnly(['from', 'fromName', 'to', 'status', 'createdAt', 'gold', 'materialId', 'materialQty', 'type', 'jobId', 'marketId'])
         && (request.resource.data.gold is number || request.resource.data.materialId is string)
         && (!request.resource.data.keys().hasAny(['gold']) || request.resource.data.gold > 0)
-        && (!request.resource.data.keys().hasAny(['materialQty']) || request.resource.data.materialQty > 0);
+        && (!request.resource.data.keys().hasAny(['materialQty']) || request.resource.data.materialQty > 0)
+        // O Relógio de Bolso só pode ser presenteado por quem está no registro como portador.
+        && (request.resource.data.materialId != 'arma_relogio_de_bolso'
+            || (exists(/databases/$(database)/documents/oblivion_weapons/arma_relogio_de_bolso)
+                && get(/databases/$(database)/documents/oblivion_weapons/arma_relogio_de_bolso).data.holder == request.auth.uid));
       allow read: if signedIn() && (resource.data.to == request.auth.uid || resource.data.from == request.auth.uid);
       allow update: if signedIn() && resource.data.to == request.auth.uid
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'claimedAt'])
@@ -372,26 +379,41 @@ service cloud.firestore {
       allow delete: if false;
     }
 
-    // ---------- ARMAS DO OBLÍVIO ⏱️ (itens únicos) ----------
-    // Registro de unicidade: existe UM documento por arma. Criar é a forja
-    // e só passa se o documento ainda não existir (o Firestore recusa
-    // 'create' em documento existente). Só quem está no registro como
-    // portador pode passar a arma para outra pessoa.
-    // Para "perder" a arma de vez (ex.: conta apagada), apague o documento
+    // ---------- RELÓGIO DE BOLSO ⏱️ (item único) ----------
+    // Registro de unicidade: existe UM documento. Ele diz quem é o portador
+    // (holder) — é isso que abre o app Relógio na tela da pessoa.
+    //   holder == uid      → essa pessoa está com o Relógio
+    //   holder == ''       → guardado, esperando uma nova forja (o portador
+    //                        chegou aos 60 anos e perdeu tudo)
+    // Forjar exige o resumo do código do dono. O resumo é o SHA-256 do
+    // código em minúsculas, só com letras e números.
+    // Para "perder" o Relógio de vez (ex.: conta apagada), apague o documento
     // no Console: Firestore → oblivion_weapons → arma_relogio_de_bolso.
     match /oblivion_weapons/{weaponId} {
       allow read: if signedIn();
+
+      // Forja: o registro ainda não existe.
       allow create: if signedIn()
         && request.resource.data.holder == request.auth.uid
         && request.resource.data.holderName is string
-        && request.resource.data.keys().hasOnly(['holder', 'holderName', 'forgedAt']);
-      allow update: if signedIn()
-        && resource.data.holder == request.auth.uid
-        && request.resource.data.holder is string
-        && request.resource.data.holder != request.auth.uid
-        && request.resource.data.holderName is string
-        && request.resource.data.diff(resource.data).affectedKeys()
-             .hasOnly(['holder', 'holderName']);
+        && request.resource.data.codeHash == 'd80c7dd22908d21354497406ad8e3e07f4dad633cfc4c83c7eb471bbd2a47aa7'
+        && request.resource.data.keys().hasOnly(['holder', 'holderName', 'forgedAt', 'codeHash']);
+
+      allow update: if signedIn() && (
+        // Forja de novo: o Relógio está guardado e quem tem o código assume.
+        (resource.data.holder == ''
+          && request.resource.data.holder == request.auth.uid
+          && request.resource.data.holderName is string
+          && request.resource.data.codeHash == 'd80c7dd22908d21354497406ad8e3e07f4dad633cfc4c83c7eb471bbd2a47aa7'
+          && request.resource.data.keys().hasOnly(['holder', 'holderName', 'forgedAt', 'codeHash']))
+        // Portador entrega o Relógio (presente) ou o guarda (aos 60 anos).
+        || (resource.data.holder == request.auth.uid
+          && request.resource.data.holder is string
+          && request.resource.data.holder != request.auth.uid
+          && request.resource.data.holderName is string
+          && request.resource.data.diff(resource.data).affectedKeys()
+               .hasOnly(['holder', 'holderName']))
+      );
       allow delete: if false;
     }
 
