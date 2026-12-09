@@ -2416,3 +2416,23 @@ button.chat-bubble-name:hover { color: #7dd3fc; text-decoration: underline; }
 #obv-pop-ok:disabled { opacity: .5; cursor: not-allowed; }
 .inv-weapon { border-color: rgba(245,158,11,.6); background: rgba(245,158,11,.10); }
 .inv-weapon .inv-qty { color: #fbbf24; font-weight: 800; }
+
+/* v11 etapa 2: Olhos em você, Comunicação, Pirataria */
+.obv-card { display: flex; align-items: center; gap: 10px; margin: 0 14px 10px; padding: 10px 12px; border-radius: 14px; border: 1px solid rgba(245,158,11,.45); background: rgba(245,158,11,.12); }
+.obv-card-main { flex: 1; display: flex; flex-direction: column; gap: 2px; font-size: 12.5px; }
+.obv-card-main small { font-size: 11px; color: var(--text-muted, #94a3b8); }
+.obv-modal-wide { max-width: 560px; width: min(560px, 94vw); }
+.obv-eyes-body { max-height: 62vh; overflow-y: auto; text-align: left; }
+.obv-eyes-body .obv-line { margin: 3px 0; line-height: 1.4; word-break: break-word; }
+.obv-eyes-body .obv-line small { color: var(--text-muted, #94a3b8); }
+.obv-chan-msgs { max-height: 46vh; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; margin: 0 0 10px; }
+.obv-msg { max-width: 85%; padding: 7px 10px; border-radius: 12px; font-size: 12.5px; background: rgba(125,211,252,.10); border: 1px solid rgba(125,211,252,.25); align-self: flex-start; }
+.obv-msg.from-clock { align-self: flex-end; background: rgba(245,158,11,.12); border-color: rgba(245,158,11,.4); }
+.obv-msg small { display: block; font-size: 9.5px; color: var(--text-muted, #94a3b8); margin-bottom: 2px; }
+.obv-msg p { margin: 0; white-space: pre-wrap; word-break: break-word; }
+.obv-chan-input { display: flex; gap: 8px; align-items: flex-end; margin-bottom: 8px; }
+.obv-textarea { width: 100%; padding: 8px 10px; border-radius: 10px; border: 1px solid rgba(125,211,252,.35); background: rgba(15,23,42,.6); color: inherit; font: inherit; font-size: 12.5px; resize: vertical; }
+.obv-picks { display: flex; flex-direction: column; gap: 4px; max-height: 34vh; overflow-y: auto; margin-bottom: 6px; }
+.obv-pick { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 8px; border-radius: 10px; border: 1px solid rgba(125,211,252,.2); font-size: 12px; }
+.obv-pick small { color: var(--text-muted, #94a3b8); }
+.obv-pick input { width: 72px; padding: 5px 6px; border-radius: 8px; border: 1px solid rgba(125,211,252,.35); background: rgba(15,23,42,.6); color: inherit; font: inherit; font-size: 12.5px; text-align: right; }

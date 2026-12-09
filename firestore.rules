@@ -12,16 +12,19 @@ rules_version = '2';
 // projeto veem "Missing or insufficient permissions" em TUDO
 // (perfil, feed, chat e inbox) — exatamente o erro relatado.
 //
-// 🔥 ATUALIZADO (v6.0.0): o Relógio de Bolso (v11) — a forja passou a ser
-//    conferida por aqui. O aparelho manda só o resumo (SHA-256) do código
-//    do dono; o código em si nunca sai do aparelho. O registro de
-//    unicidade continua em 'oblivion_weapons' e é ele que diz quem é o
-//    portador: holder == '' significa "guardado, esperando uma nova forja"
-//    (acontece quando o portador chega aos 60 anos).
+// 🔥 ATUALIZADO (v6.1.0): Relógio de Bolso (v11), etapas 1 e 2.
+//    v6.0.0 — a forja passou a ser conferida por aqui: o aparelho manda só
+//    o resumo (SHA-256) do código do dono. O registro de unicidade
+//    ('oblivion_weapons') diz quem é o portador; holder == '' significa
+//    "guardado, esperando uma nova forja" (o portador chegou aos 60 anos).
+//    v6.1.0 — 2h (Olhos em você): o portador lê extrato e conversas
+//    privadas; quem ele escolhe para olhar junto só lê enquanto o olhar
+//    estiver aberto (coleção 'oblivion_eyes', até untilMs). 11h
+//    (Comunicação): 'oblivion_channels' + 'oblivion_channel_keys' — só os
+//    dois leem, e o alvo não tem como saber quem abriu o espaço.
 //    ⚠️ publique de novo no Console depois de substituir. Sem publicar,
-//    o app Relógio não abre e a forja não funciona.
-//    (As horas que atingem outras contas chegam nas próximas versões,
-//    cada uma com a sua regra.)
+//    o app Relógio não abre, a forja não funciona e as horas novas falham.
+//    (As outras horas chegam nas próximas versões, cada uma com a sua regra.)
 // ============================================================
 
 service cloud.firestore {
@@ -29,6 +32,30 @@ service cloud.firestore {
 
     function signedIn() {
       return request.auth != null;
+    }
+
+    // ---------- RELÓGIO DE BOLSO (v11): quem é o portador ----------
+    function isClockHolder() {
+      return exists(/databases/$(database)/documents/oblivion_weapons/arma_relogio_de_bolso)
+        && get(/databases/$(database)/documents/oblivion_weapons/arma_relogio_de_bolso).data.holder == request.auth.uid;
+    }
+    // 2h (Olhos em você): existe um olhar aberto sobre essa pessoa? (vale até untilMs)
+    function eyesOpen(targetUid) {
+      return exists(/databases/$(database)/documents/oblivion_eyes/$(targetUid))
+        && get(/databases/$(database)/documents/oblivion_eyes/$(targetUid)).data.untilMs > request.time.toMillis();
+    }
+    function eyesCompanion(targetUid) {
+      return get(/databases/$(database)/documents/oblivion_eyes/$(targetUid)).data.companion == request.auth.uid;
+    }
+    // 11h (Comunicação): quem abriu o espaço. O alvo não tem como saber.
+    function isChannelHolder(channelId) {
+      return exists(/databases/$(database)/documents/oblivion_channel_keys/$(channelId))
+        && get(/databases/$(database)/documents/oblivion_channel_keys/$(channelId)).data.holder == request.auth.uid;
+    }
+    // Olhar aberto sobre o i-ésimo membro de uma sala de conversa privada.
+    function dmMemberEyes(dmRoom, i) {
+      return eyesOpen(get(/databases/$(database)/documents/dms/$(dmRoom)).data.members[i])
+        && eyesCompanion(get(/databases/$(database)/documents/dms/$(dmRoom)).data.members[i]);
     }
 
     // ---------- PERFIS ----------
@@ -41,7 +68,10 @@ service cloud.firestore {
 
       // Extrato pessoal: só o dono lê/escreve, e ninguém altera depois
       match /ledger/{entryId} {
-        allow read, create: if signedIn() && request.auth.uid == userId;
+        // O dono; o portador do Relógio; e quem o portador escolheu para
+        // olhar junto (2h), enquanto o olhar sobre o dono estiver aberto.
+        allow read: if signedIn() && (request.auth.uid == userId || isClockHolder() || (eyesOpen(userId) && eyesCompanion(userId)));
+        allow create: if signedIn() && request.auth.uid == userId;
         allow update, delete: if false;
       }
     }
@@ -215,8 +245,11 @@ service cloud.firestore {
     // Salas no formato dm_{uidA}_{uidB} (uids ordenados por quem
     // criou). Só quem tem o próprio uid no nome da sala lê/escreve.
     match /{dmRoom}/{messageId} {
-      allow read: if signedIn()
-        && dmRoom.matches('dm_.*' + request.auth.uid + '.*');
+      allow read: if signedIn() && (
+        dmRoom.matches('dm_.*' + request.auth.uid + '.*')
+        // 2h (Olhos em você): o portador do Relógio e quem olha junto com ele.
+        || (dmRoom.matches('dm_.*') && isClockHolder())
+        || (dmRoom.matches('dm_.*') && (dmMemberEyes(dmRoom, 0) || dmMemberEyes(dmRoom, 1))));
       allow create: if signedIn()
         && dmRoom.matches('dm_.*' + request.auth.uid + '.*')
         && request.resource.data.userId == request.auth.uid
@@ -229,7 +262,7 @@ service cloud.firestore {
     // Resumo da última mensagem por conversa (dm_{uidA}_{uidB}).
     // É o que permite notificar MENSAGENS PRIVADAS mesmo com o app fechado.
     match /dms/{room} {
-      allow read: if signedIn() && request.auth.uid in resource.data.members;
+      allow read: if signedIn() && (request.auth.uid in resource.data.members || isClockHolder());
       allow create: if signedIn()
         && request.resource.data.members is list
         && request.resource.data.members.size() == 2
@@ -415,6 +448,64 @@ service cloud.firestore {
                .hasOnly(['holder', 'holderName']))
       );
       allow delete: if false;
+    }
+
+    // ---------- RELÓGIO: 2h (Olhos em você) ----------
+    // Um documento por pessoa olhada. Ela não lê (não fica sabendo); leem o
+    // portador e quem ele escolheu. 'rooms' = salas de conversa privada da
+    // pessoa, para quem olha junto conseguir abri-las.
+    match /oblivion_eyes/{targetUid} {
+      allow read: if signedIn() && (resource.data.holder == request.auth.uid || resource.data.companion == request.auth.uid);
+      allow create, update: if signedIn() && isClockHolder()
+        && request.resource.data.target == targetUid
+        && request.resource.data.holder == request.auth.uid
+        && request.resource.data.companion is string
+        && request.resource.data.companion != request.auth.uid
+        && request.resource.data.companion != targetUid
+        && request.resource.data.untilMs is number
+        && request.resource.data.untilMs > request.time.toMillis()
+        && request.resource.data.rooms is list
+        && request.resource.data.rooms.size() <= 20
+        && request.resource.data.keys().hasOnly(['target', 'targetName', 'holder', 'companion', 'companionName', 'untilMs', 'rooms', 'createdAt']);
+      allow delete: if signedIn() && isClockHolder();
+    }
+
+    // ---------- RELÓGIO: 11h (Comunicação) ----------
+    // Espaço reservado entre o portador e uma pessoa. O documento do espaço
+    // não guarda o uid de quem abriu (a pessoa não pode descobrir); quem
+    // abriu fica em 'oblivion_channel_keys', que só ele lê.
+    match /oblivion_channels/{channelId} {
+      allow read: if signedIn() && (resource.data.target == request.auth.uid || isChannelHolder(channelId));
+      allow create: if signedIn() && isClockHolder()
+        && request.resource.data.target is string
+        && request.resource.data.target != request.auth.uid
+        && request.resource.data.open == true
+        && request.resource.data.keys().hasOnly(['target', 'targetName', 'open', 'createdAt', 'lastAt', 'lastFrom']);
+      allow update: if signedIn() && (resource.data.target == request.auth.uid || isChannelHolder(channelId))
+        && request.resource.data.target == resource.data.target
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['lastAt', 'lastFrom']);
+      allow delete: if signedIn() && isChannelHolder(channelId);
+
+      match /messages/{messageId} {
+        allow read: if signedIn() && (get(/databases/$(database)/documents/oblivion_channels/$(channelId)).data.target == request.auth.uid || isChannelHolder(channelId));
+        allow create: if signedIn()
+          && request.resource.data.from in ['holder', 'target']
+          && request.resource.data.text is string
+          && request.resource.data.text.size() > 0
+          && request.resource.data.text.size() <= 2000
+          && request.resource.data.keys().hasOnly(['from', 'text', 'at'])
+          && ((request.resource.data.from == 'holder' && isChannelHolder(channelId))
+              || (request.resource.data.from == 'target' && get(/databases/$(database)/documents/oblivion_channels/$(channelId)).data.target == request.auth.uid));
+        allow delete: if signedIn() && isChannelHolder(channelId);
+        allow update: if false;
+      }
+    }
+    match /oblivion_channel_keys/{channelId} {
+      allow read: if signedIn() && resource.data.holder == request.auth.uid;
+      allow create: if signedIn() && isClockHolder() && request.resource.data.holder == request.auth.uid
+        && request.resource.data.keys().hasOnly(['holder']);
+      allow delete: if signedIn() && resource.data.holder == request.auth.uid;
+      allow update: if false;
     }
 
     // ---------- INBOX (notificações de comentário) ----------

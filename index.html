@@ -154,6 +154,9 @@
                 </div>
 
 
+                <!-- Recados do Relógio de Bolso: espaço reservado, olhar compartilhado -->
+                <div id="obv-inbox"></div>
+
                 <!-- Grade de aplicativos -->
                 <div class="app-grid" id="app-grid"></div>
 
@@ -1300,6 +1303,33 @@
                     <div class="obv-pop-actions">
                         <button class="secondary-btn" data-close-modal="oblivion-popup">Fechar</button>
                         <button class="primary-btn" id="obv-pop-ok">Confirmar</button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- ============ RELÓGIO: OLHOS EM VOCÊ (2h) ============ -->
+            <div id="obv-eyes-modal" class="modal" role="dialog" aria-modal="true" aria-label="Olhos em você">
+                <div class="modal-content card obv-modal-wide">
+                    <button class="close-modal" data-close-modal="obv-eyes-modal" aria-label="Fechar">&times;</button>
+                    <h2 class="modal-title" id="obv-eyes-title">👁️ Olhos em você</h2>
+                    <p class="modal-sub" id="obv-eyes-sub"></p>
+                    <div id="obv-eyes-body" class="obv-eyes-body"></div>
+                </div>
+            </div>
+
+            <!-- ============ RELÓGIO: ESPAÇO RESERVADO (11h) ============ -->
+            <div id="obv-chan-modal" class="modal" role="dialog" aria-modal="true" aria-label="Espaço reservado">
+                <div class="modal-content card">
+                    <button class="close-modal" data-close-modal="obv-chan-modal" aria-label="Fechar">&times;</button>
+                    <h2 class="modal-title">⏱️ Espaço reservado</h2>
+                    <p class="modal-sub" id="obv-chan-sub"></p>
+                    <div id="obv-chan-msgs" class="obv-chan-msgs"></div>
+                    <div class="obv-chan-input">
+                        <textarea id="obv-chan-text" class="obv-textarea" maxlength="2000" rows="2" placeholder="Escreva…"></textarea>
+                        <button class="primary-btn compact" id="obv-chan-send">Enviar</button>
+                    </div>
+                    <div class="obv-pop-actions" id="obv-chan-actions" hidden>
+                        <button class="danger-btn" id="obv-chan-end">Desfazer e apagar para os dois</button>
                     </div>
                 </div>
             </div>

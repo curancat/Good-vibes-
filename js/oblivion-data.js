@@ -199,6 +199,33 @@
     const hourHandAngle = (s, now = Date.now()) => ((ENERGY_MAX - energyNow(s, now).energy) / ENERGY_MAX) * 360;   // horas = energia gasta
     const turnProgress = (s, now = Date.now()) => (Math.max(0, now - num(s?.ageAt, now)) % AGE_MS) / AGE_MS;        // segundos = o ano que está passando
 
+    /* ---------- 2h: Olhos em você ---------- */
+    const eyesOpen = (doc, now = Date.now()) => !!doc && num(doc.untilMs) > now;
+
+    /* ---------- 7h: Pirataria ---------- */
+    /* picks = [{ id, qty }]. Devolve { ok, code, text, items, inv } — inv é o baú de quem copia, já com os itens. */
+    function planPiracy(targetInv, picks, ownInv = {}) {
+        const items = [];
+        const seen = new Set();
+        for (const p of Array.isArray(picks) ? picks : []) {
+            const id = String(p?.id || '');
+            const qty = Math.floor(num(p?.qty, 0));
+            if (!id || qty <= 0) continue;
+            if (isUnique(id)) return { ok: false, code: 'unique', text: 'Itens únicos não podem ser copiados.' };
+            if (seen.has(id)) return { ok: false, code: 'dup', text: 'Cada item entra uma vez só.' };
+            const have = Math.floor(num(targetInv?.[id], 0));
+            if (have <= 0) return { ok: false, code: 'missing', text: 'Essa pessoa não tem esse item.' };
+            if (qty > have) return { ok: false, code: 'qty', text: `Só dá para copiar até ${have}.` };
+            seen.add(id);
+            items.push({ id, qty });
+        }
+        if (!items.length) return { ok: false, code: 'empty', text: 'Escolha pelo menos um item.' };
+        if (items.length > PIRACY_MAX) return { ok: false, code: 'max', text: `No máximo ${PIRACY_MAX} itens.` };
+        const inv = { ...ownInv };
+        for (const it of items) inv[it.id] = Math.floor(num(inv[it.id], 0)) + it.qty;
+        return { ok: true, code: 'ok', text: '', items, inv };
+    }
+
     /* ---------- código da forja ---------- */
     /* O código digitado vira só letras e números, em minúsculas. */
     const normForgeCode = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9]/g, '');
@@ -254,7 +281,7 @@
         CHANT_MIN_MS, CHANT_MAX_MS, CHANT_MAX_GOLD, CHANNEL_TEXT_MAX, POST_TEXT_MAX,
         MACHINE_MAX_STEPS, MACHINE_MIN_EVERY_MS, LENDABLE_HOURS, UNIQUE_ITEMS,
         MECHANISMS, MECHANISM_BY_HOUR, MECHANISM_BY_ID,
-        isLendable, isUnique, fmtLeft,
+        isLendable, isUnique, fmtLeft, eyesOpen, planPiracy,
         freshState, normalizeState,
         energyNow, refreshEnergy, costOf, canUse, spend,
         ageTick, reopenClock, rejuvenate, isYoung, yearsLeft,

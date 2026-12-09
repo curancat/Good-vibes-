@@ -2,9 +2,9 @@
 
 Uma rede social privada entre amigos, agora com cara de **tela inicial de telefone**: cada menu é um aplicativo. Feita em HTML/CSS/JS puro (sem build), com Firebase (Auth + Firestore), instalável como **PWA** no celular.
 
-## ⏱️ v11.0.0 — O Relógio de Bolso, refeito do zero (etapa 1 de 7: a base)
+## ⏱️ v11.0.0 — O Relógio de Bolso, refeito do zero (etapa 2 de 7: Olhos em você, Comunicação e Pirataria)
 
-> **v11.0.0** — O Relógio foi redesenhado por entrevista, uma hora por vez, e os 12 mecanismos da v10 saíram do app. Esta é a **etapa 1**: o item único, a forja por código, o registro de unicidade, o mostrador, a energia e a idade. As outras 11 horas entram nas etapas 2 a 7. O desenho completo está em [`docs/relogio-v11.md`](docs/relogio-v11.md).
+> **v11.0.0** — O Relógio foi redesenhado por entrevista, uma hora por vez, e os 12 mecanismos da v10 saíram do app. A **etapa 1** trouxe a base: o item único, a forja por código, o registro de unicidade, o mostrador, a energia e a idade. A **etapa 2** liga as primeiras horas que mexem em outra conta: **2h Olhos em você**, **7h Pirataria** e **11h Comunicação**. As outras 8 horas entram nas etapas 3 a 7. O desenho completo está em [`docs/relogio-v11.md`](docs/relogio-v11.md).
 
 **O que é o Relógio agora**
 
@@ -33,11 +33,19 @@ Uma rede social privada entre amigos, agora com cara de **tela inicial de telefo
 | 11h | **Comunicação** — espaço reservado com alguém | 1 | uma pessoa | o portador desfaz |
 | 12h | **Rejuvenescer** — baixa 8 anos | 0 | o portador | não tem volta |
 
-Nesta etapa só a **12h** funciona; as outras aparecem na lista como *em breve* e não gastam energia.
+Nesta versão funcionam a **2h**, a **7h**, a **11h** e a **12h**; as outras 8 aparecem na lista como *em breve* e não gastam energia.
 
-**Regras do banco (`firestore.rules` v6.0.0) — publique no Console**
+**Etapa 2 — o que entrou**
 
-A forja e o app Relógio só funcionam com as regras novas publicadas (Firebase Console → Firestore → Regras → colar o arquivo → Publicar). Sem isso, o registro não existe para o app e a forja avisa.
+- **2h · Olhos em você** (2 de energia). Escolha a pessoa e, se quiser, alguém para olhar junto com você. Por **2 h** vocês dois leem gold, baú, posts, extrato e mensagens (global, de grupo e privadas) dela. Ela não recebe aviso nenhum. O olhar some sozinho quando o tempo acaba, e o portador pode encerrar antes.
+- **7h · Pirataria** (3 de energia). Copia para o seu baú **até 3 itens** do baú da pessoa, na quantidade que você escolher (sem passar do que ela tem). Item único não se copia — o Relógio não tem cópia. Ela não sabe, e não tem volta.
+- **11h · Comunicação** (1 de energia). Abre um **espaço reservado** entre você e a pessoa. Ela vê um recado na tela inicial e responde ali mesmo, sem saber quem escreveu. Ninguém mais lê. Quando o portador desfaz, o espaço some para os dois.
+
+Os posts e as mensagens da pessoa são lidos dos mais novos para os mais velhos. Se o projeto ainda não tiver o índice composto (`userId` + `timestamp`) dessas coleções, o app lê em páginas e ordena no próprio aparelho (até 2.500 linhas por lista), então o Olhos funciona de qualquer jeito.
+
+**Regras do banco (`firestore.rules` v6.1.0) — publique no Console**
+
+A forja, o app Relógio e as horas da etapa 2 só funcionam com as regras novas publicadas (Firebase Console → Firestore → Regras → colar o arquivo → Publicar). Sem isso, o registro não existe para o app e a forja avisa. A v6.1.0 acrescenta as coleções `oblivion_eyes`, `oblivion_channels` (com `messages`) e `oblivion_channel_keys`, e libera a leitura do extrato e das conversas privadas para quem está com um olhar aberto — só enquanto ele durar.
 
 ## ⏱️ v10.0.0 — O Relógio ataca de frente: os 12 mecanismos atingem outras contas
 

@@ -5,7 +5,7 @@
 
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-app.js";
 import { getAuth, signInWithEmailAndPassword, createUserWithEmailAndPassword, signOut, onAuthStateChanged, deleteUser, updatePassword, sendPasswordResetEmail } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-auth.js";
-import { getFirestore, collection, addDoc, getDocs, getDoc, doc, setDoc, query, orderBy, onSnapshot, serverTimestamp, updateDoc, increment, where, runTransaction, limit, deleteDoc } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-firestore.js";
+import { getFirestore, collection, addDoc, getDocs, getDoc, doc, setDoc, query, orderBy, onSnapshot, serverTimestamp, updateDoc, increment, where, runTransaction, limit, startAfter, deleteDoc } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-firestore.js";
 
 /* ================= FIREBASE ================= */
 const firebaseConfig = {
@@ -7609,6 +7609,7 @@ onAuthStateChanged(auth, (user) => {
         feedPostsCache = [];
         stopEconomyTicker();
         stopOblivionTick();
+        obvUnwatchInbox();
         if (obvRegistryUnsub) { obvRegistryUnsub(); obvRegistryUnsub = null; }
         obvRegistry = undefined;
         economyState = null;
@@ -7906,7 +7907,7 @@ const obvAppOpen = () => $('#app-oblivion')?.classList.contains('active') === tr
 let obvRegistryUnsub = null;
 const obvMarkIsOpen = () => false;   // 1h: existe uma marca temporal aberta? (resolvido na etapa 6)
 
-const obvUI = { selected: 12, dragging: false, popupHour: null, popTarget: '', lastTarget: {}, users: null, tick: null, ticking: false, fresh: true, sig: '' };
+const obvUI = { selected: 12, dragging: false, popupHour: null, popTarget: '', popInv: null, lastTarget: {}, users: null, tick: null, ticking: false, fresh: true, sig: '', eyes: [], shared: [], keys: [], myChannels: [], channels: [], inboxReady: false, inboxTimer: null, openChan: null, openEyes: null, chanEnding: null };
 
 let oblivionQueue = Promise.resolve();
 function oblivionLock(fn) {
@@ -7926,6 +7927,7 @@ async function oblivionSave(next = oblivionNow()) {
 function oblivionBootstrap() {
     return oblivionLock(async () => {
         if (!OBV || !currentUser) return;
+        obvWatchInbox();
         obvWatchRegistry();
         if (obvRegistry === undefined) {   // primeira leitura agora (o resto chega pelo ouvinte)
             try { const snap = await getDoc(obvRegistryRef()); obvRegistry = snap.exists() ? (snap.data() || {}) : null; }
@@ -7991,6 +7993,7 @@ async function oblivionGiftTo(uid, name) {
     if (!obvIsHolder() || !oblivionNow() || !uid || uid === currentUser.uid) return;
     const ok = await gvConfirm({ emoji: '⏱️', title: 'Entregar o Relógio?', message: `${name} vai receber o Relógio de Bolso. Você perde o aplicativo e os poderes. A idade e a energia não vão junto: ${name} começa aos ${OBV.AGE_START} anos.`, okLabel: 'Entregar' });
     if (!ok) return;
+    await obvCleanupPowers();   // encerra os olhos e desfaz os espaços antes de entregar
     try {
         await runTransaction(db, async (tx) => {
             const rref = obvRegistryRef();
@@ -8046,6 +8049,7 @@ async function oblivionExpire() {
     const uid = currentUser?.uid;
     if (!uid || !oblivionNow()) return;
     showToast(`⏱️ ${OBV.AGE_LIMIT} anos. O Relógio se desfez — e levou tudo com ele.`, 'error', 12000);
+    await obvCleanupPowers();
     try {
         const mine = await getDocs(query(collection(db, 'posts'), where('userId', '==', uid)));
         for (const d of mine.docs) { try { await deleteDoc(d.ref); } catch (err) { console.warn('Relógio: não consegui apagar um post', err?.message); } }
@@ -8071,6 +8075,9 @@ async function oblivionLoadUsers(force = false) {
 
 /* ---------- as 12 horas: o que cada uma faz ---------- */
 const OBV_HANDLERS = {
+    2: obvDoOlhos,
+    7: obvDoPirataria,
+    11: obvDoComunicacao,
     12: obvDoRejuvenescer
 };
 async function obvDoRejuvenescer() {
@@ -8078,6 +8085,291 @@ async function obvDoRejuvenescer() {
     const years = OBV.rejuvenate(s);
     return { ok: true, text: years > 0 ? `⏱️ Você rejuvenesceu ${years} ano${years > 1 ? 's' : ''} — agora tem ${s.age}.` : `⏱️ Você já está no auge: ${s.age} anos.` };
 }
+
+/* ---------- 2h: Olhos em você ---------- */
+const obvEyesRef = (target) => doc(db, 'oblivion_eyes', target);
+const obvEyesMine = () => (obvUI.eyes || []).filter((e) => OBV.eyesOpen(e));
+const obvEyesShared = () => (obvUI.shared || []).filter((e) => OBV.eyesOpen(e));
+async function obvDoOlhos(sel) {
+    const target = sel.userUid || '';
+    const companion = sel.userUid2 || '';
+    const users = obvUI.users || [];
+    const t = users.find((u) => u.uid === target);
+    const c = users.find((u) => u.uid === companion);
+    if (!t) return { ok: false, text: 'Escolha a pessoa.' };
+    if (companion && !c) return { ok: false, text: 'Quem vai olhar com você não existe mais.' };
+    if (companion === target) return { ok: false, text: 'Quem olha com você não pode ser a própria pessoa.' };
+    const data = { target, targetName: t.name, holder: currentUser.uid, companion, companionName: c ? c.name : '', untilMs: Date.now() + OBV.EYES_MS, rooms: [], createdAt: serverTimestamp() };
+    try {   // as salas de conversa da pessoa, para quem vai olhar junto
+        const snap = await getDocs(query(collection(db, 'dms'), where('members', 'array-contains', target), limit(20)));
+        data.rooms = snap.docs.map((d) => d.id);
+    } catch (err) { console.warn('Relógio: não consegui listar as conversas da pessoa', err?.message); }
+    await setDoc(obvEyesRef(target), data);
+    return { ok: true, text: `👁️ Olhos em você: por 2 h você${c ? ` e ${c.name}` : ''} vê tudo de ${t.name}.` };
+}
+async function obvEyesEnd(target) {
+    if (!obvIsHolder() || !target) return;
+    try {
+        await deleteDoc(obvEyesRef(target));
+        if (obvUI.openEyes === target) { obvUI.openEyes = null; closeModal('obv-eyes-modal'); }
+        showToast('👁️ Olhos encerrados.', 'info');
+    } catch (err) { showToast(err?.message || 'Não consegui encerrar.', 'error'); }
+}
+const obvCut = (t, n = 300) => { const s = String(t ?? ''); return s.length > n ? `${s.slice(0, n)}…` : s; };
+/* Posts e mensagens de uma pessoa, dos mais novos para os mais velhos.
+   O Firestore só ordena isso no servidor com um índice composto (userId +
+   timestamp); sem o índice a consulta é recusada. Então: tenta com o índice e,
+   se ele não existe, lê por igualdade em páginas e ordena aqui. Assim os Olhos
+   funcionam de qualquer jeito (com índice: só as últimas N linhas). */
+async function obvLatestByUser(colName, uid, n) {
+    const base = collection(db, colName);
+    try {
+        const snap = await getDocs(query(base, where('userId', '==', uid), orderBy('timestamp', 'desc'), limit(n)));
+        return snap.docs;
+    } catch (err) {
+        if (err?.code !== 'failed-precondition' && !/index|índice|indice/i.test(String(err?.message))) throw err;
+        let docs = [];
+        let cursor = null;
+        for (let page = 0; page < 5; page++) {
+            const parts = [where('userId', '==', uid), limit(500)];
+            if (cursor) parts.push(startAfter(cursor));
+            const snap = await getDocs(query(base, ...parts));
+            docs = docs.concat(snap.docs);
+            if (snap.docs.length < 500) break;
+            cursor = snap.docs[snap.docs.length - 1];
+        }
+        return docs.sort((a, b) => obvMs((b.data() || {}).timestamp) - obvMs((a.data() || {}).timestamp)).slice(0, n);
+    }
+}
+const obvWhen = (ts) => { const ms = obvMs(ts); return ms ? obvFmtTime(ms) : ''; };
+/* O que os olhos veem: gold e baú, posts, extrato e mensagens (inclusive as privadas). */
+async function obvEyesOpen(target) {
+    const eyes = [...obvEyesMine(), ...obvEyesShared()].find((e) => e.target === target);
+    if (!eyes) { showToast('Esse olhar já acabou.', 'info'); return; }
+    const box = $('#obv-eyes-body');
+    const title = $('#obv-eyes-title');
+    const sub = $('#obv-eyes-sub');
+    const who = eyes.targetName || 'alguém';
+    if (title) title.textContent = `👁️ Olhos em você — ${who}`;
+    if (sub) sub.textContent = `Tudo de ${who} até ${obvFmtTime(eyes.untilMs)}. Ela não sabe.`;
+    if (box) box.innerHTML = '<p class="obv-line">Olhando…</p>';
+    obvUI.openEyes = target;
+    openModal('obv-eyes-modal');
+    const mine = eyes.holder === currentUser.uid;
+    try {
+        const [uSnap, postsSnap, ledgerSnap, globalSnap, groupSnap] = await Promise.all([
+            getDoc(doc(db, 'users', target)),
+            obvLatestByUser('posts', target, 30),
+            getDocs(query(collection(db, `users/${target}/ledger`), orderBy('at', 'desc'), limit(40))),
+            obvLatestByUser('chats_global', target, 40),
+            obvLatestByUser('chats_groups', target, 40)
+        ]);
+        let rooms = Array.isArray(eyes.rooms) ? eyes.rooms.slice(0, 20) : [];
+        if (mine) {   // o portador mantém a lista de conversas em dia para quem olha junto
+            const snap = await getDocs(query(collection(db, 'dms'), where('members', 'array-contains', target), limit(20)));
+            const fresh = snap.docs.map((d) => d.id);
+            if (fresh.join('|') !== rooms.join('|')) { rooms = fresh; await updateDoc(obvEyesRef(target), { rooms }); }
+        }
+        const dms = await Promise.all(rooms.map((room) => getDocs(query(collection(db, room), orderBy('timestamp', 'desc'), limit(30))).then((s) => s.docs, () => [])));
+        const u = uSnap.exists() ? (uSnap.data() || {}) : {};
+        const inv = u.inv && typeof u.inv === 'object' ? u.inv : {};
+        const mats = ECO ? ECO.ALL_MATERIALS.filter((m) => (inv[m.id] || 0) > 0).map((m) => `${m.emoji} ${escapeHtml(m.name)} ×${inv[m.id]}`) : [];
+        const section = (t, lines) => `<h3 class="eco-h3">${t}</h3>${lines.length ? lines.map((l) => `<p class="obv-line">${l}</p>`).join('') : '<p class="obv-line">Nada por aqui.</p>'}`;
+        const posts = postsSnap.map((d) => { const p = d.data() || {}; return `<b>${escapeHtml(obvWhen(p.timestamp))}</b> — ${escapeHtml(obvCut(p.text))}`; });
+        const ledger = ledgerSnap.docs.map((d) => { const l = d.data() || {}; const n = Number(l.delta) || 0; return `<b>${escapeHtml(obvWhen(l.at))}</b> — ${escapeHtml(l.label)} (${n > 0 ? '+' : ''}${n})`; });
+        const msgLine = (d, where) => { const x = d.data() || {}; let txt = ''; try { txt = decrypt(x.text || ''); } catch { txt = ''; } return `<b>${escapeHtml(obvWhen(x.timestamp))}</b> <small>${where}</small> — ${escapeHtml(obvCut(txt))}`; };
+        const msgs = [...globalSnap.map((d) => msgLine(d, 'global')), ...groupSnap.map((d) => msgLine(d, 'grupo')), ...dms.flatMap((docs) => docs.map((d) => msgLine(d, 'privada')))];
+        if (box) box.innerHTML = section('💰 Gold e baú', [`<b>${escapeHtml(fmtGold(u.gold || 0))}</b>`, ...mats]) + section('📝 Posts', posts) + section('🧾 Extrato', ledger) + section('💬 Mensagens', msgs);
+    } catch (err) {
+        console.warn('Olhos:', err);
+        if (box) box.innerHTML = `<p class="obv-pop-warn">${escapeHtml(firestorePermissionMsg(err))}</p>`;
+    }
+}
+
+/* ---------- 7h: Pirataria ---------- */
+async function obvDoPirataria(sel) {
+    const target = sel.userUid || '';
+    const t = (obvUI.users || []).find((u) => u.uid === target);
+    if (!t) return { ok: false, text: 'Escolha a pessoa.' };
+    const snap = await getDoc(doc(db, 'users', target));
+    if (!snap.exists()) return { ok: false, text: 'Não achei o baú dessa pessoa.' };
+    const raw = snap.data()?.inv;
+    const targetInv = raw && typeof raw === 'object' ? raw : {};
+    const check = OBV.planPiracy(targetInv, sel.picks, {});
+    if (!check.ok) return check;
+    await runTransaction(db, async (tx) => {
+        const ref = ecoUserRef();
+        const u = (await tx.get(ref)).data() || {};
+        const plan = OBV.planPiracy(targetInv, sel.picks, u.inv && typeof u.inv === 'object' ? u.inv : {});
+        if (!plan.ok) throw new Error(plan.text);
+        tx.set(ref, { inv: plan.inv }, { merge: true });
+    });
+    await reloadEconomyFromServer();
+    const names = check.items.map((it) => `${ECO?.MATERIAL_BY_ID?.[it.id]?.name || it.id} ×${it.qty}`).join(', ');
+    return { ok: true, text: `🏴‍☠️ Copiado do baú de ${t.name}: ${names}.` };
+}
+
+/* ---------- 11h: Comunicação ---------- */
+async function obvChanPost(id, from, text) {
+    await addDoc(collection(db, 'oblivion_channels', id, 'messages'), { from, text, at: serverTimestamp() });
+    await updateDoc(doc(db, 'oblivion_channels', id), { lastAt: serverTimestamp(), lastFrom: from });
+}
+async function obvDoComunicacao(sel) {
+    const target = sel.userUid || '';
+    const t = (obvUI.users || []).find((u) => u.uid === target);
+    if (!t) return { ok: false, text: 'Escolha a pessoa.' };
+    if ((obvUI.myChannels || []).some((c) => c.target === target)) return { ok: false, text: `Já existe um espaço aberto com ${t.name}. Abra pelo painel.` };
+    const id = doc(collection(db, 'oblivion_channels')).id;
+    await setDoc(doc(db, 'oblivion_channel_keys', id), { holder: currentUser.uid });
+    try {
+        await setDoc(doc(db, 'oblivion_channels', id), { target, targetName: t.name, open: true, createdAt: serverTimestamp(), lastAt: serverTimestamp(), lastFrom: 'holder' });
+    } catch (err) {
+        try { await deleteDoc(doc(db, 'oblivion_channel_keys', id)); } catch { /* segue */ }
+        throw err;
+    }
+    const text = String(sel.text || '').trim().slice(0, OBV.CHANNEL_TEXT_MAX);
+    if (text) await obvChanPost(id, 'holder', text);
+    const entry = { id, target, targetName: t.name };
+    obvUI.myChannels = [...(obvUI.myChannels || []), entry];
+    if (obvAppOpen()) renderOblivionPanels();
+    return { ok: true, text: `💬 Espaço reservado aberto com ${t.name}.` };
+}
+async function obvSyncMyChannels() {
+    const keys = (obvUI.keys || []).map((k) => k.id);
+    const known = new Map((obvUI.myChannels || []).filter((c) => keys.includes(c.id)).map((c) => [c.id, c]));
+    for (const id of keys) {
+        if (known.has(id)) continue;
+        try {
+            const s = await getDoc(doc(db, 'oblivion_channels', id));
+            if (s.exists()) { const d = s.data() || {}; known.set(id, { id, target: d.target, targetName: d.targetName || 'alguém' }); }
+        } catch (err) { console.warn('Relógio: espaço indisponível', err?.message); }
+    }
+    obvUI.myChannels = [...known.values()];
+    if (obvAppOpen()) renderOblivionPanels();
+}
+let obvChanUnsub = null;
+let obvChanDocUnsub = null;
+function obvChanCloseModal() {
+    if (obvChanUnsub) { obvChanUnsub(); obvChanUnsub = null; }
+    if (obvChanDocUnsub) { obvChanDocUnsub(); obvChanDocUnsub = null; }
+    obvUI.openChan = null;
+    closeModal('obv-chan-modal');
+}
+function obvChanOpen(id) {
+    const mine = (obvUI.keys || []).some((k) => k.id === id);
+    const ch = mine ? (obvUI.myChannels || []).find((c) => c.id === id) : (obvUI.channels || []).find((c) => c.id === id);
+    if (!ch) { showToast('Esse espaço não existe mais.', 'info'); return; }
+    obvChanCloseModal();
+    obvUI.openChan = { id, mine, targetName: ch.targetName || 'alguém' };
+    const sub = $('#obv-chan-sub');
+    if (sub) sub.textContent = mine ? `Só você e ${obvUI.openChan.targetName} veem. Ela não sabe quem você é.` : 'Alguém com o Relógio de Bolso abriu este espaço com você. Você não sabe quem é.';
+    const acts = $('#obv-chan-actions');
+    if (acts) acts.hidden = !mine;
+    const endBtn = $('#obv-chan-end');
+    if (endBtn) endBtn.dataset.obvChanEnd = id;
+    const box = $('#obv-chan-msgs');
+    if (box) box.innerHTML = '<p class="obv-line">Carregando…</p>';
+    const input = $('#obv-chan-text');
+    if (input) input.value = '';
+    openModal('obv-chan-modal');
+    obvChanDocUnsub = onSnapshot(doc(db, 'oblivion_channels', id), (s) => {
+        if (s.exists()) return;
+        const ending = obvUI.chanEnding === id;
+        obvChanCloseModal();
+        if (!ending) showToast('⏱️ O espaço foi desfeito e apagado.', 'info', 6000);
+    }, () => {});
+    obvChanUnsub = onSnapshot(query(collection(db, 'oblivion_channels', id, 'messages'), orderBy('at', 'asc')), (s) => obvChanRender(s.docs.map((d) => d.data() || {})), (err) => {
+        if (box) box.innerHTML = `<p class="obv-pop-warn">${escapeHtml(firestorePermissionMsg(err))}</p>`;
+    });
+}
+function obvChanRender(msgs) {
+    const box = $('#obv-chan-msgs');
+    const o = obvUI.openChan;
+    if (!box || !o) return;
+    box.innerHTML = msgs.length
+        ? msgs.map((m) => `<div class="obv-msg ${m.from === 'holder' ? 'from-clock' : 'from-person'}"><small>${m.from === 'holder' ? '⏱️ Relógio de Bolso' : (o.mine ? escapeHtml(o.targetName) : 'você')}</small><p>${escapeHtml(m.text || '')}</p></div>`).join('')
+        : '<p class="obv-line">Nenhuma mensagem ainda.</p>';
+    box.scrollTop = box.scrollHeight;
+}
+async function obvChanSend() {
+    const o = obvUI.openChan;
+    const input = $('#obv-chan-text');
+    const text = String(input?.value || '').trim().slice(0, OBV.CHANNEL_TEXT_MAX);
+    if (!o || !text) return;
+    if (input) input.value = '';
+    try { await obvChanPost(o.id, o.mine ? 'holder' : 'target', text); }
+    catch (err) { showToast(err?.message || 'Não consegui enviar.', 'error'); }
+}
+async function obvChanWipe(id) {
+    const msgs = await getDocs(query(collection(db, 'oblivion_channels', id, 'messages')));
+    for (const d of msgs.docs) await deleteDoc(d.ref);
+    await deleteDoc(doc(db, 'oblivion_channels', id));
+    await deleteDoc(doc(db, 'oblivion_channel_keys', id));
+}
+async function obvChanEnd(id) {
+    if (!obvIsHolder() || !(obvUI.keys || []).some((k) => k.id === id)) return;
+    const ok = await gvConfirm({ emoji: '💬', title: 'Desfazer o espaço?', message: 'As mensagens são apagadas para você e para a outra pessoa. Não dá para recuperar.', okLabel: 'Desfazer e apagar' });
+    if (!ok) return;
+    obvUI.chanEnding = id;
+    try { await obvChanWipe(id); showToast('💬 Espaço desfeito e apagado para os dois.', 'info'); }
+    catch (err) { showToast(err?.message || 'Não consegui desfazer.', 'error'); }
+    finally { obvUI.chanEnding = null; }
+}
+/* Ao perder o Relógio (entrega ou 60 anos): encerra os olhos e desfaz os espaços. */
+async function obvCleanupPowers() {
+    if (!currentUser) return;
+    try {
+        const eyes = await getDocs(query(collection(db, 'oblivion_eyes'), where('holder', '==', currentUser.uid)));
+        for (const d of eyes.docs) await deleteDoc(d.ref);
+    } catch (err) { console.warn('Relógio: não consegui encerrar os olhos', err?.message); }
+    try {
+        const keys = await getDocs(query(collection(db, 'oblivion_channel_keys'), where('holder', '==', currentUser.uid)));
+        for (const k of keys.docs) await obvChanWipe(k.id);
+    } catch (err) { console.warn('Relógio: não consegui desfazer os espaços', err?.message); }
+}
+
+/* ---------- o que chega para quem NÃO é o portador: espaço reservado e olhar compartilhado ---------- */
+let obvInboxUnsubs = [];
+function obvWatchInbox() {
+    if (!OBV || !currentUser || obvInboxUnsubs.length) return;
+    const uid = currentUser.uid;
+    const quiet = (what) => (err) => { console.info(`Relógio: ${what} indisponível (regras v6.1.0 publicadas?)`, err?.message || ''); };
+    const watch = (q, cb, what) => { try { obvInboxUnsubs.push(onSnapshot(q, cb, quiet(what))); } catch (err) { quiet(what)(err); } };
+    watch(query(collection(db, 'oblivion_channels'), where('target', '==', uid), where('open', '==', true)), (s) => obvOnChannels(s), 'espaços reservados');
+    watch(query(collection(db, 'oblivion_eyes'), where('companion', '==', uid)), (s) => { obvUI.shared = s.docs.map((d) => ({ id: d.id, ...(d.data() || {}) })); obvRenderInbox(); }, 'olhar compartilhado');
+    watch(query(collection(db, 'oblivion_eyes'), where('holder', '==', uid)), (s) => { obvUI.eyes = s.docs.map((d) => ({ id: d.id, ...(d.data() || {}) })); if (obvAppOpen()) renderOblivionPanels(); }, 'olhos');
+    watch(query(collection(db, 'oblivion_channel_keys'), where('holder', '==', uid)), (s) => { obvUI.keys = s.docs.map((d) => ({ id: d.id, ...(d.data() || {}) })); void obvSyncMyChannels(); }, 'espaços');
+    obvUI.inboxTimer = setInterval(() => {   // o que já venceu some da tela
+        if (obvEyesShared().length !== (obvUI.shared || []).length) obvRenderInbox();
+        if (obvAppOpen() && (obvUI.eyes || []).length) renderOblivionPanels();
+    }, 30000);
+}
+function obvUnwatchInbox() {
+    obvInboxUnsubs.forEach((u) => { try { u(); } catch { /* segue */ } });
+    obvInboxUnsubs = [];
+    if (obvUI.inboxTimer) { clearInterval(obvUI.inboxTimer); obvUI.inboxTimer = null; }
+    obvUI.eyes = []; obvUI.shared = []; obvUI.keys = []; obvUI.myChannels = []; obvUI.channels = []; obvUI.inboxReady = false; obvUI.openEyes = null;
+    obvChanCloseModal();
+    closeModal('obv-eyes-modal');
+    obvRenderInbox();
+}
+function obvOnChannels(s) {
+    const before = new Set((obvUI.channels || []).map((c) => c.id));
+    obvUI.channels = s.docs.map((d) => ({ id: d.id, ...(d.data() || {}) }));
+    if (obvUI.inboxReady) { for (const c of obvUI.channels) if (!before.has(c.id)) showToast('⏱️ Alguém com o Relógio de Bolso abriu um espaço reservado com você.', 'info', 8000); }
+    obvUI.inboxReady = true;
+    obvRenderInbox();
+}
+function obvRenderInbox() {
+    const box = $('#obv-inbox');
+    if (!box) return;
+    if (!currentUser) { box.innerHTML = ''; return; }
+    const cards = [];
+    for (const c of obvUI.channels || []) cards.push(`<div class="obv-card"><div class="obv-card-main"><strong>⏱️ Espaço reservado</strong><small>Alguém com o Relógio de Bolso quer falar com você. Só vocês dois veem.</small></div><button class="chip-btn accent" data-obv-chan-open="${escapeHtml(c.id)}">Abrir</button></div>`);
+    for (const e of obvEyesShared()) cards.push(`<div class="obv-card"><div class="obv-card-main"><strong>👁️ Olhos em você</strong><small>Você pode ver tudo de ${escapeHtml(e.targetName || 'alguém')} até ${escapeHtml(obvFmtTime(e.untilMs))}.</small></div><button class="chip-btn accent" data-obv-eyes-open="${escapeHtml(e.target)}">Ver</button></div>`);
+    box.innerHTML = cards.join('');
+}
+
 /* Confere, cobra e salva. O custo só é gasto se o efeito aconteceu. */
 async function oblivionUse(hour, sel = {}) {
     const s = oblivionNow();
@@ -8210,7 +8502,12 @@ function renderOblivionStatus(force = false) {
     $('#obv-use-picked')?.addEventListener('click', () => { void openOblivionPopup(obvUI.selected); });
 }
 /* Tudo o que está ativo e pode ser encerrado pelo portador (marcas, poderes repassados, ilusões…). */
-function obvActiveHTML() { return ''; }
+function obvActiveHTML() {
+    const rows = [];
+    for (const e of obvEyesMine()) rows.push(`<div class="obv-row"><div class="obv-row-main"><strong>👁️ Olhos em você — ${escapeHtml(e.targetName || 'alguém')}</strong><small>até ${escapeHtml(obvFmtTime(e.untilMs))}${e.companion ? ` · com ${escapeHtml(e.companionName || 'alguém')}` : ' · só você'}</small></div><button class="chip-btn" data-obv-eyes-open="${escapeHtml(e.target)}">Ver</button><button class="chip-btn" data-obv-eyes-end="${escapeHtml(e.target)}">Encerrar</button></div>`);
+    for (const c of obvUI.myChannels || []) rows.push(`<div class="obv-row"><div class="obv-row-main"><strong>💬 Comunicação — ${escapeHtml(c.targetName)}</strong><small>espaço reservado</small></div><button class="chip-btn" data-obv-chan-open="${escapeHtml(c.id)}">Abrir</button><button class="chip-btn" data-obv-chan-end="${escapeHtml(c.id)}">Desfazer</button></div>`);
+    return rows.length ? `<h3 class="eco-h3">Ativos agora</h3>${rows.join('')}` : '';
+}
 function renderOblivionPanels() {
     const box = $('#obv-panels');
     const s = oblivionNow();
@@ -8267,19 +8564,61 @@ function obvOptionsHTML(hour) {
     return html + (obvExtraOptions(hour) || '');
 }
 /* Campos extras de cada hora (o destino do Teletransporte, o valor da Chantagem…). */
-function obvExtraOptions() { return ''; }
+function obvExtraOptions(hour) {
+    const note = (t) => `<p class="obv-pop-note">${escapeHtml(t)}</p>`;
+    const users = obvUI.users || [];
+    if (hour === 2) {
+        return `<label class="obv-label">Quem vai olhar com você<select class="obv-select" id="obv-user2"><option value="">Ninguém — só eu</option>${users.map((u) => `<option value="${escapeHtml(u.uid)}">${escapeHtml(u.name)}</option>`).join('')}</select></label>` + note('Por 2 h. A pessoa não fica sabendo. Você pode encerrar antes.');
+    }
+    if (hour === 7) {
+        if (!obvUI.popTarget) return note('Escolha a pessoa para ver o baú.');
+        if (!obvUI.popInv) return note('Carregando o baú…');
+        const items = ECO ? ECO.ALL_MATERIALS.filter((m) => (obvUI.popInv[m.id] || 0) > 0 && !OBV.isUnique(m.id) && !m.unique) : [];
+        if (!items.length) return note('O baú está vazio (ou só tem itens únicos).');
+        return `<div class="obv-picks">${items.map((m) => `<label class="obv-pick"><span>${m.emoji} ${escapeHtml(m.name)} <small>(tem ${obvUI.popInv[m.id]})</small></span><input type="number" min="0" max="${obvUI.popInv[m.id]}" value="0" inputmode="numeric" data-obv-pick="${escapeHtml(m.id)}"></label>`).join('')}</div><p class="obv-pop-note" id="obv-pick-count"></p>` + note('Até 3 itens. A quantidade é por sua conta. Ela não fica sabendo.');
+    }
+    if (hour === 11) return `<label class="obv-label">Primeira mensagem (opcional)<textarea id="obv-first-text" class="obv-textarea" maxlength="${OBV.CHANNEL_TEXT_MAX}" rows="2" placeholder="Escreva…"></textarea></label>` + note('Ela não sabe quem você é. Ao desfazer, tudo é apagado para os dois.');
+    return '';
+}
 function obvReadSelection() {
     const v = (id) => $(id)?.value;
-    return { userUid: v('#obv-user') || '', userUid2: v('#obv-user2') || '' };
+    return {
+        userUid: v('#obv-user') || '',
+        userUid2: v('#obv-user2') || '',
+        text: v('#obv-first-text') || '',
+        picks: $$('[data-obv-pick]').map((el) => ({ id: el.dataset.obvPick, qty: Math.floor(Number(el.value) || 0) })).filter((p) => p.qty > 0)
+    };
 }
-function obvRenderOptions(hour) {
+async function obvLoadTargetInv(uid) {
+    obvUI.popInv = null;
+    if (!uid) return;
+    try {
+        const s = await getDoc(doc(db, 'users', uid));
+        const inv = s.exists() ? s.data()?.inv : null;
+        obvUI.popInv = inv && typeof inv === 'object' ? inv : {};
+    } catch (err) { console.warn('Relógio: baú indisponível', err?.message); obvUI.popInv = {}; }
+}
+function obvBindPicks() {
+    const ok = $('#obv-pop-ok');
+    const count = $('#obv-pick-count');
+    const update = () => {
+        const n = $$('[data-obv-pick]').filter((el) => Math.floor(Number(el.value) || 0) > 0).length;
+        if (count) count.textContent = `${n} de ${OBV.PIRACY_MAX} itens escolhidos.`;
+        if (ok) ok.disabled = n === 0 || n > OBV.PIRACY_MAX;
+    };
+    $$('[data-obv-pick]').forEach((el) => el.addEventListener('input', update));
+    update();
+}
+async function obvRenderOptions(hour) {
+    if (hour === 7) await obvLoadTargetInv(obvUI.popTarget);
     const box = $('#obv-pop-options');
     if (box) box.innerHTML = obvOptionsHTML(hour);
     const cost = $('#obv-pop-cost');
     if (cost) cost.textContent = obvCostLine(hour);
     const ok = $('#obv-pop-ok');
     if (ok) ok.disabled = !OBV_HANDLERS[hour];
-    $('#obv-user')?.addEventListener('change', (e) => { obvUI.popTarget = e.target.value; });
+    $('#obv-user')?.addEventListener('change', (e) => { obvUI.popTarget = e.target.value; void obvRenderOptions(hour); });
+    if (hour === 7 && obvUI.popTarget && obvUI.popInv) obvBindPicks();
 }
 async function openOblivionPopup(hour) {
     const s = oblivionNow();
@@ -8287,20 +8626,33 @@ async function openOblivionPopup(hour) {
     if (!s || !mech) return;
     obvUI.popupHour = hour;
     obvUI.popTarget = obvUI.lastTarget[hour] || '';
+    obvUI.popInv = null;
     await oblivionLoadUsers();
     const title = $('#obv-pop-title');
     if (title) title.textContent = `${hour}h — ${mech.name}`;
     const text = $('#obv-pop-text');
     if (text) text.textContent = mech.text;
-    obvRenderOptions(hour);
+    await obvRenderOptions(hour);
     openModal('oblivion-popup');
 }
 
 /* ---------- wiring ---------- */
 document.addEventListener('click', (e) => {
-    const use = e.target.closest?.('[data-obv-use]');
-    if (use && !use.disabled) oblivionSelect(Number(use.dataset.obvUse), true);
+    const t = e.target;
+    const use = t.closest?.('[data-obv-use]');
+    if (use && !use.disabled) { oblivionSelect(Number(use.dataset.obvUse), true); return; }
+    const eyesOpenBtn = t.closest?.('[data-obv-eyes-open]');
+    if (eyesOpenBtn) { void obvEyesOpen(eyesOpenBtn.dataset.obvEyesOpen); return; }
+    const eyesEndBtn = t.closest?.('[data-obv-eyes-end]');
+    if (eyesEndBtn) { void obvEyesEnd(eyesEndBtn.dataset.obvEyesEnd); return; }
+    const chanOpenBtn = t.closest?.('[data-obv-chan-open]');
+    if (chanOpenBtn) { void obvChanOpen(chanOpenBtn.dataset.obvChanOpen); return; }
+    const chanEndBtn = t.closest?.('[data-obv-chan-end]');
+    if (chanEndBtn) { void obvChanEnd(chanEndBtn.dataset.obvChanEnd); return; }
+    if (t.closest?.('[data-close-modal="obv-chan-modal"]')) obvChanCloseModal();
 });
+$('#obv-chan-send')?.addEventListener('click', () => { void obvChanSend(); });
+$('#obv-chan-text')?.addEventListener('keydown', (e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); void obvChanSend(); } });
 $('#obv-pop-ok')?.addEventListener('click', () => {
     const hour = obvUI.popupHour;
     if (!hour) return;
