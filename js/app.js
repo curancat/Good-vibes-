@@ -398,6 +398,8 @@ let dmInitialLoad = true;
 let feedInitialLoad = true;
 /* Cache dos posts visíveis no feed — usado pela "Energia da casa" (ver seção abaixo) */
 let feedPostsCache = [];
+let feedDocsCache = [];   // os documentos do feed (para redesenhar quando uma ilusão muda)
+let feedLoaded = false;   // o primeiro retrato do feed já chegou?
 let inboxInitialLoad = true;
 const revealedPosts = new Set();
 
@@ -537,7 +539,7 @@ function closeApp(fromHistory = false) {
     const active = $('.app-window.active');
     if (!active) return;
     active.classList.add('closing');
-    setTimeout(() => { active.classList.remove('active', 'closing'); }, 240);
+    setTimeout(() => { active.classList.remove('active', 'closing'); obvUI.illusionDismissed = false; obvIllusionShow(); }, 240);   // 6h: de volta à tela inicial, o app falso reaparece
     vibrate(6);
     if (!fromHistory) { try { history.back(); } catch { /* ignora */ } }
 }
@@ -998,7 +1000,7 @@ function renderFeedSkeleton() {
         </div>`).join('');
 }
 
-function postCardHTML(docSnap) {
+function postCardHTML(docSnap, opts = {}) {
     const data = docSnap.data();
     const postId = docSnap.id;
     const { html, previews, polls } = buildRichContent(data.text || '');
@@ -1024,7 +1026,7 @@ function postCardHTML(docSnap) {
     const cosMap = cosmicMapOf(data);
     const cosEfx = cosMap.fundo || cosMap.efeito || cosMap.selo || null;
     const avatarUrl = sanitizeUrl(data.authorAvatar || '');
-    const initials = escapeHtml((data.authorName || 'GV').trim().substring(0, 2).toUpperCase() || 'GV');
+    const initials = data.userId === OBV?.LEAK_FEED_UID ? '⏱️' : escapeHtml((data.authorName || 'GV').trim().substring(0, 2).toUpperCase() || 'GV');   // 4h: quem assina os vazamentos
     const cosFramed = !!(cosMap.moldura || cosMap.aura);
     const avatarHtml = cosFramed
         ? cosAvatarHTML(cosMap.moldura, cosMap.aura, `<span class="avatar-initials" aria-hidden="true">${initials}</span>` + (avatarUrl ? `<img src="${escapeHtml(avatarUrl)}" alt="" onerror="this.remove()">` : ''))
@@ -1044,7 +1046,7 @@ function postCardHTML(docSnap) {
     const voted = sessionStorage.getItem(`gv_vote_${postId}`) === '1';
 
     return `
-    <article class="${articleClasses.join(' ')}" data-post-id="${escapeHtml(postId)}" data-author-id="${escapeHtml(data.userId || '')}" data-author-name="${escapeHtml(data.authorName || 'Usuário')}"${articleStyle}>
+    <article class="${articleClasses.join(' ')}" data-post-id="${escapeHtml(postId)}" data-author-id="${escapeHtml(data.userId || '')}" data-author-name="${escapeHtml(data.authorName || 'Usuário')}"${articleStyle}${opts.readonly ? ` data-obv-fake-post="${escapeHtml(data.userId || '')}"` : ''}>
         <div class="post-header">
             <button class="post-author-btn" data-open-user="${escapeHtml(data.userId || '')}" aria-label="Ver o perfil de ${escapeHtml(data.authorName || 'usuário')}">
                 <span class="post-avatar${cosFramed ? ' cos-framed' : ''}">${avatarHtml}</span>
@@ -1063,14 +1065,14 @@ function postCardHTML(docSnap) {
                 ${renderPollBlock(polls, postId, data.enquete, voted)}
             </div>
         </div>
-        <div class="post-actions">
+${opts.readonly ? '' : `        <div class="post-actions">
             <button class="action-btn like-btn" data-action="like" aria-label="Curtir">👍 <span class="like-count">${data.likes || 0}</span></button>
             <button class="action-btn dislike" data-action="dislike" aria-label="Descurtir">👎 <span class="dislike-count">${data.dislikes || 0}</span></button>
             <button class="action-btn super-like" data-action="superlike" aria-label="Super Like via PIX">💸 Super Like</button>
             <button class="action-btn" data-action="comment" aria-label="Comentar">💬 Comentar</button>
             <button class="action-btn" data-action="share" aria-label="Compartilhar">↗️ Enviar</button>
             ${myReaction ? `<button class="action-btn reaction-btn" data-action="react" data-emoji="${escapeHtml(myReaction.emoji)}" aria-label="Reagir com ${escapeHtml(myReaction.name)}" title="${escapeHtml(myReaction.name)}">${myReaction.emoji} <span class="reaction-count">${myReactionCount}</span></button>` : ''}
-        </div>
+        </div>`}
     </article>`;
 }
 
@@ -1093,14 +1095,12 @@ function loadFeed() {
         });
         feedInitialLoad = false;
         feedPostsCache = snapshot.docs.map((d) => ({ id: d.id, ...d.data() }));
+        feedDocsCache = snapshot.docs;
 
         const feed = $('#feed-container');
         if (!feed) return;
-        if (snapshot.empty) {
-            feed.innerHTML = `<div class="empty-state"><span class="empty-emoji">🌊</span><strong>Nada por aqui ainda…</strong><p>Seja a primeira pessoa a espalhar boas vibrações!</p></div>`;
-            return;
-        }
-        feed.innerHTML = snapshot.docs.map(postCardHTML).join('');
+        feedLoaded = true;
+        renderFeedNow();   // com as ilusões (6h) que estiverem valendo
     }, (err) => {
         console.error('Erro no feed:', err);
         const feed = $('#feed-container');
@@ -4686,7 +4686,12 @@ async function cancelMarketListing(id) {
 document.addEventListener('click', async (e) => {
     const t = e.target;
     const openUser = t.closest?.('[data-open-user]');
-    if (openUser) { e.preventDefault(); void openUserProfile(openUser.dataset.openUser); return; }
+    if (openUser) {
+        e.preventDefault();
+        const fake = openUser.closest?.('[data-obv-fake-post]');
+        if (fake && fake.dataset.obvFakePost === currentUser?.uid) { void obvIllusionBreak(); return; }   // 6h: ela tocou num post da ilusão
+        void openUserProfile(openUser.dataset.openUser); return;
+    }
     const marketBuy = t.closest?.('[data-market-buy]');
     if (marketBuy) { await buyMarketListing(marketBuy.dataset.marketBuy); return; }
     const marketCancel = t.closest?.('[data-market-cancel]');
@@ -7613,6 +7618,8 @@ onAuthStateChanged(auth, (user) => {
         if (dmUnsubscribe) { dmUnsubscribe(); dmUnsubscribe = null; }
         stopAmbientVibes();
         feedPostsCache = [];
+        feedDocsCache = [];
+        feedLoaded = false;
         stopEconomyTicker();
         stopOblivionTick();
         obvUnwatchInbox();
@@ -7797,7 +7804,7 @@ $('#shop-items-refresh')?.addEventListener('click', async () => {
 });
 
 /* ============ PERFIL DE OUTRO USUÁRIO 👤 (posts dele, estilo TikTok) ============ */
-const upmState = { uid: null, name: '', posts: [], shown: 10, pageSize: 10 };
+const upmState = { uid: null, name: '', posts: [], raw: [], user: {}, shown: 10, pageSize: 10 };
 
 async function openUserProfile(uid) {
     if (!uid) return;
@@ -7834,27 +7841,48 @@ async function openUserProfile(uid) {
     } catch (err) {
         console.warn('Não consegui carregar o perfil:', err?.message);
     }
+    upmState.user = u;
+    upmState.raw = postDocs;
+    paintUserProfile();
+}
+function paintUserProfile() {
+    const uid = upmState.uid;
+    if (!uid) return;
+    const u = upmState.user || {};
+    const il = obvIllusionOf(uid);                      // 6h: a ilusão troca nome, foto, posts e a vitrine
+    const isClock = uid === OBV.LEAK_FEED_UID;          // 4h: quem assina os vazamentos
+    const postDocs = il ? obvIllusionDocs(uid, il) : (upmState.raw || []);
     upmState.posts = postDocs;
-
-    const latest = postDocs[0];
-    const latestData = latest?.data() || {};
-    const cosMap = latest ? cosmicMapOf(latestData) : {};
-    const name = (typeof u.name === 'string' && u.name.trim()) ? u.name.trim() : (latestData.authorName || 'Usuário');
+    const latestData = postDocs[0]?.data() || {};
+    const cosMap = (il || isClock || !postDocs.length) ? {} : cosmicMapOf(latestData);
+    const name = il ? (il.name || 'Usuário') : (isClock ? OBV.LEAK_FEED_NAME : ((typeof u.name === 'string' && u.name.trim()) ? u.name.trim() : (latestData.authorName || 'Usuário')));
     upmState.name = name;
-
-    if (cover) {
-        if (cosMap.fundo) cover.setAttribute('style', `background:linear-gradient(135deg, ${safeCssColor(cosMap.fundo.c1)}, ${safeCssColor(cosMap.fundo.c2, '#8b5cf6')})`);
-    }
+    const cover = $('#user-profile-cover');
+    const nameEl = $('#user-profile-name');
+    const flair = $('#user-profile-flair');
+    const stats = $('#user-profile-stats');
+    const avatarEl = $('#user-profile-avatar');
+    const ofEl = $('#user-profile-posts-of');
+    const dmBtn = $('#user-profile-dm-btn');
+    const showcase = $('#user-profile-showcase');
+    if (cover && cosMap.fundo) cover.setAttribute('style', `background:linear-gradient(135deg, ${safeCssColor(cosMap.fundo.c1)}, ${safeCssColor(cosMap.fundo.c2, '#8b5cf6')})`);
     const initials = escapeHtml(name.trim().substring(0, 2).toUpperCase() || 'GV');
-    const avatarUrl = sanitizeUrl(u.avatarUrl || latestData.authorAvatar || '');
-    const raw = `<span class="avatar-initials" aria-hidden="true">${initials}</span>`
-        + (avatarUrl ? `<img src="${escapeHtml(avatarUrl)}" alt="" onerror="this.remove()">` : '');
+    const avatarUrl = sanitizeUrl((il ? il.avatarUrl : u.avatarUrl) || ((il || isClock) ? '' : latestData.authorAvatar) || '');
+    const raw = isClock ? '<span class="avatar-initials" aria-hidden="true">⏱️</span>'
+        : `<span class="avatar-initials" aria-hidden="true">${initials}</span>` + (avatarUrl ? `<img src="${escapeHtml(avatarUrl)}" alt="" onerror="this.remove()">` : '');
     const cosFramed = !!(cosMap.moldura || cosMap.aura);
     if (avatarEl) avatarEl.innerHTML = cosFramed ? cosAvatarHTML(cosMap.moldura, cosMap.aura, raw) : raw;
     if (nameEl) nameEl.innerHTML = nameHtmlFor(name, cosMap.nome);
     if (flair) flair.innerHTML = [renderAuthorFlair(cosMap.emblema), renderAuthorFlair(cosMap.titulo)].filter(Boolean).join(' ');
     if (stats) stats.textContent = `${postDocs.length} post${postDocs.length === 1 ? '' : 's'} no Refúgio`;
     if (ofEl) ofEl.textContent = name.split(' ')[0];
+    if (dmBtn) dmBtn.hidden = isClock;
+    if (showcase) {
+        const inv = il && il.inv && typeof il.inv === 'object' ? il.inv : {};
+        const mats = il && ECO ? ECO.ALL_MATERIALS.filter((m) => (inv[m.id] || 0) > 0).map((m) => `<span class="upm-chip">${m.emoji || ''} ${escapeHtml(m.name)} ×${Math.floor(Number(inv[m.id]) || 0)}</span>`).join('') : '';
+        showcase.innerHTML = il ? `<div class="upm-gold">💰 <b>${escapeHtml(fmtGold(il.gold || 0))}</b></div><div class="upm-chips">${mats || '<span class="upm-chip">Baú vazio</span>'}</div>` : '';
+        showcase.hidden = !il;
+    }
     renderUserProfilePosts();
 }
 
@@ -7869,7 +7897,7 @@ function renderUserProfilePosts() {
         return;
     }
     const visible = posts.slice(0, upmState.shown);
-    box.innerHTML = visible.map(postCardHTML).join('');
+    box.innerHTML = visible.map((d) => postCardHTML(d, { readonly: !!d.data().obvIllusion })).join('');
     if (more) more.hidden = visible.length >= posts.length;
 }
 
@@ -7913,7 +7941,7 @@ const obvAppOpen = () => $('#app-oblivion')?.classList.contains('active') === tr
 let obvRegistryUnsub = null;
 const obvMarkIsOpen = () => false;   // 1h: existe uma marca temporal aberta? (resolvido na etapa 6)
 
-const obvUI = { selected: 12, dragging: false, popupHour: null, popTarget: '', popInv: null, popData: null, lastTarget: {}, users: null, tick: null, ticking: false, fresh: true, sig: '', eyes: [], shared: [], keys: [], myChannels: [], channels: [], inboxReady: false, inboxTimer: null, openChan: null, openEyes: null, chanEnding: null, marks: [], myMark: null, replica: null, popupSource: 'holder' };
+const obvUI = { selected: 12, dragging: false, popupHour: null, popTarget: '', popInv: null, popData: null, lastTarget: {}, users: null, tick: null, ticking: false, fresh: true, sig: '', eyes: [], shared: [], keys: [], myChannels: [], channels: [], inboxReady: false, inboxTimer: null, openChan: null, openEyes: null, chanEnding: null, marks: [], myMark: null, replica: null, popupSource: 'holder', illusions: {}, myIllusion: null, myIllusions: [], blackmails: [], myBlackmail: null, leaking: false, illusionDismissed: false, leakRetryAt: {}, sweptAt: 0 };
 
 let oblivionQueue = Promise.resolve();
 function oblivionLock(fn) {
@@ -8084,7 +8112,9 @@ async function oblivionLoadUsers(force = false) {
 const OBV_HANDLERS = {
     2: obvDoOlhos,
     3: obvDoRepassar,
+    4: obvDoChantagem,
     5: obvDoPausa,
+    6: obvDoIlusao,
     7: obvDoPirataria,
     8: obvDoTeletransporte,
     10: obvDoReplica,
@@ -8154,6 +8184,22 @@ async function obvLatestByUser(colName, uid, n) {
     }
 }
 const obvWhen = (ts) => { const ms = obvMs(ts); return ms ? obvFmtTime(ms) : ''; };
+/* As últimas mensagens das conversas privadas da pessoa. O portador lista as
+   salas dela direto; quem tem a 4h emprestada não consegue (as regras só
+   provam essa consulta para o portador), então procura sala por sala — o nome
+   da sala é dm_{uidA}_{uidB}, com os dois uids em ordem. */
+async function obvLeakDms(target) {
+    const last = (room) => getDocs(query(collection(db, room), orderBy('timestamp', 'desc'), limit(10))).then((s) => s.docs, () => []);
+    let rooms;
+    try { rooms = (await getDocs(query(collection(db, 'dms'), where('members', 'array-contains', target), limit(20)))).docs.map((r) => r.id); }
+    catch (err) { rooms = (await oblivionLoadUsers()).map((u) => `dm_${[target, u.uid].sort().join('_')}`); }
+    const out = [];
+    for (let i = 0; i < rooms.length && out.length < 100; i += 25) {
+        const part = await Promise.all(rooms.slice(i, i + 25).map(last));
+        for (const docs of part) out.push(...docs);
+    }
+    return out;
+}
 /* O que os olhos veem: gold e baú, posts, extrato e mensagens (inclusive as privadas). */
 async function obvEyesOpen(target) {
     const eyes = [...obvEyesMine(), ...obvEyesShared()].find((e) => e.target === target);
@@ -8728,7 +8774,280 @@ async function obvDoReplica(sel, s, source = 'holder') {
     obvUI.replica = { ...(snap.exists() ? (snap.data() || {}) : { copy: null }), ...base };
     return { ok: true, text: '🛡️ Réplica: por 1 h, o último poder usado contra você é anulado e fica guardado para um uso grátis.' };
 }
-/* Ao perder o Relógio (entrega ou 60 anos): encerra os olhos, desfaz os espaços e a pausa, tira as marcas e a Réplica. */
+/* ---------- 4h: Chantagem ---------- */
+/* A pessoa lê o ultimato (preço e prazo) sem nunca ver quem mandou: quem
+   mandou fica em oblivion_blackmail_keys, que só o próprio lê. O gold pago
+   fica em custódia (escrow) no ultimato até o app de quem mandou abrir. */
+const obvBlackmailRef = (uid) => doc(db, 'oblivion_blackmail', uid);
+const obvBlackmailKeyRef = (uid) => doc(db, 'oblivion_blackmail_keys', uid);
+const obvBlackmailOpen = (b, now = Date.now()) => !!b && b.status === 'open' && obvMs(b.untilMs) > now;
+const obvBlackmailDue = (b, now = Date.now()) => !!b && obvMs(b.untilMs) <= now && (b.status === 'open' || (b.status === 'publishing' && obvMs(b.claimAt) < now - 120000));
+async function obvDoChantagem(sel) {
+    const target = sel.userUid || '';
+    const t = (obvUI.users || []).find((u) => u.uid === target);
+    if (!t) return { ok: false, text: 'Escolha a pessoa.' };
+    const plan = OBV.planChantagem(sel.price, sel.minutes, Date.now());
+    if (!plan.ok) return plan;
+    if ((obvUI.blackmails || []).some((b) => b.target === target && b.status !== 'paid')) return { ok: false, text: `Já existe um ultimato para ${t.name}.` };
+    if (await obvReplicaAnnul(target, 4)) return { ok: false, text: obvAnnulText(4) };
+    const exists = `Já existe um ultimato para ${t.name}.`;
+    const busy = 'O ultimato anterior ainda está sendo recebido. Tente de novo em instantes.';
+    /* O que já existe para essa pessoa? Só consigo ler se fui eu quem mandou ou se tenho o Relógio. */
+    const cur = await getDoc(obvBlackmailRef(target)).then((s) => (s.exists() ? (s.data() || {}) : null), () => null);
+    if (cur && cur.status !== 'paid') return { ok: false, text: exists };
+    if (cur && (Number(cur.escrow) || 0) > 0) return { ok: false, text: busy };   // o gold pago ainda está guardado para quem mandou
+    const key = { holder: currentUser.uid, holderName: currentUserProfile?.name || '', target, targetName: t.name };
+    try { await setDoc(obvBlackmailKeyRef(target), key); }
+    catch (err) {   // a chave é de outro envio e não consegui ler o ultimato (4h emprestada)
+        const s = await getDoc(obvBlackmailRef(target)).catch(() => null);
+        const other = s?.exists() ? (s.data() || {}) : null;
+        if (other) return { ok: false, text: other.status === 'paid' ? busy : exists };
+        try { await deleteDoc(obvBlackmailKeyRef(target)); }   // chave esquecida
+        catch { return { ok: false, text: exists }; }
+        await setDoc(obvBlackmailKeyRef(target), key);
+    }
+    try {
+        await setDoc(obvBlackmailRef(target), { target, price: plan.price, untilMs: plan.untilMs, status: 'open', createdAt: serverTimestamp() });
+    } catch (err) {
+        if (!cur) { try { await deleteDoc(obvBlackmailKeyRef(target)); } catch { /* segue */ } }   // não existed nada: desfaz a chave também
+        throw err;
+    }
+    return { ok: true, text: `🕵️ Ultimato enviado a ${t.name}: ${fmtGold(plan.price)} até ${obvFmtTime(plan.untilMs)}. Se não pagar, tudo dela será publicado no feed.` };
+}
+/* A pessoa paga: o gold sai na hora e fica guardado; ela não descobre quem mandou. */
+async function obvBlackmailPay() {
+    const bm = obvUI.myBlackmail;
+    if (!obvBlackmailOpen(bm)) { showToast('Esse ultimato já acabou.', 'info'); return; }
+    try {
+        const price = await runTransaction(db, async (tx) => {
+            const [bSnap, mSnap] = await Promise.all([tx.get(obvBlackmailRef(bm.target)), tx.get(ecoUserRef())]);
+            if (!bSnap.exists()) throw new Error('O ultimato não existe mais.');
+            const b = bSnap.data() || {};
+            if (!obvBlackmailOpen(b)) throw new Error('O prazo já passou.');
+            const mine = mSnap.data() || {};
+            if ((Number(mine.gold) || 0) < b.price) throw new Error('Você não tem gold suficiente.');
+            tx.update(ecoUserRef(), { gold: (Number(mine.gold) || 0) - b.price });
+            tx.update(obvBlackmailRef(bm.target), { status: 'paid', escrow: b.price, paidAt: serverTimestamp() });
+            return b.price;
+        });
+        await reloadEconomyFromServer();
+        showToast(`💸 Pago: ${fmtGold(price)}. O ultimato acabou — ninguém vai publicar nada.`, 'success', 6000);
+    } catch (err) { showToast(err?.message || 'Não consegui pagar.', 'error'); }
+}
+/* Quem mandou recebe o gold que estava guardado. */
+async function obvBlackmailCollect(target) {
+    const got = await runTransaction(db, async (tx) => {
+        const [bSnap, mSnap] = await Promise.all([tx.get(obvBlackmailRef(target)), tx.get(ecoUserRef())]);
+        if (!bSnap.exists()) return 0;
+        const b = bSnap.data() || {};
+        const escrow = Math.floor(Number(b.escrow) || 0);
+        if (b.status !== 'paid' || escrow <= 0) return 0;
+        tx.update(ecoUserRef(), { gold: (Number((mSnap.data() || {}).gold) || 0) + escrow });
+        tx.update(obvBlackmailRef(target), { escrow: 0 });
+        return escrow;
+    });
+    if (got > 0) { await reloadEconomyFromServer(); showToast(`💰 Recebido: ${fmtGold(got)} — ultimato pago.`, 'success', 6000); }
+    return got;
+}
+async function obvBlackmailEnd(target) {
+    const b = (obvUI.blackmails || []).find((x) => x.target === target);
+    if (!obvBlackmailOpen(b)) { showToast('O prazo já passou: não dá mais para cancelar.', 'info'); return; }
+    const ok = await gvConfirm({ emoji: '🕵️', title: 'Cancelar o ultimato?', message: `${b.targetName || 'A pessoa'} não vai mais receber a cobrança nem o vazamento.`, okLabel: 'Cancelar ultimato' });
+    if (!ok) return;
+    try {
+        await deleteDoc(obvBlackmailRef(target));
+        try { await deleteDoc(obvBlackmailKeyRef(target)); } catch { /* segue */ }
+        showToast('🕵️ Ultimato cancelado.', 'info');
+    } catch (err) { showToast(err?.message || 'Não consegui cancelar.', 'error'); }
+}
+/* Lê tudo da pessoa: gold, baú, posts, extrato e mensagens (inclusive as privadas). */
+async function obvLeakParts(target) {
+    const none = { docs: [] };
+    const [uSnap, postsSnap, ledgerSnap, globalSnap, groupSnap, dms] = await Promise.all([
+        getDoc(doc(db, 'users', target)),
+        obvLatestByUser('posts', target, 10),
+        getDocs(query(collection(db, `users/${target}/ledger`), orderBy('at', 'desc'), limit(10))).catch(() => none),
+        obvLatestByUser('chats_global', target, 10),
+        obvLatestByUser('chats_groups', target, 10),
+        obvLeakDms(target)
+    ]);
+    const line = (d, where) => { const x = d.data() || {}; let txt = ''; try { txt = decrypt(x.text || ''); } catch { txt = ''; } return { where, text: obvCut(txt, 120) }; };
+    const u = uSnap.exists() ? (uSnap.data() || {}) : {};
+    const inv = u.inv && typeof u.inv === 'object' ? u.inv : {};
+    return {
+        gold: Number(u.gold) || 0,
+        chest: ECO ? ECO.ALL_MATERIALS.filter((m) => (inv[m.id] || 0) > 0).map((m) => `${m.name} ×${inv[m.id]}`) : Object.keys(inv).filter((id) => inv[id] > 0).map((id) => `${id} ×${inv[id]}`),
+        posts: postsSnap.map((d) => obvCut((d.data() || {}).text, 120)),
+        ledger: ledgerSnap.docs.map((d) => { const l = d.data() || {}; return { label: String(l.label || l.type || 'movimento'), delta: Number(l.delta) || 0 }; }),
+        msgs: [...dms.map((d) => line(d, 'privada')), ...globalSnap.map((d) => line(d, 'global')), ...groupSnap.map((d) => line(d, 'grupo'))].slice(0, 20)   // as privadas vêm primeiro
+    };
+}
+/* O prazo passou sem pagamento: publica tudo no feed, em nome do Relógio de Bolso.
+   Quem manda é o app de quem enviou o ultimato; se ele travar no meio, o
+   ultimato fica 'publishing' e outro aparelho refaz depois de 2 min. */
+async function obvBlackmailPublish(target, targetName) {
+    const ref = obvBlackmailRef(target);
+    const b = await runTransaction(db, async (tx) => {
+        const s = await tx.get(ref);
+        if (!s.exists()) return null;
+        const cur = s.data() || {};
+        if (!obvBlackmailDue(cur)) return null;
+        tx.update(ref, { status: 'publishing', claimAt: Date.now() });
+        return cur;
+    });
+    if (!b) return false;
+    const name = targetName || (obvUI.users || []).find((u) => u.uid === target)?.name || 'alguém';
+    const texts = OBV.leakTexts(name, await obvLeakParts(target));
+    for (const text of texts) {
+        await addDoc(collection(db, 'posts'), { userId: OBV.LEAK_FEED_UID, authorName: OBV.LEAK_FEED_NAME, authorAvatar: '', text, timestamp: serverTimestamp(), likes: 0, dislikes: 0, leakOf: target });
+    }
+    await deleteDoc(ref);
+    try { await deleteDoc(obvBlackmailKeyRef(target)); } catch { /* segue */ }
+    showToast(`🔓 ${name} não pagou: o vazamento foi publicado no feed.`, 'error', 9000);
+    return true;
+}
+async function obvBlackmailSweep() {
+    const now = Date.now();
+    if (!OBV || !currentUser || obvUI.leaking || now - (obvUI.sweptAt || 0) < 5000) return;
+    obvUI.sweptAt = now;
+    for (const b of (obvUI.blackmails || []).slice()) {
+        if (!obvBlackmailDue(b) || (obvUI.leakRetryAt[b.target] || 0) > now) continue;
+        obvUI.leaking = true;
+        try { await obvBlackmailPublish(b.target, b.targetName); }
+        catch (err) { obvUI.leakRetryAt[b.target] = now + 60000; console.warn('Relógio: não consegui publicar o vazamento', err?.message); }
+        finally { obvUI.leaking = false; }
+    }
+}
+/* Um ultimato que EU mandei mudou (ou sumiu). */
+function obvOnBlackmail(b) {
+    const i = obvUI.blackmails.findIndex((x) => x.target === b.target);
+    const before = i >= 0 ? obvUI.blackmails[i] : null;
+    if (i >= 0) obvUI.blackmails[i] = b; else obvUI.blackmails.push(b);
+    if (b.status === 'paid' && before?.status !== 'paid') showToast(`💰 ${b.targetName || 'A pessoa'} pagou o ultimato: ${fmtGold(b.price)}.`, 'success', 7000);
+    if (obvAppOpen()) renderOblivionPanels();
+    obvRenderInbox();
+    if (b.status === 'paid' && (Number(b.escrow) || 0) > 0) void obvBlackmailCollect(b.target).catch((err) => console.warn('Relógio: não consegui receber o gold do ultimato', err?.message));
+    else void obvBlackmailSweep();
+}
+const obvBmUnsubs = new Map();   // alvo → quem escuta o ultimato que eu mandei
+function obvOnBlackmailKeys(s, quiet) {
+    const keys = new Map(s.docs.map((d) => [d.id, d.data() || {}]));
+    for (const [target, unsub] of [...obvBmUnsubs]) {
+        if (keys.has(target)) continue;
+        try { unsub(); } catch { /* segue */ }
+        obvBmUnsubs.delete(target);
+        obvUI.blackmails = obvUI.blackmails.filter((b) => b.target !== target);
+    }
+    for (const [target, k] of keys) {
+        if (obvBmUnsubs.has(target)) continue;
+        try {
+            obvBmUnsubs.set(target, onSnapshot(obvBlackmailRef(target), (bs) => {
+                if (!bs.exists()) { obvUI.blackmails = obvUI.blackmails.filter((b) => b.target !== target); if (obvAppOpen()) renderOblivionPanels(); obvRenderInbox(); return; }
+                obvOnBlackmail({ ...(bs.data() || {}), target, targetName: k.targetName || '' });
+            }, quiet('ultimatos')));
+        } catch (err) { quiet('ultimatos')(err); }
+    }
+    if (obvAppOpen()) renderOblivionPanels();
+    obvRenderInbox();
+}
+
+/* ---------- 6h: Ilusão ---------- */
+/* A parte pública (oblivion_illusion) todos leem: nome, foto, posts e a
+   vitrine de gold e baú. A parte particular (oblivion_illusion_private) só
+   a própria pessoa lê: as mensagens e o app falso inteiro. */
+const obvIllusionRef = (uid) => doc(db, 'oblivion_illusion', uid);
+const obvIllusionPrivRef = (uid) => doc(db, 'oblivion_illusion_private', uid);
+const obvIllusionOf = (uid) => (uid ? (obvUI.illusions || {})[uid] || null : null);
+async function obvDoIlusao(sel) {
+    const target = sel.userUid || '';
+    const t = (obvUI.users || []).find((u) => u.uid === target);
+    if (!t) return { ok: false, text: 'Escolha a pessoa.' };
+    if (obvIllusionOf(target)) return { ok: false, text: `Já existe uma ilusão em ${t.name}. Desfaça antes de montar outra.` };
+    const plan = OBV.planIllusion({ name: sel.ilName, avatarUrl: sel.ilAvatar, gold: sel.ilGold, picks: sel.picks, posts: sel.ilPosts, msgs: sel.ilMsgs }, Date.now());
+    if (!plan.ok) return plan;
+    if (await obvReplicaAnnul(target, 6)) return { ok: false, text: obvAnnulText(6) };
+    try {   // uma ilusão por pessoa (as regras também não deixam criar por cima)
+        if ((await getDoc(obvIllusionRef(target))).exists()) return { ok: false, text: `Já existe uma ilusão em ${t.name}. Desfaça antes de montar outra.` };
+    } catch { /* segue: quem decide é a regra */ }
+    const d = plan.data;
+    await setDoc(obvIllusionPrivRef(target), { target, targetName: t.name, holder: currentUser.uid, messages: d.messages, createdAt: serverTimestamp() });
+    try {
+        await setDoc(obvIllusionRef(target), { target, targetName: t.name, name: d.name, avatarUrl: d.avatarUrl, gold: d.gold, inv: d.inv, posts: d.posts, createdAt: serverTimestamp() });
+    } catch (err) {
+        try { await deleteDoc(obvIllusionPrivRef(target)); } catch { /* segue */ }
+        throw err;
+    }
+    return { ok: true, text: `🪄 Ilusão montada para ${t.name}: todos veem "${d.name}". Dura até você desfazer ou até ela tentar usar algo da ilusão.` };
+}
+async function obvIllusionWipe(target) {
+    await deleteDoc(obvIllusionRef(target));
+    try { await deleteDoc(obvIllusionPrivRef(target)); } catch { /* já não existe */ }
+}
+async function obvIllusionEnd(target) {
+    if (!(obvUI.myIllusions || []).some((i) => i.target === target)) return;
+    const ok = await gvConfirm({ emoji: '🪄', title: 'Desfazer a ilusão?', message: 'O app dela volta ao normal para todo mundo.', okLabel: 'Desfazer' });
+    if (!ok) return;
+    try { await obvIllusionWipe(target); showToast('🪄 Ilusão desfeita.', 'info'); }
+    catch (err) { showToast(err?.message || 'Não consegui desfazer.', 'error'); }
+}
+/* Ela tentou usar algo que a ilusão mostra: a ilusão se desfaz. */
+async function obvIllusionBreak() {
+    if (!currentUser || !obvIllusionOf(currentUser.uid)) { obvIllusionHide(); return; }
+    obvIllusionHide();
+    try { await obvIllusionWipe(currentUser.uid); showToast('🪄 A ilusão se desfez.', 'info', 5000); }
+    catch (err) { console.warn('Relógio: não consegui desfazer a ilusão', err?.message); }
+}
+/* Os posts falsos da ilusão, no formato que o feed e o perfil sabem desenhar. */
+function obvIllusionDocs(uid, il) {
+    const posts = Array.isArray(il?.posts) ? il.posts : [];
+    return posts.map((p, i) => {
+        const at = Number(p?.at) || 0;
+        return { id: `ill_${uid}_${i}`, data: () => ({ userId: uid, authorName: il.name || 'Usuário', authorAvatar: il.avatarUrl || '', text: String(p?.text || ''), timestamp: { toMillis: () => at }, likes: 0, dislikes: 0, obvIllusion: true }) };
+    });
+}
+function feedDocsWithIllusions(docs) {
+    const list = [];
+    for (const d of docs) if (!obvIllusionOf((d.data() || {}).userId)) list.push(d);   // a ilusão troca os posts da pessoa
+    for (const [uid, il] of Object.entries(obvUI.illusions || {})) list.push(...obvIllusionDocs(uid, il));
+    return list.sort((a, b) => obvMs((b.data() || {}).timestamp) - obvMs((a.data() || {}).timestamp));
+}
+function renderFeedNow() {
+    const feed = $('#feed-container');
+    if (!feed || !feedLoaded) return;
+    const docs = feedDocsWithIllusions(feedDocsCache || []);
+    feed.innerHTML = docs.length ? docs.map((d) => postCardHTML(d, { readonly: !!d.data().obvIllusion })).join('')
+        : `<div class="empty-state"><span class="empty-emoji">🌊</span><strong>Nada por aqui ainda…</strong><p>Seja a primeira pessoa a espalhar boas vibrações!</p></div>`;
+}
+/* O app falso que só ela vê (com as mensagens da parte particular). */
+function obvIllusionRender() {
+    const root = $('#obv-illusion-app');
+    const il = obvIllusionOf(currentUser?.uid);
+    if (!root) return;
+    if (!il) { root.hidden = true; return; }
+    const name = il.name || 'Usuário';
+    const avatar = sanitizeUrl(il.avatarUrl || '');
+    const initials = escapeHtml(name.trim().substring(0, 2).toUpperCase() || 'GV');
+    const set = (id, html) => { const el = $(id); if (el) el.innerHTML = html; };
+    set('#obv-fake-avatar', `<span class="avatar-initials" aria-hidden="true">${initials}</span>` + (avatar ? `<img src="${escapeHtml(avatar)}" alt="" onerror="this.remove()">` : ''));
+    const nm = $('#obv-fake-name'); if (nm) nm.textContent = name;
+    const gd = $('#obv-fake-gold'); if (gd) gd.textContent = fmtGold(il.gold || 0);
+    const inv = il.inv && typeof il.inv === 'object' ? il.inv : {};
+    const mats = ECO ? ECO.ALL_MATERIALS.filter((m) => (inv[m.id] || 0) > 0) : [];
+    set('#obv-fake-inv', mats.length ? mats.map((m) => `<button class="obv-fake-item" type="button"><span class="obv-fake-emoji">${m.emoji || '📦'}</span><span>${escapeHtml(m.name)}</span><b>×${Math.floor(Number(inv[m.id]) || 0)}</b></button>`).join('') : '<p class="obv-fake-empty">Baú vazio.</p>');
+    const posts = Array.isArray(il.posts) ? il.posts : [];
+    set('#obv-fake-posts', posts.length ? posts.map((p) => `<button class="obv-fake-post" type="button"><small>${escapeHtml(obvWhen(p?.at))}</small><span>${escapeHtml(p?.text || '')}</span></button>`).join('') : '<p class="obv-fake-empty">Nenhum post.</p>');
+    const msgs = Array.isArray(obvUI.myIllusion?.messages) ? obvUI.myIllusion.messages : [];
+    set('#obv-fake-msgs', msgs.length ? msgs.map((m) => `<button class="obv-fake-msg" type="button"><b>${escapeHtml(m?.from || 'Alguém')}</b><span>${escapeHtml(m?.text || '')}</span></button>`).join('') : '<p class="obv-fake-empty">Nenhuma mensagem.</p>');
+}
+function obvIllusionShow() {
+    const root = $('#obv-illusion-app');
+    if (!root) return;
+    if (!currentUser || !obvIllusionOf(currentUser.uid) || obvUI.illusionDismissed) { root.hidden = true; return; }
+    obvIllusionRender();
+    root.hidden = false;
+}
+function obvIllusionHide() { const root = $('#obv-illusion-app'); if (root) root.hidden = true; }
+/* Ao perder o Relógio (entrega ou 60 anos): encerra os olhos, desfaz os espaços e a pausa, tira as marcas, a Réplica, os ultimatos e as ilusões. */
 async function obvCleanupPowers() {
     if (!currentUser) return;
     try {
@@ -8748,6 +9067,20 @@ async function obvCleanupPowers() {
         }
     } catch (err) { console.warn('Relógio: não consegui tirar as marcas', err?.message); }
     try { await deleteDoc(obvReplicaRef(currentUser.uid)); } catch (err) { console.warn('Relógio: não consegui encerrar a Réplica', err?.message); }
+    try {
+        const bms = await getDocs(query(collection(db, 'oblivion_blackmail_keys'), where('holder', '==', currentUser.uid)));
+        for (const k of bms.docs) {
+            const s = await getDoc(obvBlackmailRef(k.id));
+            const b = s.exists() ? (s.data() || {}) : null;
+            if (b && !obvBlackmailOpen(b)) continue;   // pago ou com o prazo vencido: o destino já está decidido
+            try { await deleteDoc(obvBlackmailRef(k.id)); } catch { /* segue */ }
+            try { await deleteDoc(k.ref); } catch { /* segue */ }
+        }
+    } catch (err) { console.warn('Relógio: não consegui cancelar os ultimatos', err?.message); }
+    try {
+        const ils = await getDocs(query(collection(db, 'oblivion_illusion_private'), where('holder', '==', currentUser.uid)));
+        for (const d of ils.docs) await obvIllusionWipe(d.id);
+    } catch (err) { console.warn('Relógio: não consegui desfazer as ilusões', err?.message); }
 }
 
 /* ---------- o que chega para quem NÃO é o portador: espaço reservado e olhar compartilhado ---------- */
@@ -8763,10 +9096,23 @@ function obvWatchInbox() {
     watch(query(collection(db, 'oblivion_channel_keys'), where('holder', '==', uid)), (s) => { obvUI.keys = s.docs.map((d) => ({ id: d.id, ...(d.data() || {}) })); void obvSyncMyChannels(); }, 'espaços');
     watch(query(collection(db, 'oblivion_marks'), where('holder', '==', uid)), (s) => { obvUI.marks = s.docs.map((d) => ({ id: d.id, ...(d.data() || {}) })); if (obvAppOpen()) renderOblivionPanels(); }, 'marcas');
     watch(obvMarkRef(uid), (s) => { obvUI.myMark = s.exists() ? { id: s.id, ...(s.data() || {}) } : null; obvRenderInbox(); }, 'minha marca');
+    watch(collection(db, 'oblivion_illusion'), (s) => {
+        obvUI.illusions = Object.fromEntries(s.docs.map((d) => [d.id, d.data() || {}]));
+        renderFeedNow();
+        if ($('#user-profile-modal')?.classList.contains('active')) paintUserProfile();
+        if (obvAppOpen()) renderOblivionPanels();
+        obvIllusionShow();
+    }, 'ilusões');
+    watch(obvIllusionPrivRef(uid), (s) => { obvUI.myIllusion = s.exists() ? (s.data() || {}) : null; obvIllusionShow(); }, 'minha ilusão');
+    watch(query(collection(db, 'oblivion_illusion_private'), where('holder', '==', uid)), (s) => { obvUI.myIllusions = s.docs.map((d) => ({ id: d.id, ...(d.data() || {}) })); if (obvAppOpen()) renderOblivionPanels(); }, 'minhas ilusões');
+    watch(query(collection(db, 'oblivion_blackmail_keys'), where('holder', '==', uid)), (s) => obvOnBlackmailKeys(s, quiet), 'chaves dos ultimatos');
+    watch(obvBlackmailRef(uid), (s) => { obvUI.myBlackmail = s.exists() ? { id: s.id, ...(s.data() || {}) } : null; obvRenderInbox(); }, 'meu ultimato');
     watch(obvReplicaRef(uid), (s) => { obvUI.replica = s.exists() ? (s.data() || {}) : null; obvRenderInbox(); if (obvAppOpen()) renderOblivionPanels(); }, 'réplica');
     obvUI.inboxTimer = setInterval(() => {   // o que já venceu some da tela
         if (obvEyesShared().length !== (obvUI.shared || []).length) obvRenderInbox();
-        if (obvAppOpen() && (obvUI.eyes || []).length) renderOblivionPanels();
+        if (obvAppOpen() && ((obvUI.eyes || []).length || (obvUI.blackmails || []).length || (obvUI.myIllusions || []).length)) renderOblivionPanels();
+        if (obvUI.myBlackmail || (obvUI.blackmails || []).length || (obvUI.myIllusions || []).length) obvRenderInbox();
+        void obvBlackmailSweep();   // 4h: o prazo passou sem pagamento?
     }, 30000);
 }
 function obvUnwatchInbox() {
@@ -8776,6 +9122,11 @@ function obvUnwatchInbox() {
     obvUI.eyes = []; obvUI.shared = []; obvUI.keys = []; obvUI.myChannels = []; obvUI.channels = []; obvUI.inboxReady = false; obvUI.openEyes = null;
     obvUI.marks = []; obvUI.myMark = null; obvUI.replica = null; obvUI.popupSource = 'holder';
     obvUI.users = null; obvUI.lastTarget = {}; obvUI.popTarget = ''; obvUI.popInv = null; obvUI.popData = null;   // a lista de pessoas é de quem está na conta
+    obvUI.illusions = {}; obvUI.myIllusion = null; obvUI.myIllusions = []; obvUI.blackmails = []; obvUI.myBlackmail = null; obvUI.leaking = false; obvUI.illusionDismissed = false;
+    obvUI.leakRetryAt = {}; obvUI.sweptAt = 0;
+    for (const u of obvBmUnsubs.values()) { try { u(); } catch { /* segue */ } }
+    obvBmUnsubs.clear();
+    obvIllusionHide();
     obvChanCloseModal();
     closeModal('obv-eyes-modal');
     closeModal('obv-pause-modal');
@@ -8803,6 +9154,18 @@ function obvRenderInbox() {
     }
     const copy = obvUI.replica?.copy;
     if (copy && OBV.MECHANISM_BY_HOUR[copy.hour]) cards.push(`<div class="obv-card"><div class="obv-card-main"><strong>🛡️ Réplica — cópia guardada</strong><small>${copy.hour}h ${escapeHtml(OBV.MECHANISM_BY_HOUR[copy.hour].name)}${copy.fromName ? ` (de ${escapeHtml(copy.fromName)})` : ''}. Um uso, de graça.</small></div><button class="chip-btn accent" data-obv-copy-use>Usar</button></div>`);
+    const bm = obvUI.myBlackmail;
+    if (obvBlackmailOpen(bm)) {
+        const enough = (Number(economyState?.gold) || 0) >= bm.price;
+        cards.push(`<div class="obv-card"><div class="obv-card-main"><strong>⏱️ Ultimato do Relógio de Bolso</strong><small>Pague ${escapeHtml(fmtGold(bm.price))} até ${escapeHtml(obvFmtTime(bm.untilMs))} ou tudo de você será publicado no feed: mensagens, extrato, posts e baú. Você não sabe quem mandou.${enough ? '' : ' Você não tem gold suficiente.'}</small></div><button class="chip-btn accent" data-obv-bm-pay${enough ? '' : ' disabled'}>Pagar</button></div>`);
+    }
+    if (!obvIsHolder()) {   // quem montou com uma hora emprestada cuida daqui
+        for (const b of obvUI.blackmails || []) {
+            if (b.status === 'paid') cards.push(`<div class="obv-card"><div class="obv-card-main"><strong>🕵️ Ultimato pago — ${escapeHtml(b.targetName || 'alguém')}</strong><small>${escapeHtml(fmtGold(b.price))}${(Number(b.escrow) || 0) > 0 ? ' — guardado até o app abrir' : ' — já recebido'}</small></div></div>`);
+            else if (obvBlackmailOpen(b)) cards.push(`<div class="obv-card"><div class="obv-card-main"><strong>🕵️ Seu ultimato — ${escapeHtml(b.targetName || 'alguém')}</strong><small>${escapeHtml(fmtGold(b.price))} até ${escapeHtml(obvFmtTime(b.untilMs))}</small></div><button class="chip-btn" data-obv-bm-end="${escapeHtml(b.target)}">Cancelar</button></div>`);
+        }
+        for (const il of obvUI.myIllusions || []) cards.push(`<div class="obv-card"><div class="obv-card-main"><strong>🪄 Sua ilusão — ${escapeHtml(il.targetName || 'alguém')}</strong><small>como "${escapeHtml(obvIllusionOf(il.target)?.name || '…')}"</small></div><button class="chip-btn" data-obv-il-end="${escapeHtml(il.target)}">Desfazer</button></div>`);
+    }
     for (const e of obvEyesShared()) cards.push(`<div class="obv-card"><div class="obv-card-main"><strong>👁️ Olhos em você</strong><small>Você pode ver tudo de ${escapeHtml(e.targetName || 'alguém')} até ${escapeHtml(obvFmtTime(e.untilMs))}.</small></div><button class="chip-btn accent" data-obv-eyes-open="${escapeHtml(e.target)}">Ver</button></div>`);
     box.innerHTML = cards.join('');
 }
@@ -8901,6 +9264,7 @@ function startOblivionTick() {
    por minuto. Aos 60, desfeito. */
 async function oblivionTickOnce() {
     if (!OBV || !currentUser || document.visibilityState !== 'visible') return;   // app fechado: o tempo congela
+    void obvBlackmailSweep();   // 4h: o prazo passou sem pagamento? (vale para qualquer conta, não só para o portador)
     const s = oblivionNow();
     if (!s) return;
     const now = Date.now();
@@ -8965,6 +9329,12 @@ function obvActiveHTML() {
         const when = obvReplicaLive(rp) ? `ativa até ${escapeHtml(obvFmtTime(rp.untilMs))}` : 'encerrada';
         rows.push(`<div class="obv-row"><div class="obv-row-main"><strong>🛡️ Réplica — ${when}</strong><small>${copy ? `cópia guardada: ${copy.hour}h ${escapeHtml(OBV.MECHANISM_BY_HOUR[copy.hour].name)}${copy.fromName ? ` (de ${escapeHtml(copy.fromName)})` : ''}` : 'nenhuma cópia guardada'}</small></div>${copy ? '<button class="chip-btn" data-obv-copy-use>Usar cópia</button>' : ''}</div>`);
     }
+    for (const b of obvUI.blackmails || []) {
+        if (obvBlackmailOpen(b)) rows.push(`<div class="obv-row"><div class="obv-row-main"><strong>🕵️ Chantagem — ${escapeHtml(b.targetName || 'alguém')}</strong><small>${escapeHtml(fmtGold(b.price))} até ${escapeHtml(obvFmtTime(b.untilMs))}</small></div><button class="chip-btn" data-obv-bm-end="${escapeHtml(b.target)}">Cancelar</button></div>`);
+        else if (b.status === 'paid') rows.push(`<div class="obv-row obv-row-off"><div class="obv-row-main"><strong>🕵️ Chantagem — ${escapeHtml(b.targetName || 'alguém')}</strong><small>pago: ${escapeHtml(fmtGold(b.price))}${(Number(b.escrow) || 0) > 0 ? ' (guardado)' : ''}</small></div></div>`);
+        else rows.push(`<div class="obv-row obv-row-off"><div class="obv-row-main"><strong>🕵️ Chantagem — ${escapeHtml(b.targetName || 'alguém')}</strong><small>prazo vencido — publicando o vazamento…</small></div></div>`);
+    }
+    for (const il of obvUI.myIllusions || []) rows.push(`<div class="obv-row"><div class="obv-row-main"><strong>🪄 Ilusão — ${escapeHtml(il.targetName || 'alguém')}</strong><small>como "${escapeHtml(obvIllusionOf(il.target)?.name || '…')}"</small></div><button class="chip-btn" data-obv-il-end="${escapeHtml(il.target)}">Desfazer</button></div>`);
     if (obvPauseLive(obvUI.pause) && obvUI.pause.holder === currentUser.uid) rows.push(`<div class="obv-row"><div class="obv-row-main"><strong>⏸️ Pausa</strong><small>o app está congelado para os outros · acaba em <span id="obv-pause-left">${obvFmtClock(obvUI.pause.untilMs - Date.now())}</span></small></div><button class="chip-btn" data-obv-pause-open>Transferir</button></div>`);
     for (const c of obvUI.myChannels || []) rows.push(`<div class="obv-row"><div class="obv-row-main"><strong>💬 Comunicação — ${escapeHtml(c.targetName)}</strong><small>espaço reservado</small></div><button class="chip-btn" data-obv-chan-open="${escapeHtml(c.id)}">Abrir</button><button class="chip-btn" data-obv-chan-end="${escapeHtml(c.id)}">Desfazer</button></div>`);
     return rows.length ? `<h3 class="eco-h3">Ativos agora</h3>${rows.join('')}` : '';
@@ -9052,6 +9422,23 @@ function obvExtraOptions(hour) {
         if (obvReplicaLive(obvUI.replica)) return '<p class="obv-pop-warn">A Réplica já está valendo.</p>';
         return note('Por 1 h, o último poder usado contra você é anulado e fica guardado para um uso grátis. Uma cópia por vez.');
     }
+    if (hour === 4) {
+        return `<label class="obv-label">Preço (gold)<input type="number" id="obv-bm-price" class="obv-number" min="1" max="${OBV.CHANT_MAX_GOLD}" value="500" inputmode="numeric"></label>`
+            + `<label class="obv-label">Prazo em minutos (de 5 a 1440)<input type="number" id="obv-bm-min" class="obv-number" min="5" max="1440" value="60" inputmode="numeric"></label>`
+            + note('Ela recebe um ultimato sem saber quem mandou. Se pagar, está resolvido e o gold fica guardado para você (cai na sua conta assim que o app abrir). Se não pagar até o prazo, mensagens, extrato, posts e baú dela são publicados no feed em nome do Relógio de Bolso. Você pode cancelar antes do prazo.');
+    }
+    if (hour === 6) {
+        if (!obvUI.popTarget) return note('Escolha a pessoa que vai ver o app falso.');
+        const t = (obvUI.users || []).find((u) => u.uid === obvUI.popTarget);
+        const items = ECO ? ECO.ALL_MATERIALS.filter((m) => !OBV.isUnique(m.id) && !m.unique) : [];
+        return `<label class="obv-label">Nome que a ilusão mostra<input type="text" id="obv-il-name" class="obv-text" maxlength="${OBV.ILLUSION_NAME_MAX}" value="${escapeHtml(t?.name || '')}"></label>`
+            + `<label class="obv-label">Foto (link, opcional)<input type="text" id="obv-il-avatar" class="obv-text" maxlength="300" placeholder="https://…"></label>`
+            + `<label class="obv-label">Gold<input type="number" id="obv-il-gold" class="obv-number" min="0" value="0" inputmode="numeric"></label>`
+            + `<h4 class="obv-h4">Baú</h4><div class="obv-picks obv-il-inv">${items.map((m) => `<label class="obv-pick"><span>${m.emoji} ${escapeHtml(m.name)}</span><input type="number" min="0" max="${OBV.ILLUSION_QTY_MAX}" value="0" inputmode="numeric" data-obv-pick="${escapeHtml(m.id)}"></label>`).join('')}</div>`
+            + `<label class="obv-label">Posts (um por linha)<textarea id="obv-il-posts" class="obv-textarea" rows="3" maxlength="1500" placeholder="O que a ilusão mostra que ela postou…"></textarea></label>`
+            + `<label class="obv-label">Mensagens (uma por linha, "quem: texto")<textarea id="obv-il-msgs" class="obv-textarea" rows="3" maxlength="1500" placeholder="Bia: adorei seu post!"></textarea></label>`
+            + note('Todos veem a ilusão, inclusive ela: nome, foto, posts e uma vitrine de gold e baú no perfil; as mensagens e o app inteiro só ela vê. Não tem prazo: dura até você desfazer ou até ela tentar usar algo que a ilusão mostra.');
+    }
     if (hour === 5) {
         if (obvPauseLive(obvUI.pause)) return '<p class="obv-pop-warn">A pausa já está valendo.</p>';
         return note('Por 5 min o app congela para todo mundo, menos para você. Enquanto isso, transfira gold e itens entre as contas pelo painel "Ativos agora". Ninguém fica sabendo quem foi.');
@@ -9079,6 +9466,13 @@ function obvReadSelection() {
     return {
         userUid: v('#obv-user') || '',
         userUid2: v('#obv-user2') || '',
+        price: Math.floor(Number(v('#obv-bm-price')) || 0),
+        minutes: Math.floor(Number(v('#obv-bm-min')) || 0),
+        ilName: v('#obv-il-name') || '',
+        ilAvatar: v('#obv-il-avatar') || '',
+        ilGold: Math.floor(Number(v('#obv-il-gold')) || 0),
+        ilPosts: v('#obv-il-posts') || '',
+        ilMsgs: v('#obv-il-msgs') || '',
         hour: Math.floor(Number(v('#obv-hour')) || 0),
         text: v('#obv-first-text') || '',
         picks: $$('[data-obv-pick]').map((el) => ({ id: el.dataset.obvPick, qty: Math.floor(Number(el.value) || 0) })).filter((p) => p.qty > 0),
@@ -9126,7 +9520,7 @@ async function obvRenderOptions(hour) {
     if (hour === 7) await obvLoadTargetInv(obvUI.popTarget);
     if (hour === 8) await obvLoadOriginData(obvUI.popTarget);
     const box = $('#obv-pop-options');
-    if (box) { box.classList.toggle('obv-pop-scroll', hour === 8); box.innerHTML = obvOptionsHTML(hour); }
+    if (box) { box.classList.toggle('obv-pop-scroll', hour === 8 || hour === 6); box.innerHTML = obvOptionsHTML(hour); }
     const cost = $('#obv-pop-cost');
     if (cost) cost.textContent = obvCostLine(hour, obvUI.popupSource);
     const ok = $('#obv-pop-ok');
@@ -9170,6 +9564,15 @@ document.addEventListener('click', (e) => {
     if (chanEndBtn) { void obvChanEnd(chanEndBtn.dataset.obvChanEnd); return; }
     if (t.closest?.('[data-close-modal="obv-chan-modal"]')) obvChanCloseModal();
     if (t.closest?.('[data-obv-pause-open]')) { void obvPauseOpen(); return; }
+    if (t.closest?.('[data-obv-bm-pay]')) { void obvBlackmailPay(); return; }
+    const bmEndBtn = t.closest?.('[data-obv-bm-end]');
+    if (bmEndBtn) { void obvBlackmailEnd(bmEndBtn.dataset.obvBmEnd); return; }
+    const ilEndBtn = t.closest?.('[data-obv-il-end]');
+    if (ilEndBtn) { void obvIllusionEnd(ilEndBtn.dataset.obvIlEnd); return; }
+    if (t.closest?.('#obv-fake-close')) { obvUI.illusionDismissed = true; obvIllusionHide(); return; }   // 6h: fechar não é usar
+    if (t.closest?.('#obv-illusion-app')) { void obvIllusionBreak(); return; }   // 6h: ela tentou usar algo da ilusão
+    const fakePost = t.closest?.('[data-obv-fake-post]');
+    if (fakePost && fakePost.dataset.obvFakePost === currentUser?.uid) void obvIllusionBreak();   // 6h: ela tocou num post da ilusão
     if (t.closest?.('[data-obv-mark-use]')) { if (obvUI.myMark) void openOblivionPopup(obvUI.myMark.hour, 'mark'); return; }
     if (t.closest?.('[data-obv-copy-use]')) { const c = obvUI.replica?.copy; if (c) void openOblivionPopup(c.hour, 'copy'); return; }
     const markEndBtn = t.closest?.('[data-obv-mark-end]');

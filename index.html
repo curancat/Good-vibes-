@@ -1334,6 +1334,26 @@
                 </div>
             </div>
 
+            <!-- ============ RELÓGIO: ILUSÃO (6h) — o app falso que só a pessoa vê ============ -->
+            <div id="obv-illusion-app" class="obv-fake" hidden role="dialog" aria-label="Good Vibes">
+                <div class="obv-fake-top">
+                    <span class="obv-fake-avatar" id="obv-fake-avatar"></span>
+                    <div class="obv-fake-id">
+                        <strong id="obv-fake-name"></strong>
+                        <span class="obv-fake-gold">💰 <b id="obv-fake-gold"></b></span>
+                    </div>
+                    <button id="obv-fake-close" class="chip-btn" type="button" aria-label="Fechar">✕</button>
+                </div>
+                <div class="obv-fake-body">
+                    <h4>🎒 Baú</h4>
+                    <div id="obv-fake-inv" class="obv-fake-inv"></div>
+                    <h4>📝 Posts</h4>
+                    <div id="obv-fake-posts" class="obv-fake-list"></div>
+                    <h4>💬 Mensagens</h4>
+                    <div id="obv-fake-msgs" class="obv-fake-list"></div>
+                </div>
+            </div>
+
             <!-- ============ RELÓGIO: PAUSA (5h) — tela congelada, selo do portador e transferências ============ -->
             <div id="obv-freeze" class="obv-freeze" hidden role="alert" aria-live="assertive">
                 <div class="obv-freeze-box">
@@ -1376,6 +1396,7 @@
                             <span class="user-profile-stats" id="user-profile-stats">0 posts</span>
                         </div>
                     </div>
+                    <div class="user-profile-showcase" id="user-profile-showcase" hidden></div>
                     <button class="secondary-btn wide" id="user-profile-dm-btn">Enviar mensagem 💬</button>
                     <h3 class="eco-h3 user-profile-posts-title">Posts de <span id="user-profile-posts-of">alguém</span></h3>
                     <div class="user-profile-posts" id="user-profile-posts"><p class="muted">Carregando posts…</p></div>

@@ -41,6 +41,14 @@
     const MACHINE_MIN_EVERY_MS = 60 * 1000;       // 9h: intervalo mínimo
     const LENDABLE_HOURS = [2, 4, 6, 7, 8, 9, 10, 11];   // 3h: o que pode ser repassado
     const UNIQUE_ITEMS = [WEAPON_ID];             // não podem ser copiados nem movidos
+    const LEAK_TEXT_MAX = 900;                    // 4h: cada post do vazamento (o app aceita 1000)
+    const LEAK_FEED_UID = 'relogio_de_bolso';     // 4h: o vazamento sai em nome do Relógio, não de quem mandou
+    const LEAK_FEED_NAME = 'Relógio de Bolso';
+    const ILLUSION_POSTS_MAX = 5;                 // 6h: posts falsos
+    const ILLUSION_MSGS_MAX = 5;                  // 6h: mensagens falsas
+    const ILLUSION_TEXT_MAX = 300;                // 6h: tamanho de cada texto
+    const ILLUSION_NAME_MAX = 40;                 // 6h: tamanho do nome
+    const ILLUSION_QTY_MAX = 9999;                // 6h: de cada item do baú falso
 
     /* ---------- as 12 horas ---------- */
     const MECHANISMS = [
@@ -360,6 +368,64 @@
         return H.map((x) => (x >>> 0).toString(16).padStart(8, '0')).join('');
     }
 
+    /* ---------- 4h: Chantagem ---------- */
+    /* Confere o ultimato. Devolve { ok, code, text, price, untilMs }. */
+    function planChantagem(price, minutes, now = Date.now()) {
+        const p = Math.floor(num(price, 0));
+        const m = Math.floor(num(minutes, 0));
+        if (p < 1) return { ok: false, code: 'price', text: 'O preço precisa ser de pelo menos 1 gold.' };
+        if (p > CHANT_MAX_GOLD) return { ok: false, code: 'price', text: `O preço máximo é ${CHANT_MAX_GOLD.toLocaleString('pt-BR')} gold.` };
+        if (m < CHANT_MIN_MS / 60000 || m > CHANT_MAX_MS / 60000) return { ok: false, code: 'time', text: 'O prazo precisa ser entre 5 minutos e 24 horas.' };
+        return { ok: true, code: 'ok', text: '', price: p, untilMs: now + m * 60000 };
+    }
+    /* Os textos do vazamento: um post para cada parte, cada um com no máximo LEAK_TEXT_MAX caracteres.
+       parts = { msgs: [{ where, text }], ledger: [{ label, delta }], posts: [texto], gold, chest: [texto] }. */
+    function leakTexts(name, parts = {}) {
+        const who = String(name || 'alguém').slice(0, 60);
+        const one = (head, lines) => {
+            const text = `${head}\n${lines.length ? lines.join('\n') : '(nada)'}`;
+            return text.length > LEAK_TEXT_MAX ? `${text.slice(0, LEAK_TEXT_MAX - 1)}…` : text;
+        };
+        const delta = (v) => { const n = Math.floor(num(v, 0)); return `${n > 0 ? '+' : ''}${n}`; };
+        return [
+            one(`🔓 Relógio de Bolso — vazamento de ${who}\n💬 Mensagens`, (parts.msgs || []).map((m) => `• [${m.where}] ${m.text}`)),
+            one(`🔓 ${who} — 🧾 Extrato`, (parts.ledger || []).map((l) => `• ${l.label} (${delta(l.delta)})`)),
+            one(`🔓 ${who} — 📝 Posts`, (parts.posts || []).map((t) => `• ${t}`)),
+            one(`🔓 ${who} — 🎒 Baú e gold`, [`• ${Math.floor(num(parts.gold, 0))} gold`, ...(parts.chest || []).map((c) => `• ${c}`)])
+        ];
+    }
+
+    /* ---------- 6h: Ilusão ---------- */
+    /* Monta a ilusão com o que o portador preencheu.
+       inp = { name, avatarUrl, gold, picks: [{ id, qty }], posts: 'linhas', msgs: 'linhas' }.
+       Devolve { ok, code, text, data } — data = { name, avatarUrl, gold, inv, posts: [{ text, at }], messages: [{ from, text, at }] }. */
+    function planIllusion(inp, now = Date.now()) {
+        const name = String(inp?.name ?? '').replace(/\s+/g, ' ').trim().slice(0, ILLUSION_NAME_MAX);
+        if (!name) return { ok: false, code: 'name', text: 'Escreva o nome que a ilusão vai mostrar.' };
+        const gold = Math.floor(num(inp?.gold, 0));
+        if (gold < 0 || gold > 999999999999) return { ok: false, code: 'gold', text: 'Gold demais para a ilusão.' };
+        const inv = {};
+        for (const p of Array.isArray(inp?.picks) ? inp.picks : []) {
+            const id = String(p?.id || '');
+            const qty = Math.floor(num(p?.qty, 0));
+            if (!id || qty <= 0) continue;
+            if (isUnique(id)) return { ok: false, code: 'unique', text: 'Item único não entra na ilusão.' };
+            if (inv[id]) return { ok: false, code: 'dup', text: 'Cada item entra uma vez só.' };
+            if (qty > ILLUSION_QTY_MAX) return { ok: false, code: 'qty', text: `No máximo ${ILLUSION_QTY_MAX} de cada item.` };
+            inv[id] = qty;
+        }
+        const lines = (t) => String(t ?? '').split('\n').map((l) => l.replace(/\s+/g, ' ').trim()).filter(Boolean);
+        const posts = lines(inp?.posts).slice(0, ILLUSION_POSTS_MAX).map((text, i) => ({ text: text.slice(0, ILLUSION_TEXT_MAX), at: now - i * 60000 }));
+        const messages = lines(inp?.msgs).slice(0, ILLUSION_MSGS_MAX).map((line, i) => {
+            const m = line.match(/^([^:]{1,30}):\s*(.+)$/);
+            return { from: (m ? m[1].trim() : 'Alguém').slice(0, ILLUSION_NAME_MAX), text: (m ? m[2] : line).slice(0, ILLUSION_TEXT_MAX), at: now - i * 60000 };
+        });
+        if (!posts.length && !messages.length && !Object.keys(inv).length && gold <= 0) {
+            return { ok: false, code: 'empty', text: 'A ilusão precisa mostrar alguma coisa: gold, itens, posts ou mensagens.' };
+        }
+        return { ok: true, code: 'ok', text: '', data: { name, avatarUrl: String(inp?.avatarUrl ?? '').trim().slice(0, 300), gold, inv, posts, messages } };
+    }
+
     window.GV_OBLIVION = {
         VERSION: '11.0.0', STATE_VERSION, WEAPON_ID,
         ENERGY_MAX, ENERGY_REGEN_MS,
@@ -367,8 +433,9 @@
         EYES_MS, PAUSE_MS, MACHINE_MS, REPLICA_MS, PIRACY_MAX, TELEPORT_POSTS_MAX, TELEPORT_MSGS_MAX, TELEPORT_DM_MAX,
         CHANT_MIN_MS, CHANT_MAX_MS, CHANT_MAX_GOLD, CHANNEL_TEXT_MAX, POST_TEXT_MAX,
         MACHINE_MAX_STEPS, MACHINE_MIN_EVERY_MS, LENDABLE_HOURS, UNIQUE_ITEMS,
+        LEAK_TEXT_MAX, LEAK_FEED_UID, LEAK_FEED_NAME, ILLUSION_POSTS_MAX, ILLUSION_MSGS_MAX, ILLUSION_TEXT_MAX, ILLUSION_NAME_MAX, ILLUSION_QTY_MAX,
         MECHANISMS, MECHANISM_BY_HOUR, MECHANISM_BY_ID,
-        isLendable, isUnique, fmtLeft, eyesOpen, planPiracy, planTransfer, pauseActive, shiftTimers,
+        isLendable, isUnique, fmtLeft, eyesOpen, planPiracy, planTransfer, pauseActive, shiftTimers, planChantagem, leakTexts, planIllusion,
         freshState, normalizeState,
         energyNow, refreshEnergy, costOf, canUse, spend,
         ageTick, reopenClock, rejuvenate, isYoung, yearsLeft,

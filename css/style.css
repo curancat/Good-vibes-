@@ -2461,3 +2461,27 @@ body.obv-frozen { overflow: hidden; }
 .obv-mark-box .obv-h3 { margin: 0 0 6px; }
 .obv-mark-box .obv-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
 .obv-mark-box .obv-select { flex: 1; min-width: 160px; }
+
+/* v11 etapa 5: Ilusão (6h) e Chantagem (4h) */
+.obv-text { width: 100%; padding: 7px 9px; border-radius: 10px; border: 1px solid rgba(125,211,252,.35); background: rgba(15,23,42,.6); color: inherit; font: inherit; font-size: 13px; }
+.obv-fake { position: fixed; inset: 0; z-index: 8000; display: flex; flex-direction: column; overflow-y: auto; background: var(--window-bg, #0e1226); color: var(--text-color, #eef1ff); }
+.obv-fake-top { display: flex; align-items: center; gap: 12px; padding: 14px 16px; border-bottom: 1px solid var(--border-color); background: linear-gradient(135deg, rgba(244,63,94,.28), rgba(139,92,246,.28), rgba(6,182,212,.28)); }
+.obv-fake-avatar { position: relative; flex: none; width: 52px; height: 52px; border-radius: 50%; overflow: hidden; display: inline-flex; align-items: center; justify-content: center; background: linear-gradient(135deg, var(--primary-color), var(--pix-color)); color: #fff; font-weight: 800; }
+.obv-fake-avatar img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.obv-fake-id { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.obv-fake-id strong { font-size: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.obv-fake-gold { font-size: 13px; color: #fbbf24; }
+.obv-fake-body { width: 100%; max-width: 640px; margin: 0 auto; padding: 14px 16px 28px; display: flex; flex-direction: column; gap: 6px; }
+.obv-fake-body h4 { margin: 10px 0 2px; font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--text-muted); }
+.obv-fake-inv { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 6px; }
+.obv-fake-list { display: flex; flex-direction: column; gap: 6px; }
+.obv-fake-item, .obv-fake-post, .obv-fake-msg { display: flex; align-items: center; gap: 8px; width: 100%; padding: 9px 10px; border-radius: 12px; border: 1px solid var(--border-color); background: var(--card-bg); color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.obv-fake-item b { margin-left: auto; }
+.obv-fake-post, .obv-fake-msg { flex-direction: column; align-items: flex-start; gap: 2px; }
+.obv-fake-post small { font-size: 10.5px; color: var(--text-muted); }
+.obv-fake-msg b { font-size: 12px; color: #7dd3fc; }
+.obv-fake-empty { margin: 0; font-size: 12px; color: var(--text-muted); }
+.user-profile-showcase { display: flex; flex-direction: column; gap: 6px; margin: 10px 0 2px; }
+.upm-gold { font-size: 13px; color: #fbbf24; }
+.upm-chips { display: flex; flex-wrap: wrap; gap: 5px; }
+.upm-chip { padding: 3px 8px; border-radius: 999px; border: 1px solid rgba(125,211,252,.25); background: rgba(15,23,42,.5); font-size: 11px; }

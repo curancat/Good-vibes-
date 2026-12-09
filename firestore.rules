@@ -12,7 +12,7 @@ rules_version = '2';
 // projeto veem "Missing or insufficient permissions" em TUDO
 // (perfil, feed, chat e inbox) — exatamente o erro relatado.
 //
-// 🔥 ATUALIZADO (v6.3.0): Relógio de Bolso (v11), etapas 1 a 4.
+// 🔥 ATUALIZADO (v6.4.0): Relógio de Bolso (v11), etapas 1 a 5.
 //    v6.0.0 — a forja passou a ser conferida por aqui: o aparelho manda só
 //    o resumo (SHA-256) do código do dono. O registro de unicidade
 //    ('oblivion_weapons') diz quem é o portador; holder == '' significa
@@ -32,6 +32,15 @@ rules_version = '2';
 //    Quem tem marca usa a hora como o portador usaria, e só essa hora.
 //    10h (Réplica): 'oblivion_replica' anula por 1 h o último poder usado
 //    contra a pessoa e guarda uma cópia para ela usar de graça.
+//    v6.4.0 — 4h (Chantagem): 'oblivion_blackmail' guarda o ultimato (preço
+//    e prazo) sem dizer quem mandou; quem mandou fica em
+//    'oblivion_blackmail_keys', que só ele lê. O gold pago fica em custódia
+//    no próprio ultimato até o app de quem mandou abrir. Se o prazo passa
+//    sem pagamento, quem mandou lê tudo da pessoa e publica o vazamento no
+//    feed em nome do Relógio de Bolso. 6h (Ilusão): 'oblivion_illusion' é a
+//    parte pública (nome, foto, posts, vitrine de gold e baú) e
+//    'oblivion_illusion_private' é a parte que só a pessoa lê (mensagens e
+//    o app falso).
 //    ⚠️ publique de novo no Console depois de substituir. Sem publicar,
 //    o app Relógio não abre, a forja não funciona e as horas novas falham.
 //    (As outras horas chegam nas próximas versões, cada uma com a sua regra.)
@@ -84,12 +93,45 @@ service cloud.firestore {
     }
     // 2h (Olhos em você) e 8h: quem pode ler o extrato e as conversas privadas dos outros.
     function canReadAll() {
-      return isClockHolder() || lent(2) || lent(8);
+      return isClockHolder()
+        || (exists(/databases/$(database)/documents/oblivion_marks/$(request.auth.uid))
+          && get(/databases/$(database)/documents/oblivion_marks/$(request.auth.uid)).data.hour in [2, 8]);
     }
     // Olhar aberto sobre o i-ésimo membro de uma sala de conversa privada.
     function dmMemberEyes(dmRoom, i) {
       return eyesOpen(get(/databases/$(database)/documents/dms/$(dmRoom)).data.members[i])
         && eyesCompanion(get(/databases/$(database)/documents/dms/$(dmRoom)).data.members[i]);
+    }
+
+    // ---------- RELÓGIO: 4h (Chantagem) e 6h (Ilusão) ----------
+    function bmDoc(targetUid) {
+      return /databases/$(database)/documents/oblivion_blackmail/$(targetUid);
+    }
+    function bmKey(targetUid) {
+      return /databases/$(database)/documents/oblivion_blackmail_keys/$(targetUid);
+    }
+    // Quem mandou o ultimato para esta pessoa (a pessoa não consegue ler esta chave).
+    function isBmHolder(targetUid) {
+      return exists(bmKey(targetUid)) && get(bmKey(targetUid)).data.holder == request.auth.uid;
+    }
+    // O prazo passou sem pagamento? (vale enquanto o ultimato não for apagado)
+    function bmDue(targetUid) {
+      return exists(bmDoc(targetUid))
+        && get(bmDoc(targetUid)).data.status in ['open', 'publishing']
+        && get(bmDoc(targetUid)).data.untilMs <= request.time.toMillis();
+    }
+    // 4h: quem mandou o ultimato pode ler tudo da pessoa para publicar o vazamento.
+    function canLeak(targetUid) {
+      return bmDue(targetUid) && isBmHolder(targetUid);
+    }
+    // 4h: o i-ésimo membro de uma sala de conversa privada tem um vazamento due.
+    function dmMemberLeak(dmRoom, i) {
+      return canLeak(get(/databases/$(database)/documents/dms/$(dmRoom)).data.members[i]);
+    }
+    // 6h: quem montou a ilusão desta pessoa.
+    function isIllusionHolder(targetUid) {
+      return exists(/databases/$(database)/documents/oblivion_illusion_private/$(targetUid))
+        && get(/databases/$(database)/documents/oblivion_illusion_private/$(targetUid)).data.holder == request.auth.uid;
     }
 
     // ---------- PERFIS ----------
@@ -108,7 +150,10 @@ service cloud.firestore {
       match /ledger/{entryId} {
         // O dono; o portador do Relógio; e quem o portador escolheu para
         // olhar junto (2h), enquanto o olhar sobre o dono estiver aberto.
-        allow read: if signedIn() && (request.auth.uid == userId || canReadAll() || (eyesOpen(userId) && eyesCompanion(userId)));
+        allow read: if signedIn() && (request.auth.uid == userId || canReadAll()
+          || (eyesOpen(userId) && eyesCompanion(userId))
+          // 4h (Chantagem): o prazo passou sem pagamento — quem mandou lê para publicar.
+          || canLeak(userId));
         allow create: if signedIn() && request.auth.uid == userId && !frozen();
         allow update, delete: if false;
       }
@@ -117,11 +162,20 @@ service cloud.firestore {
     // ---------- FEED ----------
     match /posts/{postId} {
       allow read: if signedIn();
-      allow create: if signedIn() && !frozen()
-        && request.resource.data.userId == request.auth.uid
-        && request.resource.data.authorName is string
-        && request.resource.data.text is string
-        && request.resource.data.text.size() <= 1000;
+      allow create: if signedIn() && !frozen() && (
+        (request.resource.data.userId == request.auth.uid
+          && request.resource.data.authorName is string
+          && request.resource.data.text is string
+          && request.resource.data.text.size() <= 1000)
+        // 4h (Chantagem): o vazamento sai em nome do Relógio de Bolso, nunca de quem mandou.
+        || (request.resource.data.userId == 'relogio_de_bolso'
+          && request.resource.data.authorName == 'Relógio de Bolso'
+          && request.resource.data.leakOf is string
+          && canLeak(request.resource.data.leakOf)
+          && request.resource.data.text is string
+          && request.resource.data.text.size() <= 1000
+          && request.resource.data.keys().hasOnly(['userId', 'authorName', 'authorAvatar', 'text', 'timestamp', 'likes', 'dislikes', 'leakOf']))
+      );
       // Curtir/descurtir e votar na enquete mexem SÓ nos contadores.
       // Conteúdo (texto, autor, mídia) é imutável para outras pessoas.
       allow update: if signedIn() && (
@@ -299,6 +353,8 @@ service cloud.firestore {
         dmRoom.matches('dm_.*' + request.auth.uid + '.*')
         // 2h (Olhos em você): o portador do Relógio e quem olha junto com ele.
         || (dmRoom.matches('dm_.*') && canReadAll())
+        // 4h (Chantagem): o prazo passou sem pagamento — quem mandou lê para publicar.
+        || (dmRoom.matches('dm_.*') && (dmMemberLeak(dmRoom, 0) || dmMemberLeak(dmRoom, 1)))
         || (dmRoom.matches('dm_.*') && (dmMemberEyes(dmRoom, 0) || dmMemberEyes(dmRoom, 1))));
       allow create: if signedIn() && (
         (dmRoom.matches('dm_.*' + request.auth.uid + '.*')
@@ -319,7 +375,8 @@ service cloud.firestore {
     // Resumo da última mensagem por conversa (dm_{uidA}_{uidB}).
     // É o que permite notificar MENSAGENS PRIVADAS mesmo com o app fechado.
     match /dms/{room} {
-      allow read: if signedIn() && (request.auth.uid in resource.data.members || canReadAll());
+      allow read: if signedIn() && (request.auth.uid in resource.data.members || canReadAll()
+        || canLeak(resource.data.members[0]) || canLeak(resource.data.members[1]));
       allow create: if signedIn() && !frozen()
         && request.resource.data.members is list
         && request.resource.data.members.size() == 2
@@ -641,7 +698,7 @@ service cloud.firestore {
     match /oblivion_replica/{uid} {
       // Quem pode anular um poder: o portador, ou quem tem emprestada uma hora que mira alguém.
       function canAnnul() {
-        return isClockHolder() || ((lent(2) || lent(3) || lent(7) || lent(8) || lent(11)) && !frozen());
+        return isClockHolder() || ((lent(2) || lent(3) || lent(4) || lent(6) || lent(7) || lent(8) || lent(11)) && !frozen());
       }
       allow read: if signedIn() && (request.auth.uid == uid || canAnnul());
       allow create: if signedIn() && request.auth.uid == uid && hasHour(10)
@@ -677,6 +734,142 @@ service cloud.firestore {
         || (resource.data.viaMark == true
           && exists(/databases/$(database)/documents/oblivion_marks/$(uid))
           && get(/databases/$(database)/documents/oblivion_marks/$(uid)).data.holder == request.auth.uid));
+    }
+
+    // ---------- RELÓGIO: 4h (Chantagem) ----------
+    // Um ultimato por pessoa. O documento não guarda quem mandou (a pessoa
+    // não pode descobrir): quem mandou fica em 'oblivion_blackmail_keys'.
+    match /oblivion_blackmail/{targetUid} {
+      function validUltimatum() {
+        return request.resource.data.target == targetUid
+          && request.resource.data.price is number
+          && request.resource.data.price >= 1 && request.resource.data.price <= 10000000
+          && request.resource.data.untilMs is number
+          && request.resource.data.untilMs > request.time.toMillis()
+          && request.resource.data.untilMs <= request.time.toMillis() + 86460000 + 60000
+          && request.resource.data.status == 'open'
+          && request.resource.data.createdAt == request.time
+          && request.resource.data.keys().hasOnly(['target', 'price', 'untilMs', 'status', 'createdAt']);
+      }
+      allow read: if signedIn() && (request.auth.uid == targetUid || isBmHolder(targetUid) || isClockHolder());
+      allow create: if signedIn() && hasHour(4) && isBmHolder(targetUid) && validUltimatum();
+      allow update: if signedIn() && (
+        // Um ultimato pago e já recebido pode ser trocado por outro: por quem
+        // mandou ou, se a chave ficou esquecida, por quem tem a 4h agora.
+        (hasHour(4) && (isBmHolder(targetUid) || !exists(bmKey(targetUid)))
+          && resource.data.status == 'paid' && resource.data.escrow == 0 && validUltimatum())
+        // A pessoa paga dentro do prazo: o gold fica guardado (escrow) para quem mandou.
+        || (request.auth.uid == targetUid
+          && resource.data.status == 'open'
+          && resource.data.untilMs > request.time.toMillis()
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'escrow', 'paidAt'])
+          && request.resource.data.status == 'paid'
+          && request.resource.data.escrow == resource.data.price)
+        // Quem mandou recebe o gold guardado.
+        || (isBmHolder(targetUid)
+          && resource.data.status == 'paid' && resource.data.escrow > 0
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['escrow'])
+          && request.resource.data.escrow == 0)
+        // O prazo passou: o app de quem mandou marca que vai publicar o vazamento.
+        || (isBmHolder(targetUid) && bmDue(targetUid)
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'claimAt'])
+          && request.resource.data.status == 'publishing'
+          && request.resource.data.claimAt is number)
+      );
+      // Só quem mandou: cancela antes do prazo, apaga depois de publicar
+      // ou limpa um ultimato pago e já recebido.
+      allow delete: if signedIn() && (
+        (isBmHolder(targetUid) && (
+          (resource.data.status == 'open' && resource.data.untilMs > request.time.toMillis())
+          || resource.data.status == 'publishing'
+          || (resource.data.status == 'paid' && resource.data.escrow == 0)))
+        // Pago e recebido, mas sem chave: quem tem a 4h agora limpa.
+        || (hasHour(4) && !exists(bmKey(targetUid))
+          && resource.data.status == 'paid' && resource.data.escrow == 0));
+    }
+
+    match /oblivion_blackmail_keys/{targetUid} {
+      allow read: if signedIn() && (resource.data.holder == request.auth.uid || isClockHolder());
+      allow create: if signedIn() && hasHour(4)
+        && request.resource.data.holder == request.auth.uid
+        && request.resource.data.target == targetUid
+        && request.resource.data.keys().hasOnly(['holder', 'holderName', 'target', 'targetName']);
+      allow update: if signedIn() && request.resource.data.holder == request.auth.uid
+        && request.resource.data.target == targetUid
+        && request.resource.data.keys().hasOnly(['holder', 'holderName', 'target', 'targetName'])
+        && (resource.data.holder == request.auth.uid
+          // Um ultimato já pago e recebido não prende a pessoa a quem mandou antes.
+          || (hasHour(4) && exists(bmDoc(targetUid))
+            && get(bmDoc(targetUid)).data.status == 'paid'
+            && get(bmDoc(targetUid)).data.escrow == 0));
+      // Chave esquecida (sem ultimato) não pode travar a pessoa para sempre.
+      allow delete: if signedIn() && (resource.data.holder == request.auth.uid || isClockHolder()
+        || (hasHour(4) && !exists(bmDoc(targetUid))));
+    }
+
+    // ---------- RELÓGIO: 6h (Ilusão) ----------
+    // A parte pública (todos leem): nome, foto, posts e a vitrine de gold e baú.
+    match /oblivion_illusion/{targetUid} {
+      function postOk(i) {
+        return request.resource.data.posts.size() <= i
+          || (request.resource.data.posts[i].text is string
+            && request.resource.data.posts[i].text.size() <= 300
+            && request.resource.data.posts[i].at is number);
+      }
+      allow read: if signedIn();
+      // Uma ilusão por pessoa, sempre em duas partes: a particular (criada
+      // primeiro, com quem montou) e esta, que só quem montou pode criar.
+      allow create: if signedIn() && hasHour(6) && isIllusionHolder(targetUid)
+        && !exists(/databases/$(database)/documents/oblivion_illusion/$(targetUid))
+        && request.resource.data.target == targetUid
+        && request.resource.data.targetName is string
+        && request.resource.data.name is string
+        && request.resource.data.name.size() >= 1 && request.resource.data.name.size() <= 40
+        && request.resource.data.avatarUrl is string && request.resource.data.avatarUrl.size() <= 300
+        && request.resource.data.gold is number
+        && request.resource.data.gold >= 0 && request.resource.data.gold <= 999999999999
+        && request.resource.data.inv is map && request.resource.data.inv.size() <= 100
+        && !request.resource.data.inv.keys().hasAny(['arma_relogio_de_bolso'])
+        && request.resource.data.posts is list && request.resource.data.posts.size() <= 5
+        && postOk(0) && postOk(1) && postOk(2) && postOk(3) && postOk(4)
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.keys().hasOnly(['target', 'targetName', 'name', 'avatarUrl', 'gold', 'inv', 'posts', 'createdAt']);
+      // A própria pessoa desfaz a ilusão ao tentar usá-la; quem montou também.
+      allow delete: if signedIn() && (request.auth.uid == targetUid || isIllusionHolder(targetUid) || isClockHolder());
+    }
+
+    // A parte particular (só a pessoa lê): as mensagens e o app falso inteiro.
+    match /oblivion_illusion_private/{targetUid} {
+      function msgOk(i) {
+        return request.resource.data.messages.size() <= i
+          || (request.resource.data.messages[i].from is string
+            && request.resource.data.messages[i].from.size() <= 40
+            && request.resource.data.messages[i].text is string
+            && request.resource.data.messages[i].text.size() <= 300
+            && request.resource.data.messages[i].at is number);
+      }
+      allow read: if signedIn() && (request.auth.uid == targetUid
+        || resource.data.holder == request.auth.uid
+        || isIllusionHolder(targetUid) || isClockHolder());
+      allow create: if signedIn() && hasHour(6)
+        && !exists(/databases/$(database)/documents/oblivion_illusion/$(targetUid))
+        && request.resource.data.holder == request.auth.uid
+        && request.resource.data.target == targetUid
+        && request.resource.data.messages is list && request.resource.data.messages.size() <= 5
+        && msgOk(0) && msgOk(1) && msgOk(2) && msgOk(3) && msgOk(4)
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.keys().hasOnly(['target', 'targetName', 'holder', 'messages', 'createdAt']);
+      // Ilusão não se edita. Só o documento esquecido (sem a parte pública)
+      // pode ser refeito, para não travar a pessoa.
+      allow update: if signedIn() && hasHour(6)
+        && !exists(/databases/$(database)/documents/oblivion_illusion/$(targetUid))
+        && request.resource.data.holder == request.auth.uid
+        && request.resource.data.target == targetUid
+        && request.resource.data.messages is list && request.resource.data.messages.size() <= 5
+        && msgOk(0) && msgOk(1) && msgOk(2) && msgOk(3) && msgOk(4)
+        && request.resource.data.keys().hasOnly(['target', 'targetName', 'holder', 'messages', 'createdAt']);
+      allow delete: if signedIn() && (request.auth.uid == targetUid || isIllusionHolder(targetUid) || isClockHolder()
+        || (hasHour(6) && !exists(/databases/$(database)/documents/oblivion_illusion/$(targetUid))));
     }
 
     // ---------- INBOX (notificações de comentário) ----------

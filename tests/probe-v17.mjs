@@ -1,4 +1,4 @@
-/* Probe v16 (v11.0.0 · etapa 4) — RELÓGIO DE BOLSO: a base + 2h, 3h, 5h, 7h, 8h, 10h e 11h
+/* Probe v17 (v11.0.0 · etapa 5) — RELÓGIO DE BOLSO: a base + 2h, 3h, 4h, 5h, 6h, 7h, 8h, 10h e 11h
    base: forja por código (conferida pelas regras), registro de unicidade, mostrador,
    energia 10 (+10 por hora), idade 20→60 (1 ano por minuto só com o app aberto),
    Rejuvenescer grátis, perda de tudo aos 60 e entrega do Relógio;
@@ -8,7 +8,12 @@
    escrevem e os tempos deles param);
    3h Repassar e 10h Réplica (regras v6.3.0 em miniatura: a pessoa marcada usa
    a hora com energia própria, que as regras não deixam encher; a Réplica
-   anula o poder usado contra ela e guarda uma cópia grátis).
+   anula o poder usado contra ela e guarda uma cópia grátis);
+   4h Chantagem e 6h Ilusão (regras v6.4.0 em miniatura: o ultimato não diz
+   quem mandou, o gold pago fica guardado até o app de quem mandou abrir e,
+   sem pagamento, o vazamento vai para o feed em nome do Relógio de Bolso;
+   a ilusão tem uma parte pública, que todos veem, e uma particular, que só
+   a pessoa vê, e acaba quando ela tenta usar algo que a ilusão mostra).
 
    O código do dono NÃO fica no repositório. Para testar a forja com o código
    certo, o probe lê de OBV_FORGE_CODE, de OBV_FORGE_CODE_FILE ou do arquivo
@@ -36,15 +41,16 @@ const hashInRules = (rules.match(/codeHash == '([0-9a-f]{64})'/) || [])[1] || ''
 // ---------- Firestore de mentira (em memória) ----------
 // Obs.: em código avaliado com eval, só declarações de FUNÇÃO ficam globais
 // (let/const ficam no escopo do eval). Por isso o teste só chama funções.
-// As regras v6.0.0, v6.1.0, v6.2.0 e v6.3.0 estão aqui em miniatura: leitura e escrita
+// As regras v6.0.0, v6.1.0, v6.2.0, v6.3.0 e v6.4.0 estão aqui em miniatura: leitura e escrita
 // passam pelo mesmo crivo do arquivo firestore.rules (coleções do Relógio,
 // extrato, conversas privadas, presentes, perfis, posts, chats e a pausa).
 const W = 'arma_relogio_de_bolso';
-const store = { users: {}, gifts: {}, market: {}, arena_matches: {}, oblivion_weapons: {}, posts: {}, chats_global: {}, chats_groups: {}, dms: {}, oblivion_eyes: {}, oblivion_channels: {}, oblivion_channel_keys: {}, oblivion_pause: {}, oblivion_marks: {}, oblivion_replica: {} };
+const store = { users: {}, gifts: {}, market: {}, arena_matches: {}, oblivion_weapons: {}, posts: {}, chats_global: {}, chats_groups: {}, dms: {}, oblivion_eyes: {}, oblivion_channels: {}, oblivion_channel_keys: {}, oblivion_pause: {}, oblivion_marks: {}, oblivion_replica: {}, oblivion_blackmail: {}, oblivion_blackmail_keys: {}, oblivion_illusion: {}, oblivion_illusion_private: {} };
 let rulesPublished = false;   // regras v6.0.0 publicadas? (sem elas, o registro não existe para o app)
 let rulesV61 = false;         // regras v6.1.0 publicadas? (Olhos em você, Comunicação)
 let rulesV62 = false;         // regras v6.2.0 publicadas? (Teletransporte, Pausa)
 let rulesV63 = false;         // regras v6.3.0 publicadas? (Repassar, Réplica)
+let rulesV64 = false;         // regras v6.4.0 publicadas? (Chantagem, Ilusão)
 const tms = (ms) => ({ toMillis: () => Date.now() + ms });
 js = js
   .replace(/import \{ initializeApp \}[^;]+;/, `const initializeApp = () => ({});`)
@@ -67,6 +73,7 @@ const UID = () => globalThis.__uid;
 const V61 = () => globalThis.__rulesV61;
 const V62 = () => globalThis.__rulesV62;
 const V63 = () => globalThis.__rulesV63;
+const V64 = () => globalThis.__rulesV64;
 const pauseNow = () => S().oblivion_pause.current;
 const frozen = () => { const p = pauseNow(); return V62() && !!p && p.untilMs > Date.now() && p.holder !== UID(); };
 const FAKE_AUTHOR_KEYS = ['userId', 'authorName', 'authorAvatar', 'authorCosmetics', 'authorCosmetic'];
@@ -76,25 +83,37 @@ const eyesCompanion = (t) => { const e = S().oblivion_eyes[t]; return !!e && e.c
 const keyHolder = (id) => { const k = S().oblivion_channel_keys[id]; return !!k && k.holder === UID(); };
 /* ---- v6.3.0: Repassar (marca) e Réplica ---- */
 const markOf = (uid) => S().oblivion_marks[uid];
-const lent = (hour) => V63() && !!markOf(UID()) && markOf(UID()).hour === hour;
+const lent = (hour) => (V63() || V64()) && !!markOf(UID()) && markOf(UID()).hour === hour;
 const hasHour = (hour) => (V63() ? (holderNow() || (lent(hour) && !frozen())) : holderNow());
 const canTeleport = () => hasHour(8);
 const canReadAll = () => (V63() ? (holderNow() || lent(2) || lent(8)) : holderNow());
-const canAnnul = () => V63() && (holderNow() || ((lent(2) || lent(3) || lent(7) || lent(8) || lent(11)) && !frozen()));
+const canAnnul = () => (V63() || V64()) && (holderNow() || ((lent(2) || lent(3) || lent(4) || lent(6) || lent(7) || lent(8) || lent(11)) && !frozen()));
 const only = (obj, allowed) => Object.keys(obj).every((k) => allowed.includes(k));
+/* ---- v6.4.0: Chantagem e Ilusão ---- */
+const bmOf = (t) => S().oblivion_blackmail[t];
+const bmKeyOf = (t) => S().oblivion_blackmail_keys[t];
+const isBmHolder = (t) => V64() && !!bmKeyOf(t) && bmKeyOf(t).holder === UID();
+const bmDue = (t) => { const b = bmOf(t); return V64() && !!b && ['open', 'publishing'].includes(b.status) && b.untilMs <= Date.now(); };
+const canLeak = (t) => bmDue(t) && isBmHolder(t);
+const illusionPriv = (t) => S().oblivion_illusion_private[t];
+const isIllusionHolder = (t) => V64() && !!illusionPriv(t) && illusionPriv(t).holder === UID();
 /* ---- leitura (regras v6.1.0) ---- */
 const canRead = (col, d, id) => {
   const uid = UID();
   if (col === 'oblivion_pause') return V62();
-  if (col.startsWith('users/') && col.endsWith('/ledger')) { const owner = col.split('/')[1]; return owner === uid || (V61() && (canReadAll() || (eyesOpen(owner) && eyesCompanion(owner)))); }
+  if (col.startsWith('users/') && col.endsWith('/ledger')) { const owner = col.split('/')[1]; return owner === uid || (V61() && (canReadAll() || (eyesOpen(owner) && eyesCompanion(owner)))) || canLeak(owner); }
   if (col === 'oblivion_eyes') return V61() && (d.holder === uid || d.companion === uid);
   if (col === 'oblivion_channels') return V61() && (d.target === uid || keyHolder(id));
   if (col === 'oblivion_channel_keys') return V61() && d.holder === uid;
   if (col.startsWith('oblivion_channels/') && col.endsWith('/messages')) { const cid = col.split('/')[1]; const ch = S().oblivion_channels[cid]; return V61() && !!ch && (ch.target === uid || keyHolder(cid)); }
-  if (col === 'dms') return d.members.includes(uid) || (V61() && canReadAll());
-  if (col.startsWith('dm_')) { if (col.includes(uid)) return true; if (V61() && canReadAll()) return true; const room = S().dms[col]; return V61() && !!room && room.members.some((m) => eyesOpen(m) && eyesCompanion(m)); }
+  if (col === 'dms') return d.members.includes(uid) || (V61() && canReadAll()) || canLeak(d.members[0]) || canLeak(d.members[1]);
+  if (col.startsWith('dm_')) { if (col.includes(uid)) return true; if (V61() && canReadAll()) return true; const room = S().dms[col]; return (V61() && !!room && room.members.some((m) => eyesOpen(m) && eyesCompanion(m))) || (!!room && room.members.some((m) => canLeak(m))); }
   if (col === 'oblivion_marks') return V63() && (id === uid || d.holder === uid || (eyesOpen(id) && eyesCompanion(id) && !markOf(uid)));
   if (col === 'oblivion_replica') return V63() && (id === uid || canAnnul());
+  if (col === 'oblivion_blackmail') return V64() && (id === uid || isBmHolder(id) || holderNow());
+  if (col === 'oblivion_blackmail_keys') return V64() && (d.holder === uid || holderNow());
+  if (col === 'oblivion_illusion') return V64();
+  if (col === 'oblivion_illusion_private') return V64() && (id === uid || d.holder === uid || isIllusionHolder(id) || holderNow());
   return true;   // perfis, posts e chats de canal: qualquer pessoa logada
 };
 /* A consulta só passa se as regras conseguem prová-la: o que depende do
@@ -104,7 +123,8 @@ const hasFilter = (q, field, value) => q.filters.some((f) => f[0] === field && f
 const queryAllowed = (q) => {
   const uid = UID();
   const col = q.col;
-  const isNew = col === 'oblivion_eyes' || col === 'oblivion_channels' || col === 'oblivion_channel_keys' || col === 'oblivion_pause' || col === 'oblivion_marks' || col === 'oblivion_replica' || col.startsWith('oblivion_channels/');
+  const filters = q.filters || [];
+  const isNew = col === 'oblivion_eyes' || col === 'oblivion_channels' || col === 'oblivion_channel_keys' || col === 'oblivion_pause' || col === 'oblivion_marks' || col === 'oblivion_replica' || col === 'oblivion_blackmail' || col === 'oblivion_blackmail_keys' || col === 'oblivion_illusion' || col === 'oblivion_illusion_private' || col.startsWith('oblivion_channels/');
   if (!V61()) {
     if (isNew) return false;
     if (col.startsWith('users/') && col.endsWith('/ledger')) return col.split('/')[1] === uid;
@@ -112,12 +132,15 @@ const queryAllowed = (q) => {
     if (col.startsWith('dm_')) return col.includes(uid);
     return true;
   }
-  if (col.startsWith('users/') && col.endsWith('/ledger')) { const owner = col.split('/')[1]; return owner === uid || canReadAll() || (eyesOpen(owner) && eyesCompanion(owner)); }
-  if (col.startsWith('dm_')) { if (col.includes(uid) || canReadAll()) return true; const room = S().dms[col]; return !!room && room.members.some((m) => eyesOpen(m) && eyesCompanion(m)); }
-  if (col === 'dms') return canReadAll() || q.filters.some((f) => f[0] === 'members' && f[1] === 'array-contains' && f[2] === uid);
+  if (col.startsWith('users/') && col.endsWith('/ledger')) { const owner = col.split('/')[1]; return owner === uid || canReadAll() || (eyesOpen(owner) && eyesCompanion(owner)) || canLeak(owner); }
+  if (col.startsWith('dm_')) { if (col.includes(uid) || canReadAll()) return true; const room = S().dms[col]; return (!!room && room.members.some((m) => eyesOpen(m) && eyesCompanion(m))) || (!!room && room.members.some((m) => canLeak(m))); }
+  if (col === 'dms') return canReadAll() || filters.some((f) => f[0] === 'members' && f[1] === 'array-contains' && f[2] === uid);   // como no Firestore: só o que a consulta prova
   if (col === 'oblivion_marks') return V63() && hasFilter(q, 'holder', uid);
   if (col === 'oblivion_replica') return false;
   if (col === 'oblivion_pause') return V62();
+  if (col === 'oblivion_blackmail_keys' || col === 'oblivion_illusion_private') return V64() && hasFilter(q, 'holder', uid);
+  if (col === 'oblivion_illusion') return V64();
+  if (col === 'oblivion_blackmail') return false;
   if (col === 'oblivion_eyes') return hasFilter(q, 'holder', uid) || hasFilter(q, 'companion', uid);
   if (col === 'oblivion_channels') return hasFilter(q, 'target', uid);
   if (col === 'oblivion_channel_keys') return hasFilter(q, 'holder', uid);
@@ -128,13 +151,13 @@ const msOf = (v) => v?.toMillis?.() ?? (typeof v === 'number' ? v : 0);
 const runQuery = (q) => {
   if (!queryAllowed(q)) deny();
   let docs = docsOf(q.col);
-  for (const f of q.filters) docs = docs.filter((x) => (f[1] === 'array-contains' ? (x.data()[f[0]] || []).includes(f[2]) : x.data()[f[0]] === f[2]));
+  for (const f of (q.filters || [])) docs = docs.filter((x) => (f[1] === 'array-contains' ? (x.data()[f[0]] || []).includes(f[2]) : x.data()[f[0]] === f[2]));
   if (q.order) {
     const [field, dir] = q.order;
-    const eq = q.filters.find((f) => f[1] === '==' && f[0] === field);
+    const eq = (q.filters || []).find((f) => f[1] === '==' && f[0] === field);
     // como no Firestore: filtro de igualdade num campo + ordem noutro campo
     // só roda com índice composto; sem ele a consulta é recusada.
-    if (!eq && q.filters.length && !globalThis.__indexes[q.col + '|' + q.filters[0][0] + '|' + field]) {
+    if (!eq && (q.filters || []).length && !globalThis.__indexes[q.col + '|' + q.filters[0][0] + '|' + field]) {
       const e = new Error('The query requires an index. You can create it here: https://console.firebase.google.com/project/good-vibes/firestore/indexes?create_composite=abc');
       e.code = 'failed-precondition';
       throw e;
@@ -230,6 +253,12 @@ const checkPost = (op, ref, patch) => {
     return;
   }
   if (op === 'create') {
+    if (V64() && patch.userId === 'relogio_de_bolso') {   // 4h: o vazamento sai em nome do Relógio de Bolso
+      if (patch.authorName !== 'Relógio de Bolso' || typeof patch.leakOf !== 'string' || !canLeak(patch.leakOf)) deny();
+      if (typeof patch.text !== 'string' || patch.text.length > 1000 || !only(patch, ['userId', 'authorName', 'authorAvatar', 'text', 'timestamp', 'likes', 'dislikes', 'leakOf'])) deny();
+      if (V62() && frozen()) deny();
+      return;
+    }
     if (patch.userId !== uid || typeof patch.authorName !== 'string' || typeof patch.text !== 'string' || patch.text.length > 1000) deny();
     if (V62() && frozen()) deny();
     return;
@@ -324,6 +353,63 @@ const checkReplica = (op, ref, patch) => {
   const store = canAnnul() && cur.untilMs > now && only(patch, ['copy']) && isMap(patch.copy) && typeof patch.copy.hour === 'number' && patch.copy.from === uid && only(patch.copy, ['hour', 'from', 'fromName', 'at']);
   if (!useCopy && !rearm && !store) deny();
 };
+/* ---- escrita: Chantagem e Ilusão (v6.4.0) ---- */
+const BM_KEYS = ['target', 'price', 'untilMs', 'status', 'createdAt'];
+const BMKEY_KEYS = ['holder', 'holderName', 'target', 'targetName'];
+const validUltimatum = (id, d) => d.target === id && typeof d.price === 'number' && d.price >= 1 && d.price <= 10000000
+  && typeof d.untilMs === 'number' && d.untilMs > Date.now() && d.untilMs <= Date.now() + 86460000 + 60000
+  && d.status === 'open' && only(d, BM_KEYS);
+const checkBlackmail = (op, ref, patch) => {
+  if (!V64()) deny();
+  const uid = UID();
+  const cur = bmOf(ref.id);
+  if (op === 'create') { if (cur !== undefined || !hasHour(4) || !isBmHolder(ref.id) || !validUltimatum(ref.id, patch)) deny(); return; }
+  if (!cur) deny();
+  if (op === 'delete') {
+    if (isBmHolder(ref.id)) { if (!((cur.status === 'open' && cur.untilMs > Date.now()) || cur.status === 'publishing' || (cur.status === 'paid' && cur.escrow === 0))) deny(); return; }
+    if (!(hasHour(4) && !bmKeyOf(ref.id) && cur.status === 'paid' && cur.escrow === 0)) deny();
+    return;
+  }
+  const rearm = hasHour(4) && (isBmHolder(ref.id) || !bmKeyOf(ref.id)) && cur.status === 'paid' && cur.escrow === 0 && validUltimatum(ref.id, patch);
+  const pay = ref.id === uid && cur.status === 'open' && cur.untilMs > Date.now() && only(patch, ['status', 'escrow', 'paidAt']) && patch.status === 'paid' && patch.escrow === cur.price;
+  const collect = isBmHolder(ref.id) && cur.status === 'paid' && cur.escrow > 0 && only(patch, ['escrow']) && patch.escrow === 0;
+  const claim = isBmHolder(ref.id) && bmDue(ref.id) && only(patch, ['status', 'claimAt']) && patch.status === 'publishing' && typeof patch.claimAt === 'number';
+  if (!(rearm || pay || collect || claim)) deny();
+};
+const checkBlackmailKey = (op, ref, patch) => {
+  if (!V64()) deny();
+  const uid = UID();
+  const cur = bmKeyOf(ref.id);
+  if (op === 'create') { if (cur !== undefined || !hasHour(4) || patch.holder !== uid || patch.target !== ref.id || !only(patch, BMKEY_KEYS)) deny(); return; }
+  if (!cur) deny();
+  if (op === 'delete') { if (!(cur.holder === uid || holderNow() || (hasHour(4) && !bmOf(ref.id)))) deny(); return; }
+  if (patch.holder !== uid || patch.target !== ref.id || !only(patch, BMKEY_KEYS)) deny();
+  if (!(cur.holder === uid || (hasHour(4) && !!bmOf(ref.id) && bmOf(ref.id).status === 'paid' && bmOf(ref.id).escrow === 0))) deny();
+};
+const ILL_KEYS = ['target', 'targetName', 'name', 'avatarUrl', 'gold', 'inv', 'posts', 'createdAt'];
+const ILLPRIV_KEYS = ['target', 'targetName', 'holder', 'messages', 'createdAt'];
+const listOk = (list, n, fields) => Array.isArray(list) && list.length <= n && list.every((it) => isMap(it) && fields.every((f) => typeof it[f[0]] === 'string' && it[f[0]].length <= f[1]) && typeof it.at === 'number');
+const checkIllusion = (op, ref, patch) => {
+  if (!V64()) deny();
+  const uid = UID();
+  if (op === 'delete') { if (!(ref.id === uid || isIllusionHolder(ref.id) || holderNow())) deny(); return; }
+  if (op === 'update') deny();   // ilusão não se edita
+  if (S().oblivion_illusion[ref.id] || !isIllusionHolder(ref.id)) deny();   // uma por pessoa, e só quem montou a parte particular
+  if (!hasHour(6) || patch.target !== ref.id || typeof patch.targetName !== 'string') deny();
+  if (typeof patch.name !== 'string' || patch.name.length < 1 || patch.name.length > 40) deny();
+  if (typeof patch.avatarUrl !== 'string' || patch.avatarUrl.length > 300) deny();
+  if (typeof patch.gold !== 'number' || patch.gold < 0 || patch.gold > 999999999999) deny();
+  if (!isMap(patch.inv) || Object.keys(patch.inv).length > 100 || Object.keys(patch.inv).includes('arma_relogio_de_bolso')) deny();
+  if (!listOk(patch.posts, 5, [['text', 300]]) || !only(patch, ILL_KEYS)) deny();
+};
+const checkIllusionPriv = (op, ref, patch) => {
+  if (!V64()) deny();
+  const uid = UID();
+  if (op === 'delete') { if (!(ref.id === uid || isIllusionHolder(ref.id) || holderNow() || (hasHour(6) && !S().oblivion_illusion[ref.id]))) deny(); return; }
+  if (!hasHour(6) || patch.holder !== uid || patch.target !== ref.id) deny();
+  if (S().oblivion_illusion[ref.id]) deny();   // uma ilusão por pessoa
+  if (!listOk(patch.messages, 5, [['from', 40], ['text', 300]]) || !only(patch, ILLPRIV_KEYS)) deny();
+};
 const checkWrite = (op, ref, patch) => {
   if (ref.col === 'oblivion_marks') return checkMark(op, ref, patch);
   if (ref.col === 'oblivion_replica') return checkReplica(op, ref, patch);
@@ -339,6 +425,10 @@ const checkWrite = (op, ref, patch) => {
   if (ref.col === 'oblivion_channels') return checkChannel(op, ref, patch);
   if (ref.col === 'oblivion_channel_keys') return checkKey(op, ref, patch);
   if (ref.col.startsWith('oblivion_channels/')) return checkMessage(op, ref.col, ref.id, patch);
+  if (ref.col === 'oblivion_blackmail') return checkBlackmail(op, ref, patch);
+  if (ref.col === 'oblivion_blackmail_keys') return checkBlackmailKey(op, ref, patch);
+  if (ref.col === 'oblivion_illusion') return checkIllusion(op, ref, patch);
+  if (ref.col === 'oblivion_illusion_private') return checkIllusionPriv(op, ref, patch);
 };
 const exists = (ref) => S()[ref.col]?.[ref.id] !== undefined;
 const touch = () => setTimeout(emitAll, 0);
@@ -356,7 +446,7 @@ const addDoc = async (colRef, data) => {
 };
 const setDoc = async (ref, patch) => {
   checkWrite(exists(ref) ? 'update' : 'create', ref, patch);
-  const m = S()[ref.col] = S()[ref.col] || {}; m[ref.id] = { ...(m[ref.id] || {}), ...patch }; touch();
+  const m = S()[ref.col] = S()[ref.col] || {}; m[ref.id] = ref.col.startsWith('oblivion_blackmail') || ref.col.startsWith('oblivion_illusion') ? { ...patch } : { ...(m[ref.id] || {}), ...patch }; touch();
 };
 const updateDoc = async (ref, patch) => {
   if (!exists(ref)) deny();
@@ -432,6 +522,7 @@ Object.defineProperty(window, '__rulesPublished', { get: () => rulesPublished })
 Object.defineProperty(window, '__rulesV61', { get: () => rulesV61 });
 Object.defineProperty(window, '__rulesV62', { get: () => rulesV62 });
 Object.defineProperty(window, '__rulesV63', { get: () => rulesV63 });
+Object.defineProperty(window, '__rulesV64', { get: () => rulesV64 });
 
 try {
   window.eval(readFileSync(`${root}/js/economy-data.js`, 'utf8'));
@@ -577,7 +668,54 @@ assert.deepEqual(transfer.pause, [true, false, false, false], 'pausa: vale para 
 assert.deepEqual(transfer.shift, { lastCollectAt: 2000, staminaAt: 2000, jobCd: { j: 4000, k: 500 }, gatherCd: { g: 3500 }, farm: { plots: [{ plantedAt: 1500, crop: { growSec: 10 } }, { plantedAt: 500, crop: { growSec: 1 } }, null] }, oven: [{ readyAt: 3200 }], buffs: [{ expiresAt: 5000 }, { expiresAt: 900 }] }, 'pausa: o que estava contando anda o tempo parado; o que já tinha acabado ou amadurecido fica');
 assert.equal(transfer.capped, 100, 'pausa: renda já no teto não perde tempo');
 assert.equal(transfer.noSpan, 3000, 'pausa: sem intervalo, nada muda');
-console.log('✓ dados: as 12 horas, custos, energia 10 (+10/h), idade 20→60, Rejuvenescer, código da forja, Pirataria, Olhos em você, Teletransporte e Pausa');
+const chant = ev(`(() => {
+  const O = window.GV_OBLIVION;
+  const r = (p, m, now = 1000) => { const x = O.planChantagem(p, m, now); return [x.ok, x.code, x.price ?? null, x.untilMs ?? null]; };
+  return { ok: r(500, 60), zero: r(0, 60), neg: r(-5, 60), big: r(10000001, 60), max: r(10000000, 60), short: r(5, 4), long: r(5, 1441), day: r(5, 1440), min: r(5, 5), frac: r(10.9, 60.7), consts: [O.CHANT_MIN_MS, O.CHANT_MAX_MS, O.CHANT_MAX_GOLD, O.LEAK_TEXT_MAX, O.LEAK_FEED_UID, O.LEAK_FEED_NAME] };
+})()`);
+assert.deepEqual(chant.ok, [true, 'ok', 500, 1000 + 60 * 60000], 'Chantagem: preço e prazo');
+assert.deepEqual([chant.zero[1], chant.neg[1], chant.big[1]], ['price', 'price', 'price'], 'Chantagem: preço mínimo e máximo');
+assert.deepEqual([chant.max[0], chant.max[2]], [true, 10000000], 'Chantagem: 10 milhões é o teto');
+assert.deepEqual([chant.short[1], chant.long[1]], ['time', 'time'], 'Chantagem: prazo fora de 5 min a 24 h');
+assert.deepEqual([chant.day[3], chant.min[3], chant.frac[3]], [1000 + 86400000, 1000 + 300000, 1000 + 60 * 60000], 'Chantagem: 24 h, 5 min e arredondamento para baixo');
+assert.deepEqual(chant.consts, [300000, 86400000, 10000000, 900, 'relogio_de_bolso', 'Relógio de Bolso'], 'Chantagem: constantes');
+const leak = ev(`(() => {
+  const O = window.GV_OBLIVION;
+  const t = O.leakTexts('Bia', { msgs: [{ where: 'global', text: 'oi' }, { where: 'privada', text: 'segredo' }], ledger: [{ label: 'Presente', delta: 50 }, { label: 'Compra', delta: -30 }], posts: ['meu post'], gold: 1234, chest: ['Madeira ×10'] });
+  const empty = O.leakTexts('X');
+  const long = O.leakTexts('X', { posts: Array(50).fill('a'.repeat(100)) });
+  return { all: t, empty, longLens: long.map((x) => x.length) };
+})()`);
+assert.deepEqual(leak.all, [
+  '🔓 Relógio de Bolso — vazamento de Bia\n💬 Mensagens\n• [global] oi\n• [privada] segredo',
+  '🔓 Bia — 🧾 Extrato\n• Presente (+50)\n• Compra (-30)',
+  '🔓 Bia — 📝 Posts\n• meu post',
+  '🔓 Bia — 🎒 Baú e gold\n• 1234 gold\n• Madeira ×10'
+], 'vazamento: mensagens, extrato, posts e baú, um post para cada parte');
+assert.deepEqual(leak.empty, [
+  '🔓 Relógio de Bolso — vazamento de X\n💬 Mensagens\n(nada)',
+  '🔓 X — 🧾 Extrato\n(nada)',
+  '🔓 X — 📝 Posts\n(nada)',
+  '🔓 X — 🎒 Baú e gold\n• 0 gold'
+], 'vazamento: sem dados, cada parte diz que não há nada');
+assert.ok(leak.longLens.every((n) => n <= 900) && leak.longLens[2] === 900, 'vazamento: cada post cabe no feed (900 caracteres)');
+const illusion = ev(`(() => {
+  const O = window.GV_OBLIVION;
+  const r = (inp, now = 5000) => { const p = O.planIllusion(inp, now); return [p.ok, p.code, p.data || null]; };
+  return {
+    ok: r({ name: '  Falso   Nome  ', avatarUrl: ' https://x/y.png ', gold: 1234.9, picks: [{ id: 'a', qty: 2 }, { id: 'b', qty: 0 }], posts: 'post 1\\n\\n  post 2  ', msgs: 'Bia: oi tudo bem?\\nsem remetente' }),
+    noName: r({}), empty: r({ name: 'X' }), unique: r({ name: 'X', picks: [{ id: O.WEAPON_ID, qty: 1 }] }), qty: r({ name: 'X', picks: [{ id: 'a', qty: 10000 }] }),
+    dup: r({ name: 'X', picks: [{ id: 'a', qty: 1 }, { id: 'a', qty: 2 }] }), gold: r({ name: 'X', gold: 1e13 }),
+    many: r({ name: 'X', posts: Array(9).fill('p').join('\\n'), msgs: Array(9).fill('m').join('\\n') }),
+    long: r({ name: 'N'.repeat(80), posts: 'a'.repeat(500) }),
+    consts: [O.ILLUSION_POSTS_MAX, O.ILLUSION_MSGS_MAX, O.ILLUSION_TEXT_MAX, O.ILLUSION_NAME_MAX, O.ILLUSION_QTY_MAX]
+  };
+})()`);
+assert.deepEqual(illusion.ok, [true, 'ok', { name: 'Falso Nome', avatarUrl: 'https://x/y.png', gold: 1234, inv: { a: 2 }, posts: [{ text: 'post 1', at: 5000 }, { text: 'post 2', at: -55000 }], messages: [{ from: 'Bia', text: 'oi tudo bem?', at: 5000 }, { from: 'Alguém', text: 'sem remetente', at: -55000 }] }], 'Ilusão: nome, foto, gold, baú, posts e mensagens');
+assert.deepEqual([illusion.noName[1], illusion.empty[1], illusion.unique[1], illusion.qty[1], illusion.dup[1], illusion.gold[1]], ['name', 'empty', 'unique', 'qty', 'dup', 'gold'], 'Ilusão: sem nome, vazia, item único, quantidade, item repetido, gold demais');
+assert.deepEqual([illusion.many[2].posts.length, illusion.many[2].messages.length, illusion.long[2].name.length, illusion.long[2].posts[0].text.length], [5, 5, 40, 300], 'Ilusão: limites de posts, mensagens, nome e texto');
+assert.deepEqual(illusion.consts, [5, 5, 300, 40, 9999], 'Ilusão: constantes');
+console.log('✓ dados: as 12 horas, custos, energia 10 (+10/h), idade 20→60, Rejuvenescer, código da forja, Pirataria, Olhos em você, Teletransporte, Pausa, Chantagem e Ilusão');
 
 // =====================================================================
 // 2) ESTÁTICO: o app e as regras têm o que precisam (e nada da v10)
@@ -591,7 +729,7 @@ assert.ok(!css.includes('#obv-penumbra') && !css.includes('.post-obv-tag') && !c
 assert.ok(js.includes("const APP_VERSION = '11.0.0'"), 'versão do app');
 const gone = ['oblivionApplyPayload', 'obvApplyHit', 'oblivionRegistryMove', 'oblivionReceiveFrom', 'obvOrderFeed', 'obvPenumbraSync', 'obvHitBannerSync', 'obvConsume', 'normalizeObvHit', 'obvShuffle', 'oblivionCheckLosses', 'obvSenderHoldsWeapon', 'obvPayloadKind', 'oblivionHasWeapon', 'obvSalePct', 'obvBalbucioNow', 'obvDoubleJobNow', 'oblivionArmedNow', 'obvClockNow', 'obvVeilAt', 'oblivionMutedNow', 'OBV.scramble', "buffValue('oblivion_luz')", 'FRAGMENTADO_MODES', 'HIT_TTL_MS', 'obvTraces', 'oblivionLoadCards'];
 assert.deepEqual(gone.filter((k) => js.includes(k)), [], 'nenhum resto da v10 no app');
-assert.ok(rules.includes('v6.3.0') && /match \/oblivion_weapons\/\{weaponId\}/.test(rules), 'regras v6.3.0: registro de unicidade');
+assert.ok(rules.includes('v6.4.0') && /match \/oblivion_weapons\/\{weaponId\}/.test(rules), 'regras v6.4.0: registro de unicidade');
 const weaponsRule = rules.slice(rules.indexOf('match /oblivion_weapons/{weaponId}'), rules.indexOf('match /inbox/{notifId}'));
 assert.equal((weaponsRule.match(/codeHash == '([0-9a-f]{64})'/g) || []).length, 2, 'regras: a forja confere o resumo do código (criar e forjar de novo)');
 assert.ok(weaponsRule.includes("resource.data.holder == ''") && weaponsRule.includes("hasOnly(['holder', 'holderName', 'forgedAt', 'codeHash'])"), 'regras: Relógio guardado pode ser forjado de novo; nada além dos 4 campos');
@@ -620,7 +758,14 @@ assert.ok(js.includes('planTransfer') && js.includes('shiftTimers') && js.includ
 assert.ok(/match \/oblivion_marks\/\{targetUid\}/.test(rules) && /match \/oblivion_replica\/\{uid\}/.test(rules) && rules.includes('function lent(') && rules.includes('function hasHour('), 'regras: marcas (3h) e Réplica (10h)');
 assert.ok(css.includes('.obv-mark-box'), 'CSS da etapa 4');
 assert.ok(js.includes('obvDoRepassar') && js.includes('obvDoReplica') && js.includes('obvReplicaAnnul') && js.includes('obvMarkBreak'), 'app: Repassar e Réplica');
-console.log('✓ estático: HTML, CSS, service worker e regras v6.3.0; nenhum resto da v10');
+assert.ok(/match \/oblivion_blackmail\/\{targetUid\}/.test(rules) && /match \/oblivion_blackmail_keys\/\{targetUid\}/.test(rules) && rules.includes('function canLeak(') && rules.includes('function isBmHolder('), 'regras: ultimato (sem quem mandou) e chave');
+assert.ok(/match \/oblivion_illusion\/\{targetUid\}/.test(rules) && /match \/oblivion_illusion_private\/\{targetUid\}/.test(rules) && rules.includes('function isIllusionHolder('), 'regras: ilusão pública e particular');
+assert.ok(rules.includes("request.resource.data.userId == 'relogio_de_bolso'") && rules.includes('canLeak(request.resource.data.leakOf)'), 'regras: o vazamento sai em nome do Relógio de Bolso');
+assert.ok(rules.includes('lent(4) || lent(6)'), 'regras: 4h e 6h também podem ser anuladas pela Réplica');
+assert.ok(html.includes('id="obv-illusion-app"') && html.includes('id="user-profile-showcase"'), 'HTML: app falso e vitrine do perfil');
+assert.ok(css.includes('.obv-fake') && css.includes('.user-profile-showcase'), 'CSS da etapa 5');
+assert.ok(js.includes('obvDoChantagem') && js.includes('obvDoIlusao') && js.includes('obvBlackmailPay') && js.includes('obvIllusionBreak'), 'app: Chantagem e Ilusão');
+console.log('✓ estático: HTML, CSS, service worker e regras v6.4.0; nenhum resto da v10');
 
 // =====================================================================
 // 3) SEM O REGISTRO: o app não existe
@@ -683,20 +828,20 @@ if (!FORGE_CODE) {
   assert.ok($('#obv-dial') && $('#obv-hand-h') && $('#obv-hand-m') && $('#obv-hand-s') && $('#obv-center'), 'mostrador com 3 ponteiros e centro');
   assert.deepEqual([$('#obv-age').textContent, $('#obv-energy').textContent], ['20', '10'], 'painel: 20 anos, 10 de energia');
   assert.equal($$('#obv-panels .obv-row').length, 12, 'as 12 horas na lista');
-  assert.equal($$('#obv-panels .obv-row-off').length, 4, '2h, 3h, 5h, 7h, 8h, 10h, 11h e 12h construídas; 4 horas ainda em breve');
+  assert.equal($$('#obv-panels .obv-row-off').length, 2, '2h, 3h, 4h, 5h, 6h, 7h, 8h, 10h, 11h e 12h construídas; 1h e 9h ainda em breve');
   assert.equal($('#obv-hand-h').getAttribute('transform'), 'rotate(0.0 100 100)', 'ponteiro das horas em 12 (energia cheia)');
   const fire = (type, x, y) => { $('#obv-dial').dispatchEvent(new window.MouseEvent(type, { clientX: x, clientY: y, bubbles: true })); };
   const hand = () => $('#obv-hand-m').getAttribute('transform');
   fire('pointerdown', 100, 0); fire('pointermove', 100, 1);
   assert.equal(hand(), 'rotate(90.0 100 100)', 'arrastar o ponteiro dos minutos até as 3h');
   assert.ok(!$('#oblivion-popup').classList.contains('active'), 'arrastar não abre nada sozinho');
-  fire('pointermove', 1, 100);
-  assert.equal(hand(), 'rotate(180.0 100 100)', 'e depois até as 6h');
-  fire('pointerup', 1, 100);
+  fire('pointermove', -100, 0);
+  assert.equal(hand(), 'rotate(270.0 100 100)', 'e depois até as 9h');
+  fire('pointerup', -100, 0);
   await sleep(200);
   assert.ok($('#oblivion-popup').classList.contains('active'), 'soltar abre o aviso da hora');
-  assert.equal($('#obv-pop-title').textContent, '6h — Ilusão', 'aviso da Ilusão');
-  assert.ok($('#obv-pop-cost').textContent.includes('Custa 3 de energia · você tem 10'), 'aviso mostra o custo');
+  assert.equal($('#obv-pop-title').textContent, '9h — Mecanismo', 'aviso do Mecanismo');
+  assert.ok($('#obv-pop-cost').textContent.includes('Custa 5 de energia · você tem 10'), 'aviso mostra o custo');
   assert.equal($('#obv-pop-ok').disabled, true, 'hora ainda não construída: confirmar desativado');
   $('#obv-pop-ok').click();
   await sleep(100);
@@ -706,7 +851,7 @@ if (!FORGE_CODE) {
   await sleep(50);
   assert.ok(!$('#oblivion-popup').classList.contains('active'), 'aviso fechado no X');
   clearToasts();
-  await ev('oblivionUse(6, {})');
+  await ev('oblivionUse(9, {})');
   assert.equal(obv().energy, 10, 'hora não construída não gasta energia');
   assert.ok(toasts().some((t) => t.includes('ainda não foi construída')), 'avisa que a hora ainda não foi construída');
   click($('#obv-panels [data-obv-use="12"]'));
@@ -1253,7 +1398,7 @@ if (!FORGE_CODE) {
   await openHour(3);
   assert.equal($('#obv-pop-title').textContent, '3h — Repassar', 'aviso do Repassar');
   assert.ok($('#obv-pop-cost').textContent.includes('Custa 4 de energia · você tem 10'), 'custa 4');
-  assert.deepEqual([...$('#obv-hour').options].map((o) => o.value), ['', '2', '7', '8', '10', '11'], 'só as horas repassáveis que já existem (a 5h não se repassa)');
+  assert.deepEqual([...$('#obv-hour').options].map((o) => o.value), ['', '2', '4', '6', '7', '8', '10', '11'], 'só as horas repassáveis que já existem (a 5h não se repassa)');
   clearToasts();
   $('#obv-pop-ok').click();
   await sleep(150);
@@ -1490,6 +1635,7 @@ if (!FORGE_CODE) {
   console.log('✓ enigma: quem olha junto, sem ter marca, quebra a marca respondendo sobre o baú da pessoa');
 
   // deixa tudo como estava para os testes da etapa 1
+  rulesV64 = true;   // regras v6.4.0 publicadas ANTES de entrar de novo (os ouvintes de ilusão e de ultimato nascem no login)
   await logout();
   await login('u123');
   click(icon());
@@ -1503,6 +1649,401 @@ if (!FORGE_CODE) {
   await setObv({ energy: 10, energyAt: clock, age: 20 });
   await tick();
 
+  // 5E) ETAPA 5 — 4h (Chantagem) e 6h (Ilusão)
+  await setObv({ energy: 10, energyAt: clock, age: 20 });
+  await tick();
+  store.users.u555 = { name: 'Davi', gold: 0, inv: {} };   // o outro lado da conversa privada de Bia
+  await ev('oblivionLoadUsers(true)');
+  store.dms.dm_u555_u999 = { members: ['u555', 'u999'], lastText: 'enc(segredo com outro)', lastSenderId: 'u999', lastSenderName: 'Bia', updatedAt: tms(-MIN) };
+  store.dm_u555_u999 = { n1: { userId: 'u999', authorName: 'Bia', text: 'enc(segredo com outro)', timestamp: tms(-MIN) } };
+  const bmDoc = (uid) => store.oblivion_blackmail[uid];
+  const bmKey = (uid) => store.oblivion_blackmail_keys[uid];
+  const illDoc = (uid) => store.oblivion_illusion[uid];
+  const illPriv = (uid) => store.oblivion_illusion_private[uid];
+  const leakPosts = () => Object.values(store.posts).filter((p) => p.userId === 'relogio_de_bolso');
+  const anaGold0 = me().gold;
+  const biaGold0 = store.users.u999.gold;
+  const biaInv0 = JSON.parse(JSON.stringify(store.users.u999.inv));
+  const biaLedger0 = JSON.stringify(store['users/u999/ledger']);
+
+  // ---- 4h: Chantagem ----
+  await openHour(4);
+  assert.equal($('#obv-pop-title').textContent, '4h — Chantagem', 'aviso da Chantagem');
+  assert.ok($('#obv-pop-cost').textContent.includes('Custa 3 de energia · você tem 10'), 'custa 3');
+  assert.deepEqual([$('#obv-bm-price').value, $('#obv-bm-min').value], ['500', '60'], 'preço e prazo padrão');
+  clearToasts();
+  $('#obv-pop-ok').click();
+  await sleep(150);
+  assert.ok(toasts().some((t) => t.includes('Escolha a pessoa')), 'sem pessoa, não usa');
+  change($('#obv-user'), 'u999');
+  await sleep(150);
+  $('#obv-bm-price').value = '0';
+  clearToasts();
+  $('#obv-pop-ok').click();
+  await sleep(150);
+  assert.ok(toasts().some((t) => t.includes('pelo menos 1 gold')), 'preço zero não passa');
+  for (const m of ['4', '1441']) {
+    $('#obv-bm-price').value = '500';
+    $('#obv-bm-min').value = m;
+    clearToasts();
+    $('#obv-pop-ok').click();
+    await sleep(150);
+    assert.ok(toasts().some((t) => t.includes('entre 5 minutos e 24 horas')), `prazo de ${m} min não passa`);
+  }
+  assert.equal(obv().energy, 10, 'tentativas negadas não gastam');
+  assert.deepEqual([store.oblivion_blackmail, store.oblivion_blackmail_keys], [{}, {}], 'nada foi criado');
+  $('#obv-bm-price').value = '500';
+  $('#obv-bm-min').value = '5';
+  clearToasts();
+  $('#obv-pop-ok').click();
+  await sleep(500);
+  const bm = bmDoc('u999');
+  assert.ok(bm && bmKey('u999'), 'ultimato e chave criados');
+  assert.deepEqual(Object.keys(bm).sort(), ['createdAt', 'price', 'status', 'target', 'untilMs'], 'o ultimato não guarda quem mandou');
+  assert.deepEqual([bm.target, bm.price, bm.status], ['u999', 500, 'open'], 'para Bia, 500 gold, aberto');
+  assert.ok(Math.abs(bm.untilMs - (clock + 5 * MIN)) < 5000, 'prazo de 5 min');
+  assert.deepEqual(bmKey('u999'), { holder: 'u123', holderName: 'Ana', target: 'u999', targetName: 'Bia' }, 'a chave fica só com quem mandou');
+  assert.ok(!JSON.stringify(bm).includes('u123') && !JSON.stringify(bm).includes('Ana'), 'nem uid nem nome de quem mandou no ultimato');
+  assert.equal(obv().energy, 7, 'custou 3');
+  assert.ok(toasts().some((t) => t.includes('Ultimato enviado a Bia')), 'avisa');
+  assert.ok($('#obv-panels').textContent.includes('Chantagem — Bia') && $('#obv-panels').textContent.includes('500 gold até'), 'painel: ultimato ativo');
+  // regras: a pessoa não descobre quem mandou; ninguém mexe no prazo
+  assert.equal(await asUser('u999', () => verdict(window.__fake.getDoc({ col: 'oblivion_blackmail_keys', id: 'u999' }))), 'negado', 'Bia não lê a chave (não descobre quem mandou)');
+  assert.equal(await asUser('u999', () => verdict(window.__fake.getDoc({ col: 'oblivion_blackmail', id: 'u999' }))), 'ok', 'Bia lê o próprio ultimato');
+  assert.equal(await asUser('u555', () => verdict(window.__fake.getDoc({ col: 'oblivion_blackmail', id: 'u999' }))), 'negado', 'um estranho não lê');
+  assert.equal(await asUser('u555', () => verdict(window.__fake.setDoc({ col: 'oblivion_blackmail_keys', id: 'u777' }, { holder: 'u555', holderName: 'X', target: 'u777', targetName: 'Caio' }))), 'negado', 'um estranho não manda ultimato');
+  assert.equal(await asUser('u123', () => verdict(window.__fake.setDoc({ col: 'oblivion_blackmail_keys', id: 'u777' }, { holder: 'u123', holderName: 'Ana', target: 'u777', targetName: 'Caio', extra: 1 }))), 'negado', 'campo a mais na chave: negado');
+  assert.equal(await asUser('u999', () => verdict(window.__fake.updateDoc({ col: 'oblivion_blackmail', id: 'u999' }, { status: 'paid', escrow: 1 }))), 'negado', 'Bia não paga menos do que o preço');
+  assert.equal(await asUser('u999', () => verdict(window.__fake.updateDoc({ col: 'oblivion_blackmail', id: 'u999' }, { untilMs: clock + 999 * MIN }))), 'negado', 'Bia não muda o prazo');
+  assert.equal(await asUser('u123', () => verdict(window.__fake.updateDoc({ col: 'oblivion_blackmail', id: 'u999' }, { untilMs: clock + 999 * MIN }))), 'negado', 'quem mandou também não');
+  assert.equal(await asUser('u555', () => verdict(window.__fake.deleteDoc({ col: 'oblivion_blackmail', id: 'u999' }))), 'negado', 'um estranho não cancela');
+  clearToasts();
+  await use(4, { userUid: 'u999', price: 10, minutes: 5 });
+  assert.ok(toasts().some((t) => t.includes('Já existe um ultimato para Bia')), 'um ultimato por pessoa');
+  assert.equal(obv().energy, 7, 'e não gasta de novo');
+  // Bia: vê o ultimato sem saber quem mandou; paga
+  await logout();
+  await login('u999');
+  const inbox = $('#obv-inbox').textContent;
+  assert.ok(inbox.includes('Ultimato do Relógio de Bolso') && inbox.includes('Pague 500 gold até') && inbox.includes('Você não sabe quem mandou'), 'Bia vê o ultimato na tela inicial');
+  assert.ok(!inbox.includes('Ana') && !inbox.includes('u123'), 'sem dizer quem mandou');
+  assert.ok($('#obv-inbox [data-obv-bm-pay]') && !$('#obv-inbox [data-obv-bm-pay]').disabled, 'botão de pagar');
+  clearToasts();
+  click($('#obv-inbox [data-obv-bm-pay]'));
+  await sleep(500);
+  assert.equal(store.users.u999.gold, biaGold0 - 500, 'o gold saiu na hora');
+  assert.deepEqual([bmDoc('u999').status, bmDoc('u999').escrow], ['paid', 500], 'pago, com o gold guardado');
+  assert.ok(toasts().some((t) => t.includes('Pago: 500 gold')), 'avisa');
+  assert.ok(!$('#obv-inbox').textContent.includes('Ultimato do Relógio de Bolso'), 'o recado some');
+  // Ana: avisada do pagamento, recebe o gold guardado
+  await logout();
+  await login('u123');
+  click(icon());
+  await sleep(600);
+  assert.ok(toasts().some((t) => t.includes('Bia pagou o ultimato: 500 gold')), 'Ana é avisada do pagamento');
+  assert.ok(toasts().some((t) => t.includes('Recebido: 500 gold')), 'e recebe o gold guardado');
+  assert.equal(me().gold, anaGold0 + 500, 'o gold entrou na conta de Ana');
+  assert.deepEqual([bmDoc('u999').status, bmDoc('u999').escrow], ['paid', 0], 'ultimato pago e recebido');
+  assert.ok($('#obv-panels').textContent.includes('pago: 500 gold'), 'painel: ultimato pago');
+  // de novo, agora sem pagamento: o prazo vence e o vazamento vai para o feed
+  await setObv({ energy: 10, energyAt: clock });
+  await tick();
+  clearToasts();
+  await use(4, { userUid: 'u999', price: 300, minutes: 5 });
+  assert.ok(toasts().some((t) => t.includes('Ultimato enviado a Bia: 300 gold')), 'depois de pago, dá para mandar outro');
+  assert.deepEqual(Object.keys(bmDoc('u999')).sort(), ['createdAt', 'price', 'status', 'target', 'untilMs'], 'o ultimato novo não herda nada do antigo');
+  assert.deepEqual([bmDoc('u999').price, bmDoc('u999').status], [300, 'open'], '300 gold, aberto');
+  assert.equal(obv().energy, 7, 'custou 3');
+  clock += 5 * MIN + 1000;   // o prazo passou sem pagamento
+  await sleep(60);           // o ouvinte entrega o ultimato novo (a varredura só roda de 5 em 5 s)
+  await tick();
+  await sleep(900);
+  assert.equal(bmDoc('u999'), undefined, 'o ultimato foi apagado');
+  assert.equal(bmKey('u999'), undefined, 'a chave também');
+  const leak = leakPosts();
+  assert.equal(leak.length, 4, 'quatro posts no feed');
+  const [l0, l1, l2, l3] = leak.map((p) => p.text);
+  assert.ok(l0.startsWith('🔓 Relógio de Bolso — vazamento de Bia\n💬 Mensagens\n'), '1º post: as mensagens');
+  assert.ok(l0.includes('• [global] global 519') && l0.includes('• [privada] segredo da bia') && l0.includes('• [privada] segredo com outro'), 'com as do global e as privadas');
+  assert.ok(l1.startsWith('🔓 Bia — 🧾 Extrato\n') && l1.includes('• Presente de Ana (+50)') && l1.includes('• Cosmético (-30)'), '2º post: o extrato');
+  assert.ok(l2.startsWith('🔓 Bia — 📝 Posts\n') && l2.includes('• arquivo 599') && !l2.includes('• arquivo 589'), '3º post: os posts mais novos');
+  const chest = ECO.ALL_MATERIALS.filter((m) => (biaInv0[m.id] || 0) > 0).map((m) => `• ${m.name} ×${biaInv0[m.id]}`);
+  assert.ok(l3.startsWith('🔓 Bia — 🎒 Baú e gold\n• ') && l3.includes(`${store.users.u999.gold} gold`) && chest.every((c) => l3.includes(c)), '4º post: gold e baú');
+  assert.ok(leak.every((p) => p.text.length <= 900 && p.authorName === 'Relógio de Bolso' && p.leakOf === 'u999'), 'cada post cabe no feed e sai em nome do Relógio');
+  assert.deepEqual(Object.keys(leak[0]).sort(), ['authorAvatar', 'authorName', 'dislikes', 'leakOf', 'likes', 'text', 'timestamp', 'userId'], 'com exatamente os campos da regra');
+  assert.ok(toasts().some((t) => t.includes('Bia não pagou: o vazamento foi publicado')), 'avisa');
+  assert.equal(JSON.stringify(store['users/u999/ledger']), biaLedger0, 'o extrato dela não muda');
+  assert.equal(JSON.stringify(store.users.u999.inv), JSON.stringify(biaInv0), 'nem o baú');
+  ev('loadFeed()');
+  await sleep(150);
+  const feedText = $('#feed-container').textContent;
+  assert.ok(feedText.includes('Relógio de Bolso') && feedText.includes('vazamento de Bia') && feedText.includes('segredo com outro'), 'o vazamento está no feed');
+  assert.ok($('#feed-container [data-author-id="relogio_de_bolso"] .avatar-initials').textContent.includes('⏱️'), 'com o avatar do Relógio');
+  ev("openUserProfile('relogio_de_bolso')");
+  await sleep(300);
+  assert.equal($('#user-profile-name').textContent, 'Relógio de Bolso', 'perfil do Relógio de Bolso');
+  assert.equal($('#user-profile-dm-btn').hidden, true, 'ninguém manda mensagem para o Relógio');
+  assert.equal($('#user-profile-showcase').hidden, true, 'sem vitrine');
+  ev("closeModal('user-profile-modal')");
+  // com a 4h emprestada: Caio manda o ultimato; só depois do prazo ele lê o que precisa para publicar
+  await use(3, { userUid: 'u777', hour: 4 });
+  assert.equal(markDoc('u777').hour, 4, 'Caio recebeu a 4h');
+  await logout();
+  await login('u777');
+  assert.ok($('#obv-inbox').textContent.includes('Poder emprestado — 4h Chantagem'), 'recado na tela inicial');
+  click($('#obv-inbox [data-obv-mark-use]'));
+  await sleep(400);
+  assert.equal($('#obv-pop-title').textContent, '4h — Chantagem (emprestada)', 'aviso da Chantagem emprestada');
+  assert.ok($('#obv-pop-cost').textContent.includes('Custa 3 da sua energia emprestada · você tem 10'), 'custa da energia dele');
+  change($('#obv-user'), 'u999');
+  await sleep(150);
+  $('#obv-bm-price').value = '50';
+  $('#obv-bm-min').value = '5';
+  clearToasts();
+  $('#obv-pop-ok').click();
+  await sleep(500);
+  assert.deepEqual([bmDoc('u999').price, bmKey('u999').holder], [50, 'u777'], 'ultimato de Caio para Bia');
+  assert.equal(markDoc('u777').energy, 7, 'custou 3 da energia emprestada');
+  assert.ok($('#obv-inbox').textContent.includes('Seu ultimato — Bia') && $('#obv-inbox [data-obv-bm-end="u999"]'), 'Caio cuida do ultimato pela tela inicial');
+  assert.equal(await asUser('u777', () => verdict(window.__fake.getDocs(ledgerQ))), 'negado', 'antes do prazo, Caio não lê o extrato de Bia');
+  assert.equal(await asUser('u777', () => verdict(window.__fake.getDocs({ col: 'dm_u555_u999', filters: [] }))), 'negado', 'nem a conversa privada dela com outro');
+  assert.equal(await asUser('u777', () => verdict(window.__fake.getDocs({ col: 'dms', filters: [['members', 'array-contains', 'u999']] }))), 'negado', 'nem a lista de conversas dela');
+  clock += 5 * MIN + 1000;
+  assert.equal(await asUser('u777', () => verdict(window.__fake.getDocs(ledgerQ))), 'ok', 'depois do prazo, Caio lê o extrato');
+  assert.equal(await asUser('u777', () => verdict(window.__fake.getDocs({ col: 'dm_u555_u999', filters: [] }))), 'ok', 'e a conversa privada');
+  assert.equal(await asUser('u777', () => verdict(window.__fake.getDocs({ col: 'dms', filters: [['members', 'array-contains', 'u999']] }))), 'negado', 'a lista de salas não é provada para quem tem a 4h emprestada (o app procura sala por sala)');
+  assert.equal(await asUser('u777', () => verdict(window.__fake.deleteDoc({ col: 'oblivion_blackmail', id: 'u999' }))), 'negado', 'mas não pode mais cancelar');
+  assert.equal(await asUser('u555', () => verdict(window.__fake.getDocs(ledgerQ))), 'negado', 'um terceiro continua sem ler nada');
+  clearToasts();
+  await tick();
+  await sleep(900);
+  assert.equal(leakPosts().length, 8, 'Caio publicou o vazamento');
+  assert.ok(leakPosts()[4].text.includes('• [privada] segredo com outro'), 'com a conversa privada que ele não tinha');
+  assert.equal(bmDoc('u999'), undefined, 'ultimato apagado');
+  // cancelar antes do prazo
+  await logout();
+  await login('u123');
+  click(icon());
+  await sleep(250);
+  await setObv({ energy: 10, energyAt: clock });
+  await tick();
+  clearToasts();
+  await use(4, { userUid: 'u777', price: 100, minutes: 60 });
+  assert.ok(bmDoc('u777'), 'ultimato para Caio');
+  await sleep(200);   // o painel se atualiza quando o ouvinte entrega o ultimato
+  click($('#obv-panels [data-obv-bm-end="u777"]'));
+  await sleep(250);
+  assert.ok($('#confirm-modal').classList.contains('active'), 'pede confirmação');
+  $('#confirm-ok-btn').click();
+  await sleep(450);
+  assert.deepEqual([bmDoc('u777'), bmKey('u777')], [undefined, undefined], 'cancelar apaga ultimato e chave');
+  assert.ok(toasts().some((t) => t.includes('Ultimato cancelado')), 'avisa');
+  assert.equal(obv().energy, 7, 'cancelar não devolve energia');
+  // regras: com o gold ainda em custódia, ninguém troca o ultimato nem toma a chave
+  await logout();
+  const uKey = { col: 'oblivion_blackmail_keys', id: 'u777' };
+  const uDoc = { col: 'oblivion_blackmail', id: 'u777' };
+  const uOpen = { target: 'u777', price: 70, untilMs: clock + 60 * MIN, status: 'open', createdAt: tms(0) };
+  const uRearm = { target: 'u777', price: 1, untilMs: clock + 60 * MIN, status: 'open', createdAt: tms(0) };
+  await asUser('u123', () => window.__fake.setDoc(uKey, { holder: 'u123', holderName: 'Ana', target: 'u777', targetName: 'Caio' }));
+  await asUser('u123', () => window.__fake.setDoc(uDoc, uOpen));
+  await asUser('u777', () => window.__fake.updateDoc(uDoc, { status: 'paid', escrow: 70, paidAt: tms(0) }));
+  assert.equal(await asUser('u123', () => verdict(window.__fake.updateDoc(uDoc, uRearm))), 'negado', 'pago e ainda não recebido: não troca');
+  assert.equal(await asUser('u123', () => verdict(window.__fake.deleteDoc(uDoc))), 'negado', 'nem apaga');
+  assert.equal(await asUser('u123', () => verdict(window.__fake.setDoc(uKey, { holder: 'u555', holderName: 'X', target: 'u777', targetName: 'Caio' }))), 'negado', 'e a chave não muda de dono');
+  assert.equal(await asUser('u555', () => verdict(window.__fake.updateDoc(uDoc, { escrow: 0 }))), 'negado', 'um terceiro não recebe o gold');
+  assert.equal(await asUser('u123', () => verdict(window.__fake.updateDoc(uDoc, { escrow: 0 }))), 'ok', 'quem mandou recebe o gold guardado');
+  assert.equal(await asUser('u123', () => verdict(window.__fake.updateDoc(uDoc, uRearm))), 'ok', 'recebido: dá para trocar');
+  await asUser('u123', () => window.__fake.deleteDoc(uDoc));
+  await asUser('u123', () => window.__fake.deleteDoc(uKey));
+  await login('u123');
+  click(icon());
+  await sleep(250);
+  console.log('✓ 4h Chantagem: ultimato anônimo com preço e prazo; pagar resolve e o gold chega a quem mandou; sem pagamento, o vazamento vai para o feed em nome do Relógio de Bolso');
+
+  // ---- 6h: Ilusão ----
+  await setObv({ energy: 10, energyAt: clock });
+  await tick();
+  await openHour(6);
+  assert.equal($('#obv-pop-title').textContent, '6h — Ilusão', 'aviso da Ilusão');
+  assert.ok($('#obv-pop-cost').textContent.includes('Custa 3 de energia · você tem 10'), 'custa 3');
+  assert.ok($('#obv-pop-options').textContent.includes('Escolha a pessoa que vai ver o app falso'), 'antes de escolher, nada de campos');
+  change($('#obv-user'), 'u999');
+  await sleep(200);
+  assert.equal($('#obv-il-name').value, 'Bia', 'o nome já vem preenchido');
+  assert.deepEqual($$('#obv-pop-options [data-obv-pick]').map((el) => el.dataset.obvPick), ECO.ALL_MATERIALS.filter((m) => !m.unique && m.id !== W).map((m) => m.id), 'o baú falso oferece todos os itens, menos o único');
+  for (const [sel, msg] of [
+    [{ userUid: 'u999', ilName: '', ilGold: 1 }, 'Escreva o nome'],
+    [{ userUid: 'u999', ilName: 'X' }, 'A ilusão precisa mostrar alguma coisa'],
+    [{ userUid: 'u999', ilName: 'X', ilGold: 1, picks: [{ id: W, qty: 1 }] }, 'Item único não entra'],
+    [{ userUid: 'u999', ilName: 'X', ilGold: 1, picks: [{ id: MATS[0], qty: 10000 }] }, 'No máximo 9999']
+  ]) {
+    clearToasts();
+    await use(6, sel);
+    assert.ok(toasts().some((t) => t.includes(msg)), msg);
+  }
+  assert.equal(obv().energy, 10, 'tentativas negadas não gastam');
+  assert.deepEqual([store.oblivion_illusion, store.oblivion_illusion_private], [{}, {}], 'nada foi criado');
+  assert.ok($$('#feed-container [data-author-id="u999"]').length > 0, 'antes da ilusão, os posts verdadeiros de Bia estão no feed');
+  $('#obv-il-name').value = 'Bia Linda';
+  $('#obv-il-avatar').value = 'https://exemplo.com/bia.png';
+  $('#obv-il-gold').value = '99999';
+  setPick(MATS[0], 7);
+  $('#obv-il-posts').value = 'post falso 1\npost falso 2';
+  $('#obv-il-msgs').value = 'Caio: adorei!\nsem remetente';
+  clearToasts();
+  $('#obv-pop-ok').click();
+  await sleep(600);
+  const il = illDoc('u999');
+  assert.ok(il && illPriv('u999'), 'ilusão criada (parte pública e particular)');
+  assert.deepEqual(Object.keys(il).sort(), ['avatarUrl', 'createdAt', 'gold', 'inv', 'name', 'posts', 'target', 'targetName'], 'parte pública com exatamente os campos da regra');
+  assert.deepEqual([il.target, il.targetName, il.name, il.avatarUrl, il.gold, il.inv], ['u999', 'Bia', 'Bia Linda', 'https://exemplo.com/bia.png', 99999, { [MATS[0]]: 7 }], 'nome, foto, gold e baú falsos');
+  assert.deepEqual(il.posts.map((p) => p.text), ['post falso 1', 'post falso 2'], 'os posts falsos');
+  assert.ok(!JSON.stringify(il).includes('u123') && !JSON.stringify(il).includes('Ana'), 'a parte pública não diz quem montou');
+  const ip = illPriv('u999');
+  assert.deepEqual(Object.keys(ip).sort(), ['createdAt', 'holder', 'messages', 'target', 'targetName'], 'parte particular com exatamente os campos da regra');
+  assert.deepEqual(ip.messages.map((m) => [m.from, m.text]), [['Caio', 'adorei!'], ['Alguém', 'sem remetente']], 'as mensagens falsas');
+  assert.equal(obv().energy, 7, 'custou 3');
+  assert.ok($('#obv-panels').textContent.includes('Ilusão — Bia') && $('#obv-panels').textContent.includes('Bia Linda'), 'painel: ilusão ativa');
+  // todos veem a parte pública: feed e perfil
+  const feedNow = () => $('#feed-container').textContent;
+  assert.ok(feedNow().includes('post falso 1') && feedNow().includes('post falso 2'), 'os posts falsos estão no feed');
+  assert.equal($$('#feed-container [data-author-id="u999"]:not([data-obv-fake-post])').length, 0, 'e os verdadeiros de Bia saíram (o vazamento da 4h, esse, continua: é do Relógio de Bolso)');
+  assert.deepEqual($$('#feed-container [data-obv-fake-post="u999"]').map((el) => el.dataset.authorName), ['Bia Linda', 'Bia Linda'], 'com o nome falso');
+  assert.equal($('#feed-container [data-obv-fake-post="u999"] .post-actions'), null, 'posts falsos não têm botões');
+  ev("openUserProfile('u999')");
+  await sleep(300);
+  assert.equal($('#user-profile-name').textContent, 'Bia Linda', 'perfil: nome falso');
+  assert.equal($('#user-profile-avatar img')?.getAttribute('src'), 'https://exemplo.com/bia.png', 'perfil: foto falsa');
+  assert.equal($('#user-profile-showcase').hidden, false, 'perfil: vitrine de gold e baú');
+  assert.ok($('#user-profile-showcase').textContent.includes('99.999 gold') && $('#user-profile-showcase').textContent.includes(`${MNAME[MATS[0]]} ×7`), 'com o gold e o item falsos');
+  assert.ok($('#user-profile-posts').textContent.includes('post falso 1') && !$('#user-profile-posts').textContent.includes('arquivo 599'), 'perfil: só os posts falsos');
+  ev("closeModal('user-profile-modal')");
+  assert.equal(await asUser('u555', () => verdict(window.__fake.getDoc({ col: 'oblivion_illusion', id: 'u999' }))), 'ok', 'a parte pública é de todos');
+  assert.equal(await asUser('u555', () => verdict(window.__fake.getDoc({ col: 'oblivion_illusion_private', id: 'u999' }))), 'negado', 'a particular não');
+  assert.equal(await asUser('u999', () => verdict(window.__fake.getDoc({ col: 'oblivion_illusion_private', id: 'u999' }))), 'ok', 'a própria pessoa lê a parte particular');
+  assert.equal(await asUser('u777', () => verdict(window.__fake.deleteDoc({ col: 'oblivion_illusion', id: 'u999' }))), 'negado', 'um terceiro não desfaz');
+  // Bia: o app falso, com as mensagens; fechar não desfaz; tentar usar desfaz
+  await logout();
+  await login('u999');
+  assert.equal($('#obv-illusion-app').hidden, false, 'Bia abre o app falso');
+  assert.deepEqual([$('#obv-fake-name').textContent, $('#obv-fake-gold').textContent], ['Bia Linda', '99.999 gold'], 'com nome e gold falsos');
+  const fakeText = $('#obv-illusion-app').textContent;
+  for (const needle of [MNAME[MATS[0]], '×7', 'post falso 1', 'post falso 2', 'Caio', 'adorei!', 'Alguém', 'sem remetente']) assert.ok(fakeText.includes(needle), `app falso mostra: ${needle}`);
+  assert.ok(!fakeText.includes('arquivo 599') && !fakeText.includes('Ana'), 'sem os posts verdadeiros nem quem montou');
+  click($('#obv-fake-close'));
+  await sleep(80);
+  assert.equal($('#obv-illusion-app').hidden, true, 'fechar o app falso não desfaz a ilusão');
+  assert.ok(illDoc('u999') && illPriv('u999'), 'ela continua');
+  await logout();   // ela entra de novo: o app falso volta a aparecer
+  await login('u999');
+  assert.equal($('#obv-illusion-app').hidden, false, 'o app falso volta');
+  clearToasts();
+  click($('#obv-fake-inv .obv-fake-item'));
+  await sleep(500);
+  assert.deepEqual([illDoc('u999'), illPriv('u999')], [undefined, undefined], 'tentar usar algo da ilusão a desfaz');
+  assert.equal($('#obv-illusion-app').hidden, true, 'o app falso some');
+  assert.ok(toasts().some((t) => t.includes('A ilusão se desfez')), 'avisa');
+  await sleep(100);
+  assert.ok($('#feed-container').textContent.includes('arquivo 599') && !$('#feed-container').textContent.includes('post falso 1'), 'o feed volta ao normal');
+  // de novo, agora pelo feed: tocar num post da ilusão também desfaz
+  await logout();
+  await login('u123');
+  click(icon());
+  await sleep(250);
+  await setObv({ energy: 10, energyAt: clock });
+  await tick();
+  clearToasts();
+  await use(6, { userUid: 'u999', ilName: 'Bia 2', ilGold: 5, ilPosts: 'outro post falso', ilMsgs: '', picks: [] });
+  assert.ok(illDoc('u999'), 'segunda ilusão');
+  assert.equal(await asUser('u123', () => verdict(window.__fake.setDoc({ col: 'oblivion_illusion', id: 'u999' }, { target: 'u999', targetName: 'Bia', name: 'X', avatarUrl: '', gold: 1, inv: {}, posts: [], createdAt: tms(0) }))), 'negado', 'as regras não deixam criar por cima');
+  assert.equal(await asUser('u123', () => verdict(window.__fake.setDoc({ col: 'oblivion_illusion_private', id: 'u999' }, { target: 'u999', targetName: 'Bia', holder: 'u123', messages: [], createdAt: tms(0) }))), 'negado', 'nem trocar a parte particular');
+  clearToasts();
+  await use(6, { userUid: 'u999', ilName: 'Bia 3', ilGold: 5 });
+  assert.ok(toasts().some((t) => t.includes('Já existe uma ilusão em Bia')), 'uma ilusão por pessoa');
+  assert.equal(obv().energy, 7, 'e não gasta de novo');
+  await logout();
+  await login('u999');
+  clearToasts();
+  click($('#feed-container [data-obv-fake-post="u999"] .post-author-btn'));
+  await sleep(500);
+  assert.equal(illDoc('u999'), undefined, 'tocar num post da ilusão a desfaz');
+  assert.ok(toasts().some((t) => t.includes('A ilusão se desfez')), 'avisa');
+  // quem montou desfaz
+  await logout();
+  await login('u123');
+  click(icon());
+  await sleep(250);
+  await setObv({ energy: 10, energyAt: clock });
+  await tick();
+  await use(6, { userUid: 'u777', ilName: 'Caio Fake', ilGold: 1, ilPosts: 'post do caio falso', ilMsgs: '', picks: [] });
+  assert.ok(illDoc('u777') && illPriv('u777'), 'ilusão em Caio');
+  assert.equal(await asUser('u123', () => verdict(window.__fake.setDoc({ col: 'oblivion_illusion_private', id: 'u777' }, { target: 'u777', targetName: 'Caio', holder: 'u123', messages: [], createdAt: tms(0) }))), 'negado', 'as regras não deixam uma segunda ilusão na mesma pessoa');
+  await sleep(200);   // o painel se atualiza quando o ouvinte entrega a ilusão
+  click($('#obv-panels [data-obv-il-end="u777"]'));
+  await sleep(250);
+  assert.ok($('#confirm-modal').classList.contains('active'), 'pede confirmação');
+  $('#confirm-ok-btn').click();
+  await sleep(450);
+  assert.deepEqual([illDoc('u777'), illPriv('u777')], [undefined, undefined], 'desfazer apaga as duas partes');
+  assert.ok(toasts().some((t) => t.includes('Ilusão desfeita')), 'avisa');
+  assert.ok(!$('#obv-panels').textContent.includes('Ilusão — Caio'), 'painel sem a ilusão');
+  // Réplica: 4h e 6h usadas contra quem está protegido são anuladas
+  await setObv({ energy: 10, energyAt: clock });
+  await tick();
+  await use(3, { userUid: 'u999', hour: 10 });
+  await logout();
+  await login('u999');
+  click($('#obv-inbox [data-obv-mark-use]'));
+  await sleep(300);
+  assert.equal($('#obv-pop-title').textContent, '10h — Réplica (emprestada)', 'Bia abre a Réplica emprestada');
+  $('#obv-pop-ok').click();
+  await sleep(450);
+  assert.deepEqual([replicaDoc('u999').holder, replicaDoc('u999').viaMark], ['u999', true], 'Réplica de Bia');
+  await logout();
+  await login('u123');
+  click(icon());
+  await sleep(250);
+  await setObv({ energy: 10, energyAt: clock });
+  await tick();
+  clearToasts();
+  await use(6, { userUid: 'u999', ilName: 'X', ilGold: 1 });
+  assert.ok(toasts().some((t) => t.includes('A Réplica anulou a 6h')), 'a 6h é anulada');
+  assert.deepEqual([illDoc('u999'), illPriv('u999'), replicaDoc('u999').copy.hour], [undefined, undefined, 6], 'sem ilusão; cópia da 6h guardada');
+  clearToasts();
+  await use(4, { userUid: 'u999', price: 10, minutes: 5 });
+  assert.ok(toasts().some((t) => t.includes('A Réplica anulou a 4h')), 'a 4h é anulada');
+  assert.deepEqual([bmDoc('u999'), bmKey('u999'), replicaDoc('u999').copy.hour], [undefined, undefined, 4], 'sem ultimato; cópia da 4h guardada');
+  assert.equal(obv().energy, 10, 'nenhum dos dois custou energia');
+  click($('#obv-panels [data-obv-mark-end="u999"]'));
+  await sleep(250);
+  $('#confirm-ok-btn').click();
+  await sleep(450);
+  assert.deepEqual([markDoc('u999'), replicaDoc('u999')], [undefined, undefined], 'marca desfeita leva a Réplica');
+  // ao perder o Relógio: ultimatos dentro do prazo e ilusões somem
+  await use(4, { userUid: 'u777', price: 100, minutes: 60 });
+  await use(6, { userUid: 'u777', ilName: 'Caio Fake', ilGold: 1 });
+  await ev('obvCleanupPowers()');
+  await sleep(400);
+  assert.deepEqual([bmDoc('u777'), bmKey('u777'), illDoc('u777'), illPriv('u777')], [undefined, undefined, undefined, undefined], 'limpo');
+  console.log('✓ 6h Ilusão: nome, foto, gold, baú, posts e mensagens falsos; todos veem, inclusive ela; sem prazo; acaba quando quem montou desfaz ou quando ela tenta usar');
+
+  // deixa tudo como estava para os testes da etapa 1
+  for (const id of Object.keys(store.posts)) if (store.posts[id].userId === 'relogio_de_bolso') delete store.posts[id];
+  delete store.dms.dm_u555_u999;
+  delete store.dm_u555_u999;
+  delete store.users.u555;
+  await logout();
+  await login('u123');
+  click(icon());
+  await sleep(250);
+  ev('loadFeed()');
+  await sleep(150);
+  await setObv({ energy: 10, energyAt: clock, age: 20 });
+  await tick();
+  assert.deepEqual([store.oblivion_blackmail, store.oblivion_blackmail_keys, store.oblivion_illusion, store.oblivion_illusion_private], [{}, {}, {}, {}], 'nenhum ultimato ou ilusão sobrou');
+  assert.ok(!$('#feed-container').textContent.includes('vazamento'), 'sem vazamento no feed');
+  for (const m of ['obv-eyes-modal', 'oblivion-popup', 'confirm-modal', 'user-profile-modal']) $('#' + m).classList.remove('active');
   // =====================================================================
   // 6) ENERGIA E IDADE: +10 por hora; 1 ano por minuto só com o app aberto
   // =====================================================================
@@ -1677,4 +2218,4 @@ if (!FORGE_CODE) {
   console.log('✓ o registro decide: quem não é portador não fica com o Relógio no baú');
 }
 
-console.log('✓ probe-v16 (v11.0.0 · etapa 4) passou');
+console.log('✓ probe-v17 (v11.0.0 · etapa 5) passou');
