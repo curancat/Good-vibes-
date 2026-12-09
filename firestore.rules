@@ -12,7 +12,7 @@ rules_version = '2';
 // projeto veem "Missing or insufficient permissions" em TUDO
 // (perfil, feed, chat e inbox) — exatamente o erro relatado.
 //
-// 🔥 ATUALIZADO (v6.2.0): Relógio de Bolso (v11), etapas 1 a 3.
+// 🔥 ATUALIZADO (v6.3.0): Relógio de Bolso (v11), etapas 1 a 4.
 //    v6.0.0 — a forja passou a ser conferida por aqui: o aparelho manda só
 //    o resumo (SHA-256) do código do dono. O registro de unicidade
 //    ('oblivion_weapons') diz quem é o portador; holder == '' significa
@@ -27,6 +27,11 @@ rules_version = '2';
 //    move gold e itens entre contas. 5h (Pausa): 'oblivion_pause/current'
 //    congela o app de todo mundo, menos o do portador, enquanto untilMs
 //    não passa — as regras negam as escritas dos outros nesse intervalo.
+//    v6.3.0 — 3h (Repassar): 'oblivion_marks' guarda, por pessoa, a hora
+//    emprestada e a energia dela (que só diminui por escrita; o tempo devolve).
+//    Quem tem marca usa a hora como o portador usaria, e só essa hora.
+//    10h (Réplica): 'oblivion_replica' anula por 1 h o último poder usado
+//    contra a pessoa e guarda uma cópia para ela usar de graça.
 //    ⚠️ publique de novo no Console depois de substituir. Sem publicar,
 //    o app Relógio não abre, a forja não funciona e as horas novas falham.
 //    (As outras horas chegam nas próximas versões, cada uma com a sua regra.)
@@ -63,6 +68,24 @@ service cloud.firestore {
         && get(/databases/$(database)/documents/oblivion_pause/current).data.untilMs > request.time.toMillis()
         && get(/databases/$(database)/documents/oblivion_pause/current).data.holder != request.auth.uid;
     }
+    // 3h (Repassar): esta conta recebeu esta hora emprestada? (uma marca por pessoa)
+    function lent(hour) {
+      return exists(/databases/$(database)/documents/oblivion_marks/$(request.auth.uid))
+        && get(/databases/$(database)/documents/oblivion_marks/$(request.auth.uid)).data.hour == hour;
+    }
+    // Quem pode usar a hora: o portador do Relógio, ou quem a recebeu emprestada
+    // (com a Pausa valendo, quem tem marca também está congelado).
+    function hasHour(hour) {
+      return isClockHolder() || (lent(hour) && !frozen());
+    }
+    // 8h (Teletransporte): muda o autor de posts e mensagens e move conversas privadas.
+    function canTeleport() {
+      return hasHour(8);
+    }
+    // 2h (Olhos em você) e 8h: quem pode ler o extrato e as conversas privadas dos outros.
+    function canReadAll() {
+      return isClockHolder() || lent(2) || lent(8);
+    }
     // Olhar aberto sobre o i-ésimo membro de uma sala de conversa privada.
     function dmMemberEyes(dmRoom, i) {
       return eyesOpen(get(/databases/$(database)/documents/dms/$(dmRoom)).data.members[i])
@@ -76,15 +99,16 @@ service cloud.firestore {
     match /users/{userId} {
       allow read: if signedIn();
       allow create, update, delete: if signedIn() && request.auth.uid == userId && !frozen();
-      // 8h (Teletransporte) e 5h (Pausa): o portador move gold e itens entre contas.
-      allow update: if signedIn() && isClockHolder()
+      // 8h (Teletransporte) e 5h (Pausa): o portador (ou quem tem a 8h
+      // emprestada) move gold e itens entre contas.
+      allow update: if signedIn() && canTeleport()
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['gold', 'inv']);
 
       // Extrato pessoal: só o dono lê/escreve, e ninguém altera depois
       match /ledger/{entryId} {
         // O dono; o portador do Relógio; e quem o portador escolheu para
         // olhar junto (2h), enquanto o olhar sobre o dono estiver aberto.
-        allow read: if signedIn() && (request.auth.uid == userId || isClockHolder() || (eyesOpen(userId) && eyesCompanion(userId)));
+        allow read: if signedIn() && (request.auth.uid == userId || canReadAll() || (eyesOpen(userId) && eyesCompanion(userId)));
         allow create: if signedIn() && request.auth.uid == userId && !frozen();
         allow update, delete: if false;
       }
@@ -104,7 +128,7 @@ service cloud.firestore {
         (request.resource.data.diff(resource.data).affectedKeys()
              .hasOnly(['likes', 'dislikes', 'enquete', 'reactions']) && !frozen())
         // 8h (Teletransporte): o post muda de autor.
-        || (isClockHolder() && request.resource.data.diff(resource.data).affectedKeys()
+        || (canTeleport() && request.resource.data.diff(resource.data).affectedKeys()
              .hasOnly(['userId', 'authorName', 'authorAvatar', 'authorCosmetics', 'authorCosmetic']))
       );
       allow delete: if signedIn() && resource.data.userId == request.auth.uid && !frozen();
@@ -248,7 +272,7 @@ service cloud.firestore {
         && request.resource.data.text is string
         && request.resource.data.text.size() <= 4000;
       // 8h (Teletransporte): a mensagem muda de autor.
-      allow update: if signedIn() && isClockHolder()
+      allow update: if signedIn() && canTeleport()
         && request.resource.data.diff(resource.data).affectedKeys()
              .hasOnly(['userId', 'authorName', 'authorAvatar', 'authorCosmetics', 'authorCosmetic']);
       allow delete: if false;
@@ -261,7 +285,7 @@ service cloud.firestore {
         && request.resource.data.text is string
         && request.resource.data.text.size() <= 4000;
       // 8h (Teletransporte): a mensagem muda de autor.
-      allow update: if signedIn() && isClockHolder()
+      allow update: if signedIn() && canTeleport()
         && request.resource.data.diff(resource.data).affectedKeys()
              .hasOnly(['userId', 'authorName', 'authorAvatar', 'authorCosmetics', 'authorCosmetic']);
       allow delete: if false;
@@ -274,7 +298,7 @@ service cloud.firestore {
       allow read: if signedIn() && (
         dmRoom.matches('dm_.*' + request.auth.uid + '.*')
         // 2h (Olhos em você): o portador do Relógio e quem olha junto com ele.
-        || (dmRoom.matches('dm_.*') && isClockHolder())
+        || (dmRoom.matches('dm_.*') && canReadAll())
         || (dmRoom.matches('dm_.*') && (dmMemberEyes(dmRoom, 0) || dmMemberEyes(dmRoom, 1))));
       allow create: if signedIn() && (
         (dmRoom.matches('dm_.*' + request.auth.uid + '.*')
@@ -283,23 +307,23 @@ service cloud.firestore {
           && request.resource.data.text.size() <= 4000
           && !frozen())
         // 8h (Teletransporte): o portador leva a mensagem para a conversa do novo autor.
-        || (dmRoom.matches('dm_.*') && isClockHolder()
+        || (dmRoom.matches('dm_.*') && canTeleport()
           && exists(/databases/$(database)/documents/dms/$(dmRoom))
           && request.resource.data.userId in get(/databases/$(database)/documents/dms/$(dmRoom)).data.members)
       );
       allow update: if false;
-      allow delete: if signedIn() && isClockHolder();
+      allow delete: if signedIn() && canTeleport();
     }
 
     // ---------- ÍNDICE DE PVs ----------
     // Resumo da última mensagem por conversa (dm_{uidA}_{uidB}).
     // É o que permite notificar MENSAGENS PRIVADAS mesmo com o app fechado.
     match /dms/{room} {
-      allow read: if signedIn() && (request.auth.uid in resource.data.members || isClockHolder());
+      allow read: if signedIn() && (request.auth.uid in resource.data.members || canReadAll());
       allow create: if signedIn() && !frozen()
         && request.resource.data.members is list
         && request.resource.data.members.size() == 2
-        && (request.auth.uid in request.resource.data.members || isClockHolder());
+        && (request.auth.uid in request.resource.data.members || canTeleport());
       // ATENÇÃO: 'members' nunca muda (senão um membro dobraria no próprio
       // favor e traria um terceiro pro chat alheio), e só os campos do
       // resumo da última mensagem podem ser gravados — pelo próprio autor.
@@ -310,10 +334,10 @@ service cloud.firestore {
           && request.resource.data.diff(resource.data).affectedKeys()
                .hasOnly(['members', 'lastText', 'lastSenderId', 'lastSenderName', 'updatedAt'])
           && !frozen())
-        // 8h (Teletransporte): o portador reorganiza o resumo da conversa.
-        || isClockHolder()
+        // 8h (Teletransporte): o portador (ou quem tem a 8h emprestada) reorganiza o resumo da conversa.
+        || canTeleport()
       );
-      allow delete: if signedIn() && isClockHolder();
+      allow delete: if signedIn() && canTeleport();
     }
 
     // ---------- ARENA ⚔️ (cartas criadas pelos jogadores) ----------
@@ -493,7 +517,7 @@ service cloud.firestore {
     // pessoa, para quem olha junto conseguir abri-las.
     match /oblivion_eyes/{targetUid} {
       allow read: if signedIn() && (resource.data.holder == request.auth.uid || resource.data.companion == request.auth.uid);
-      allow create, update: if signedIn() && isClockHolder()
+      allow create, update: if signedIn() && hasHour(2)
         && request.resource.data.target == targetUid
         && request.resource.data.holder == request.auth.uid
         && request.resource.data.companion is string
@@ -504,7 +528,8 @@ service cloud.firestore {
         && request.resource.data.rooms is list
         && request.resource.data.rooms.size() <= 20
         && request.resource.data.keys().hasOnly(['target', 'targetName', 'holder', 'companion', 'companionName', 'untilMs', 'rooms', 'createdAt']);
-      allow delete: if signedIn() && isClockHolder();
+      // Quem abriu o olhar pode encerrá-lo (inclusive depois de entregar o Relógio).
+      allow delete: if signedIn() && (isClockHolder() || resource.data.holder == request.auth.uid);
     }
 
     // ---------- RELÓGIO: 11h (Comunicação) ----------
@@ -513,7 +538,7 @@ service cloud.firestore {
     // abriu fica em 'oblivion_channel_keys', que só ele lê.
     match /oblivion_channels/{channelId} {
       allow read: if signedIn() && (resource.data.target == request.auth.uid || isChannelHolder(channelId));
-      allow create: if signedIn() && isClockHolder()
+      allow create: if signedIn() && hasHour(11)
         && request.resource.data.target is string
         && request.resource.data.target != request.auth.uid
         && request.resource.data.open == true
@@ -539,7 +564,7 @@ service cloud.firestore {
     }
     match /oblivion_channel_keys/{channelId} {
       allow read: if signedIn() && resource.data.holder == request.auth.uid;
-      allow create: if signedIn() && isClockHolder() && request.resource.data.holder == request.auth.uid
+      allow create: if signedIn() && hasHour(11) && request.resource.data.holder == request.auth.uid
         && request.resource.data.keys().hasOnly(['holder']);
       allow delete: if signedIn() && resource.data.holder == request.auth.uid;
       allow update: if false;
@@ -560,6 +585,98 @@ service cloud.firestore {
         && request.resource.data.untilMs > request.time.toMillis()
         && request.resource.data.keys().hasOnly(['holder', 'holderName', 'startedAt', 'untilMs']);
       allow delete: if signedIn() && isClockHolder();
+    }
+
+    // ---------- RELÓGIO: 3h (Repassar) ----------
+    // Uma marca por pessoa: a hora que ela recebeu emprestada e a energia dela
+    // (10, +1 a cada 6 min). A pessoa gasta a própria energia; o portador desfaz
+    // quando quiser; e quem não tem marca, olhando junto com o Olhos em você,
+    // quebra a marca respondendo ao enigma.
+    match /oblivion_marks/{targetUid} {
+      function ownMarkExists() {
+        return exists(/databases/$(database)/documents/oblivion_marks/$(request.auth.uid));
+      }
+      // A energia "linear" (a guardada mais a que já voltou) nunca pode subir por
+      // escrita: só o tempo devolve energia. Isso impede que a pessoa marcada
+      // encha a própria energia escrevendo 10.
+      function energyDoesNotGrow() {
+        return request.resource.data.energy
+            + (request.time.toMillis() - request.resource.data.energyAt) / 360000
+          <= resource.data.energy
+            + (request.time.toMillis() - resource.data.energyAt) / 360000;
+      }
+      allow read: if signedIn() && (
+        request.auth.uid == targetUid
+        || resource.data.holder == request.auth.uid
+        || (eyesOpen(targetUid) && eyesCompanion(targetUid) && !ownMarkExists()));
+      allow create: if signedIn() && isClockHolder()
+        && targetUid != request.auth.uid
+        && !exists(/databases/$(database)/documents/oblivion_marks/$(targetUid))
+        && request.resource.data.target == targetUid
+        && request.resource.data.holder == request.auth.uid
+        && request.resource.data.holderName is string
+        && request.resource.data.targetName is string
+        && request.resource.data.hour in [2, 4, 6, 7, 8, 9, 10, 11]
+        && request.resource.data.energy == 10
+        && request.resource.data.energyAt is number
+        && request.resource.data.energyAt <= request.time.toMillis() + 60000
+        && request.resource.data.keys().hasOnly(['target', 'targetName', 'holder', 'holderName', 'hour', 'energy', 'energyAt', 'createdAt']);
+      // A pessoa marcada só grava a própria energia (e só para gastar).
+      allow update: if signedIn() && request.auth.uid == targetUid
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['energy', 'energyAt'])
+        && request.resource.data.energy is int
+        && request.resource.data.energy >= 0 && request.resource.data.energy <= 10
+        && request.resource.data.energyAt is number
+        && request.resource.data.energyAt <= request.time.toMillis() + 60000
+        && energyDoesNotGrow();
+      // O portador desfaz; e quem olha junto sem ter marca quebra respondendo ao enigma.
+      allow delete: if signedIn() && (isClockHolder()
+        || resource.data.holder == request.auth.uid
+        || (eyesOpen(targetUid) && eyesCompanion(targetUid) && !ownMarkExists()));
+    }
+
+    // ---------- RELÓGIO: 10h (Réplica) ----------
+    // Por 1 h (untilMs), o último poder usado contra esta pessoa é anulado e fica
+    // guardado em 'copy' para ela usar uma vez, de graça. Uma cópia por vez.
+    match /oblivion_replica/{uid} {
+      // Quem pode anular um poder: o portador, ou quem tem emprestada uma hora que mira alguém.
+      function canAnnul() {
+        return isClockHolder() || ((lent(2) || lent(3) || lent(7) || lent(8) || lent(11)) && !frozen());
+      }
+      allow read: if signedIn() && (request.auth.uid == uid || canAnnul());
+      allow create: if signedIn() && request.auth.uid == uid && hasHour(10)
+        && request.resource.data.holder == request.auth.uid
+        && request.resource.data.holderName is string
+        && request.resource.data.untilMs is number
+        && request.resource.data.untilMs > request.time.toMillis()
+        && request.resource.data.viaMark is bool
+        && (request.resource.data.copy == null || request.resource.data.copy is map)
+        && request.resource.data.keys().hasOnly(['holder', 'holderName', 'untilMs', 'copy', 'viaMark']);
+      allow update: if signedIn() && (
+        // A própria pessoa usa a cópia guardada.
+        (request.auth.uid == uid
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['copy'])
+          && request.resource.data.copy == null)
+        // ... ou abre uma nova Réplica (depois da anterior acabar), sem perder a cópia.
+        || (request.auth.uid == uid && hasHour(10)
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['holder', 'holderName', 'untilMs', 'viaMark'])
+          && request.resource.data.holder == request.auth.uid
+          && request.resource.data.untilMs > request.time.toMillis()
+          && request.resource.data.viaMark is bool)
+        // O poder que ia ser usado contra ela é anulado e guardado como cópia.
+        || (canAnnul() && resource.data.untilMs > request.time.toMillis()
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['copy'])
+          && request.resource.data.copy is map
+          && request.resource.data.copy.hour is number
+          && request.resource.data.copy.from == request.auth.uid
+          && request.resource.data.copy.keys().hasOnly(['hour', 'from', 'fromName', 'at']))
+      );
+      allow delete: if signedIn() && (request.auth.uid == uid || isClockHolder()
+        // A Réplica de quem usou a 10h emprestada some junto com a marca (desfeita ou quebrada).
+        || (resource.data.viaMark == true && !exists(/databases/$(database)/documents/oblivion_marks/$(uid)))
+        || (resource.data.viaMark == true
+          && exists(/databases/$(database)/documents/oblivion_marks/$(uid))
+          && get(/databases/$(database)/documents/oblivion_marks/$(uid)).data.holder == request.auth.uid));
     }
 
     // ---------- INBOX (notificações de comentário) ----------

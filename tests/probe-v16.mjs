@@ -1,11 +1,14 @@
-/* Probe v15 (v11.0.0 · etapa 3) — RELÓGIO DE BOLSO: a base + 2h, 5h, 7h, 8h e 11h
+/* Probe v16 (v11.0.0 · etapa 4) — RELÓGIO DE BOLSO: a base + 2h, 3h, 5h, 7h, 8h, 10h e 11h
    base: forja por código (conferida pelas regras), registro de unicidade, mostrador,
    energia 10 (+10 por hora), idade 20→60 (1 ano por minuto só com o app aberto),
    Rejuvenescer grátis, perda de tudo aos 60 e entrega do Relógio;
    2h Olhos em você, 7h Pirataria, 11h Comunicação (regras v6.1.0 em miniatura);
    8h Teletransporte e 5h Pausa (regras v6.2.0 em miniatura: o portador move
    gold, itens, posts e mensagens entre contas; com a pausa, os outros não
-   escrevem e os tempos deles param).
+   escrevem e os tempos deles param);
+   3h Repassar e 10h Réplica (regras v6.3.0 em miniatura: a pessoa marcada usa
+   a hora com energia própria, que as regras não deixam encher; a Réplica
+   anula o poder usado contra ela e guarda uma cópia grátis).
 
    O código do dono NÃO fica no repositório. Para testar a forja com o código
    certo, o probe lê de OBV_FORGE_CODE, de OBV_FORGE_CODE_FILE ou do arquivo
@@ -33,14 +36,15 @@ const hashInRules = (rules.match(/codeHash == '([0-9a-f]{64})'/) || [])[1] || ''
 // ---------- Firestore de mentira (em memória) ----------
 // Obs.: em código avaliado com eval, só declarações de FUNÇÃO ficam globais
 // (let/const ficam no escopo do eval). Por isso o teste só chama funções.
-// As regras v6.0.0, v6.1.0 e v6.2.0 estão aqui em miniatura: leitura e escrita
+// As regras v6.0.0, v6.1.0, v6.2.0 e v6.3.0 estão aqui em miniatura: leitura e escrita
 // passam pelo mesmo crivo do arquivo firestore.rules (coleções do Relógio,
 // extrato, conversas privadas, presentes, perfis, posts, chats e a pausa).
 const W = 'arma_relogio_de_bolso';
-const store = { users: {}, gifts: {}, market: {}, arena_matches: {}, oblivion_weapons: {}, posts: {}, chats_global: {}, chats_groups: {}, dms: {}, oblivion_eyes: {}, oblivion_channels: {}, oblivion_channel_keys: {}, oblivion_pause: {} };
+const store = { users: {}, gifts: {}, market: {}, arena_matches: {}, oblivion_weapons: {}, posts: {}, chats_global: {}, chats_groups: {}, dms: {}, oblivion_eyes: {}, oblivion_channels: {}, oblivion_channel_keys: {}, oblivion_pause: {}, oblivion_marks: {}, oblivion_replica: {} };
 let rulesPublished = false;   // regras v6.0.0 publicadas? (sem elas, o registro não existe para o app)
 let rulesV61 = false;         // regras v6.1.0 publicadas? (Olhos em você, Comunicação)
 let rulesV62 = false;         // regras v6.2.0 publicadas? (Teletransporte, Pausa)
+let rulesV63 = false;         // regras v6.3.0 publicadas? (Repassar, Réplica)
 const tms = (ms) => ({ toMillis: () => Date.now() + ms });
 js = js
   .replace(/import \{ initializeApp \}[^;]+;/, `const initializeApp = () => ({});`)
@@ -62,6 +66,7 @@ const S = () => globalThis.__store;
 const UID = () => globalThis.__uid;
 const V61 = () => globalThis.__rulesV61;
 const V62 = () => globalThis.__rulesV62;
+const V63 = () => globalThis.__rulesV63;
 const pauseNow = () => S().oblivion_pause.current;
 const frozen = () => { const p = pauseNow(); return V62() && !!p && p.untilMs > Date.now() && p.holder !== UID(); };
 const FAKE_AUTHOR_KEYS = ['userId', 'authorName', 'authorAvatar', 'authorCosmetics', 'authorCosmetic'];
@@ -69,18 +74,27 @@ const holderNow = () => (S().oblivion_weapons.arma_relogio_de_bolso || {}).holde
 const eyesOpen = (t) => { const e = S().oblivion_eyes[t]; return !!e && e.untilMs > Date.now(); };
 const eyesCompanion = (t) => { const e = S().oblivion_eyes[t]; return !!e && e.companion === UID(); };
 const keyHolder = (id) => { const k = S().oblivion_channel_keys[id]; return !!k && k.holder === UID(); };
+/* ---- v6.3.0: Repassar (marca) e Réplica ---- */
+const markOf = (uid) => S().oblivion_marks[uid];
+const lent = (hour) => V63() && !!markOf(UID()) && markOf(UID()).hour === hour;
+const hasHour = (hour) => (V63() ? (holderNow() || (lent(hour) && !frozen())) : holderNow());
+const canTeleport = () => hasHour(8);
+const canReadAll = () => (V63() ? (holderNow() || lent(2) || lent(8)) : holderNow());
+const canAnnul = () => V63() && (holderNow() || ((lent(2) || lent(3) || lent(7) || lent(8) || lent(11)) && !frozen()));
 const only = (obj, allowed) => Object.keys(obj).every((k) => allowed.includes(k));
 /* ---- leitura (regras v6.1.0) ---- */
 const canRead = (col, d, id) => {
   const uid = UID();
   if (col === 'oblivion_pause') return V62();
-  if (col.startsWith('users/') && col.endsWith('/ledger')) { const owner = col.split('/')[1]; return owner === uid || (V61() && (holderNow() || (eyesOpen(owner) && eyesCompanion(owner)))); }
+  if (col.startsWith('users/') && col.endsWith('/ledger')) { const owner = col.split('/')[1]; return owner === uid || (V61() && (canReadAll() || (eyesOpen(owner) && eyesCompanion(owner)))); }
   if (col === 'oblivion_eyes') return V61() && (d.holder === uid || d.companion === uid);
   if (col === 'oblivion_channels') return V61() && (d.target === uid || keyHolder(id));
   if (col === 'oblivion_channel_keys') return V61() && d.holder === uid;
   if (col.startsWith('oblivion_channels/') && col.endsWith('/messages')) { const cid = col.split('/')[1]; const ch = S().oblivion_channels[cid]; return V61() && !!ch && (ch.target === uid || keyHolder(cid)); }
-  if (col === 'dms') return d.members.includes(uid) || (V61() && holderNow());
-  if (col.startsWith('dm_')) { if (col.includes(uid)) return true; if (V61() && holderNow()) return true; const room = S().dms[col]; return V61() && !!room && room.members.some((m) => eyesOpen(m) && eyesCompanion(m)); }
+  if (col === 'dms') return d.members.includes(uid) || (V61() && canReadAll());
+  if (col.startsWith('dm_')) { if (col.includes(uid)) return true; if (V61() && canReadAll()) return true; const room = S().dms[col]; return V61() && !!room && room.members.some((m) => eyesOpen(m) && eyesCompanion(m)); }
+  if (col === 'oblivion_marks') return V63() && (id === uid || d.holder === uid || (eyesOpen(id) && eyesCompanion(id) && !markOf(uid)));
+  if (col === 'oblivion_replica') return V63() && (id === uid || canAnnul());
   return true;   // perfis, posts e chats de canal: qualquer pessoa logada
 };
 /* A consulta só passa se as regras conseguem prová-la: o que depende do
@@ -90,7 +104,7 @@ const hasFilter = (q, field, value) => q.filters.some((f) => f[0] === field && f
 const queryAllowed = (q) => {
   const uid = UID();
   const col = q.col;
-  const isNew = col === 'oblivion_eyes' || col === 'oblivion_channels' || col === 'oblivion_channel_keys' || col === 'oblivion_pause' || col.startsWith('oblivion_channels/');
+  const isNew = col === 'oblivion_eyes' || col === 'oblivion_channels' || col === 'oblivion_channel_keys' || col === 'oblivion_pause' || col === 'oblivion_marks' || col === 'oblivion_replica' || col.startsWith('oblivion_channels/');
   if (!V61()) {
     if (isNew) return false;
     if (col.startsWith('users/') && col.endsWith('/ledger')) return col.split('/')[1] === uid;
@@ -98,9 +112,11 @@ const queryAllowed = (q) => {
     if (col.startsWith('dm_')) return col.includes(uid);
     return true;
   }
-  if (col.startsWith('users/') && col.endsWith('/ledger')) { const owner = col.split('/')[1]; return owner === uid || holderNow() || (eyesOpen(owner) && eyesCompanion(owner)); }
-  if (col.startsWith('dm_')) { if (col.includes(uid) || holderNow()) return true; const room = S().dms[col]; return !!room && room.members.some((m) => eyesOpen(m) && eyesCompanion(m)); }
-  if (col === 'dms') return holderNow() || q.filters.some((f) => f[0] === 'members' && f[1] === 'array-contains' && f[2] === uid);
+  if (col.startsWith('users/') && col.endsWith('/ledger')) { const owner = col.split('/')[1]; return owner === uid || canReadAll() || (eyesOpen(owner) && eyesCompanion(owner)); }
+  if (col.startsWith('dm_')) { if (col.includes(uid) || canReadAll()) return true; const room = S().dms[col]; return !!room && room.members.some((m) => eyesOpen(m) && eyesCompanion(m)); }
+  if (col === 'dms') return canReadAll() || q.filters.some((f) => f[0] === 'members' && f[1] === 'array-contains' && f[2] === uid);
+  if (col === 'oblivion_marks') return V63() && hasFilter(q, 'holder', uid);
+  if (col === 'oblivion_replica') return false;
   if (col === 'oblivion_pause') return V62();
   if (col === 'oblivion_eyes') return hasFilter(q, 'holder', uid) || hasFilter(q, 'companion', uid);
   if (col === 'oblivion_channels') return hasFilter(q, 'target', uid);
@@ -160,8 +176,9 @@ const checkGiftUpdate = (ref, patch) => {   // só o destinatário marca como 'c
 };
 /* ---- escrita: Olhos em você e Comunicação (v6.1.0) ---- */
 const checkEyes = (op, ref, patch) => {
-  if (!V61() || !holderNow()) deny();
-  if (op === 'delete') return;
+  const cur = S().oblivion_eyes[ref.id];
+  if (op === 'delete') { if (!V61() || !(V63() ? (holderNow() || (!!cur && cur.holder === UID())) : holderNow())) deny(); return; }
+  if (!V61() || !hasHour(2)) deny();
   const m = { ...(S().oblivion_eyes[ref.id] || {}), ...patch };
   if (m.target !== ref.id || m.holder !== UID() || typeof m.companion !== 'string' || m.companion === UID() || m.companion === ref.id) deny();
   if (typeof m.untilMs !== 'number' || !(m.untilMs > Date.now()) || !Array.isArray(m.rooms) || m.rooms.length > 20) deny();
@@ -172,7 +189,7 @@ const checkChannel = (op, ref, patch) => {
   const uid = UID();
   if (!V61()) deny();
   if (op === 'create') {
-    if (cur !== undefined || !holderNow() || typeof patch.target !== 'string' || patch.target === uid || patch.open !== true) deny();
+    if (cur !== undefined || !hasHour(11) || typeof patch.target !== 'string' || patch.target === uid || patch.open !== true) deny();
     if (!only(patch, ['target', 'targetName', 'open', 'createdAt', 'lastAt', 'lastFrom'])) deny();
     return;
   }
@@ -193,13 +210,13 @@ const checkMessage = (op, col, id, data) => {
 const checkKey = (op, ref, patch) => {
   const cur = S().oblivion_channel_keys[ref.id];
   if (!V61()) deny();
-  if (op === 'create') { if (cur !== undefined || !holderNow() || patch.holder !== UID() || !only(patch, ['holder'])) deny(); return; }
+  if (op === 'create') { if (cur !== undefined || !hasHour(11) || patch.holder !== UID() || !only(patch, ['holder'])) deny(); return; }
   if (!cur || cur.holder !== UID() || op !== 'delete') deny();
 };
 /* ---- escrita: Teletransporte e Pausa (v6.2.0) ---- */
 const checkUser = (op, ref, patch) => {
   const uid = UID();
-  if (op === 'update' && V62() && holderNow() && only(patch, ['gold', 'inv'])) return;   // o portador move gold e itens
+  if (op === 'update' && V62() && canTeleport() && only(patch, ['gold', 'inv'])) return;   // o portador (ou quem tem a 8h emprestada) move gold e itens
   if (ref.id !== uid) deny();
   if (V62() && frozen()) deny();
 };
@@ -207,7 +224,7 @@ const checkPost = (op, ref, patch) => {
   const uid = UID();
   const cur = S().posts[ref.id];
   if (op === 'update') {
-    if (V62() && holderNow() && only(patch, FAKE_AUTHOR_KEYS)) return;   // o post muda de autor
+    if (V62() && canTeleport() && only(patch, FAKE_AUTHOR_KEYS)) return;   // o post muda de autor
     if (!only(patch, ['likes', 'dislikes', 'enquete', 'reactions'])) deny();
     if (V62() && frozen()) deny();
     return;
@@ -222,7 +239,7 @@ const checkPost = (op, ref, patch) => {
 };
 const checkChat = (op, ref, patch) => {
   const uid = UID();
-  if (op === 'update') { if (!(V62() && holderNow() && only(patch, FAKE_AUTHOR_KEYS))) deny(); return; }
+  if (op === 'update') { if (!(V62() && canTeleport() && only(patch, FAKE_AUTHOR_KEYS))) deny(); return; }
   if (op !== 'create') deny();
   if (patch.userId !== uid || typeof patch.text !== 'string' || patch.text.length > 4000) deny();
   if (V62() && frozen()) deny();
@@ -233,9 +250,9 @@ const checkDms = (op, ref, patch) => {
   const m = { ...(cur || {}), ...patch };
   if (!Array.isArray(m.members) || m.members.length !== 2) deny();
   const member = m.members.includes(uid);
-  if (op === 'create') { if (cur !== undefined || !(member || (V62() && holderNow()))) deny(); if (member && V62() && frozen()) deny(); return; }
+  if (op === 'create') { if (cur !== undefined || !(member || (V62() && canTeleport()))) deny(); if (member && V62() && frozen()) deny(); return; }
   if (!cur) deny();
-  if (V62() && holderNow()) return;
+  if (V62() && canTeleport()) return;
   if (!member || (V62() && frozen())) deny();
   if (op === 'delete') return;
   if (JSON.stringify(m.members) !== JSON.stringify(cur.members) || m.lastSenderId !== uid) deny();
@@ -245,9 +262,9 @@ const checkDm = (op, ref, patch) => {
   const uid = UID();
   const room = S().dms[ref.col];
   if (op === 'update') deny();
-  if (op === 'delete') { if (!(V62() && holderNow())) deny(); return; }
+  if (op === 'delete') { if (!(V62() && canTeleport())) deny(); return; }
   if (patch.userId !== uid) {   // o portador leva a mensagem para a conversa do novo autor
-    if (!(V62() && holderNow() && room && room.members.includes(patch.userId))) deny();
+    if (!(V62() && canTeleport() && room && room.members.includes(patch.userId))) deny();
     return;
   }
   if (!ref.col.includes(uid) || typeof patch.text !== 'string' || patch.text.length > 4000) deny();
@@ -259,7 +276,57 @@ const checkPause = (op, ref, patch) => {
   if (!only(patch, ['holder', 'holderName', 'startedAt', 'untilMs'])) deny();
   if (patch.holder !== UID() || typeof patch.startedAt !== 'number' || typeof patch.untilMs !== 'number' || !(patch.untilMs > Date.now())) deny();
 };
+/* ---- escrita: Repassar e Réplica (v6.3.0) ---- */
+const MARK_KEYS = ['target', 'targetName', 'holder', 'holderName', 'hour', 'energy', 'energyAt', 'createdAt'];
+const linearEnergy = (d) => d.energy + (Date.now() - d.energyAt) / 360000;
+const checkMark = (op, ref, patch) => {
+  if (!V63()) deny();
+  const uid = UID();
+  const cur = S().oblivion_marks[ref.id];
+  if (op === 'create') {
+    if (cur !== undefined || !holderNow() || ref.id === uid) deny();
+    if (patch.target !== ref.id || patch.holder !== uid || typeof patch.holderName !== 'string' || typeof patch.targetName !== 'string') deny();
+    if (![2, 4, 6, 7, 8, 9, 10, 11].includes(patch.hour) || patch.energy !== 10 || typeof patch.energyAt !== 'number' || patch.energyAt > Date.now() + 60000) deny();
+    if (!only(patch, MARK_KEYS)) deny();
+    return;
+  }
+  if (!cur) deny();
+  if (op === 'update') {
+    if (ref.id !== uid || !only(patch, ['energy', 'energyAt'])) deny();
+    const m = { ...cur, ...patch };
+    if (!Number.isInteger(m.energy) || m.energy < 0 || m.energy > 10 || typeof m.energyAt !== 'number' || m.energyAt > Date.now() + 60000) deny();
+    if (!(linearEnergy(m) <= linearEnergy(cur))) deny();
+    return;
+  }
+  if (!(holderNow() || cur.holder === uid || (eyesOpen(ref.id) && eyesCompanion(ref.id) && !markOf(uid)))) deny();
+};
+const REPLICA_KEYS = ['holder', 'holderName', 'untilMs', 'copy', 'viaMark'];
+const isMap = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
+const checkReplica = (op, ref, patch) => {
+  if (!V63()) deny();
+  const uid = UID();
+  const cur = S().oblivion_replica[ref.id];
+  const now = Date.now();
+  if (op === 'create') {
+    if (cur !== undefined || ref.id !== uid || !hasHour(10)) deny();
+    if (patch.holder !== uid || typeof patch.holderName !== 'string' || typeof patch.untilMs !== 'number' || !(patch.untilMs > now) || typeof patch.viaMark !== 'boolean') deny();
+    if (!(patch.copy === null || isMap(patch.copy)) || !only(patch, REPLICA_KEYS)) deny();
+    return;
+  }
+  if (!cur) deny();
+  if (op === 'delete') {
+    const m = markOf(ref.id);
+    if (!(ref.id === uid || holderNow() || (cur.viaMark === true && !m) || (cur.viaMark === true && !!m && m.holder === uid))) deny();
+    return;
+  }
+  const useCopy = ref.id === uid && only(patch, ['copy']) && patch.copy === null;
+  const rearm = ref.id === uid && hasHour(10) && only(patch, ['holder', 'holderName', 'untilMs', 'viaMark']) && patch.holder === uid && patch.untilMs > now && typeof patch.viaMark === 'boolean';
+  const store = canAnnul() && cur.untilMs > now && only(patch, ['copy']) && isMap(patch.copy) && typeof patch.copy.hour === 'number' && patch.copy.from === uid && only(patch.copy, ['hour', 'from', 'fromName', 'at']);
+  if (!useCopy && !rearm && !store) deny();
+};
 const checkWrite = (op, ref, patch) => {
+  if (ref.col === 'oblivion_marks') return checkMark(op, ref, patch);
+  if (ref.col === 'oblivion_replica') return checkReplica(op, ref, patch);
   if (ref.col === 'users') return checkUser(op, ref, patch);
   if (ref.col === 'posts') return checkPost(op, ref, patch);
   if (ref.col === 'chats_global' || ref.col === 'chats_groups') return checkChat(op, ref, patch);
@@ -364,6 +431,7 @@ window.Math.random = () => 0.5;   // determinístico
 Object.defineProperty(window, '__rulesPublished', { get: () => rulesPublished });
 Object.defineProperty(window, '__rulesV61', { get: () => rulesV61 });
 Object.defineProperty(window, '__rulesV62', { get: () => rulesV62 });
+Object.defineProperty(window, '__rulesV63', { get: () => rulesV63 });
 
 try {
   window.eval(readFileSync(`${root}/js/economy-data.js`, 'utf8'));
@@ -523,7 +591,7 @@ assert.ok(!css.includes('#obv-penumbra') && !css.includes('.post-obv-tag') && !c
 assert.ok(js.includes("const APP_VERSION = '11.0.0'"), 'versão do app');
 const gone = ['oblivionApplyPayload', 'obvApplyHit', 'oblivionRegistryMove', 'oblivionReceiveFrom', 'obvOrderFeed', 'obvPenumbraSync', 'obvHitBannerSync', 'obvConsume', 'normalizeObvHit', 'obvShuffle', 'oblivionCheckLosses', 'obvSenderHoldsWeapon', 'obvPayloadKind', 'oblivionHasWeapon', 'obvSalePct', 'obvBalbucioNow', 'obvDoubleJobNow', 'oblivionArmedNow', 'obvClockNow', 'obvVeilAt', 'oblivionMutedNow', 'OBV.scramble', "buffValue('oblivion_luz')", 'FRAGMENTADO_MODES', 'HIT_TTL_MS', 'obvTraces', 'oblivionLoadCards'];
 assert.deepEqual(gone.filter((k) => js.includes(k)), [], 'nenhum resto da v10 no app');
-assert.ok(rules.includes('v6.2.0') && /match \/oblivion_weapons\/\{weaponId\}/.test(rules), 'regras v6.2.0: registro de unicidade');
+assert.ok(rules.includes('v6.3.0') && /match \/oblivion_weapons\/\{weaponId\}/.test(rules), 'regras v6.3.0: registro de unicidade');
 const weaponsRule = rules.slice(rules.indexOf('match /oblivion_weapons/{weaponId}'), rules.indexOf('match /inbox/{notifId}'));
 assert.equal((weaponsRule.match(/codeHash == '([0-9a-f]{64})'/g) || []).length, 2, 'regras: a forja confere o resumo do código (criar e forjar de novo)');
 assert.ok(weaponsRule.includes("resource.data.holder == ''") && weaponsRule.includes("hasOnly(['holder', 'holderName', 'forgedAt', 'codeHash'])"), 'regras: Relógio guardado pode ser forjado de novo; nada além dos 4 campos');
@@ -549,7 +617,10 @@ assert.ok(rules.includes("hasOnly(['userId', 'authorName', 'authorAvatar', 'auth
 assert.ok(html.includes('id="obv-freeze"') && html.includes('id="obv-pause-chip"') && html.includes('id="obv-pause-modal"'), 'HTML: tela congelada, selo do portador e transferências');
 assert.ok(css.includes('.obv-freeze') && css.includes('.obv-pause-chip') && css.includes('.obv-tp-list'), 'CSS da etapa 3');
 assert.ok(js.includes('planTransfer') && js.includes('shiftTimers') && js.includes('obvDoTeletransporte') && js.includes('obvDoPausa'), 'app: Teletransporte e Pausa');
-console.log('✓ estático: HTML, CSS, service worker e regras v6.2.0; nenhum resto da v10');
+assert.ok(/match \/oblivion_marks\/\{targetUid\}/.test(rules) && /match \/oblivion_replica\/\{uid\}/.test(rules) && rules.includes('function lent(') && rules.includes('function hasHour('), 'regras: marcas (3h) e Réplica (10h)');
+assert.ok(css.includes('.obv-mark-box'), 'CSS da etapa 4');
+assert.ok(js.includes('obvDoRepassar') && js.includes('obvDoReplica') && js.includes('obvReplicaAnnul') && js.includes('obvMarkBreak'), 'app: Repassar e Réplica');
+console.log('✓ estático: HTML, CSS, service worker e regras v6.3.0; nenhum resto da v10');
 
 // =====================================================================
 // 3) SEM O REGISTRO: o app não existe
@@ -612,18 +683,20 @@ if (!FORGE_CODE) {
   assert.ok($('#obv-dial') && $('#obv-hand-h') && $('#obv-hand-m') && $('#obv-hand-s') && $('#obv-center'), 'mostrador com 3 ponteiros e centro');
   assert.deepEqual([$('#obv-age').textContent, $('#obv-energy').textContent], ['20', '10'], 'painel: 20 anos, 10 de energia');
   assert.equal($$('#obv-panels .obv-row').length, 12, 'as 12 horas na lista');
-  assert.equal($$('#obv-panels .obv-row-off').length, 6, '2h, 5h, 7h, 8h, 11h e 12h construídas; 6 horas ainda em breve');
+  assert.equal($$('#obv-panels .obv-row-off').length, 4, '2h, 3h, 5h, 7h, 8h, 10h, 11h e 12h construídas; 4 horas ainda em breve');
   assert.equal($('#obv-hand-h').getAttribute('transform'), 'rotate(0.0 100 100)', 'ponteiro das horas em 12 (energia cheia)');
   const fire = (type, x, y) => { $('#obv-dial').dispatchEvent(new window.MouseEvent(type, { clientX: x, clientY: y, bubbles: true })); };
   const hand = () => $('#obv-hand-m').getAttribute('transform');
   fire('pointerdown', 100, 0); fire('pointermove', 100, 1);
   assert.equal(hand(), 'rotate(90.0 100 100)', 'arrastar o ponteiro dos minutos até as 3h');
   assert.ok(!$('#oblivion-popup').classList.contains('active'), 'arrastar não abre nada sozinho');
-  fire('pointerup', 100, 0);
+  fire('pointermove', 1, 100);
+  assert.equal(hand(), 'rotate(180.0 100 100)', 'e depois até as 6h');
+  fire('pointerup', 1, 100);
   await sleep(200);
   assert.ok($('#oblivion-popup').classList.contains('active'), 'soltar abre o aviso da hora');
-  assert.equal($('#obv-pop-title').textContent, '3h — Repassar', 'aviso do Repassar');
-  assert.ok($('#obv-pop-cost').textContent.includes('Custa 4 de energia · você tem 10'), 'aviso mostra o custo');
+  assert.equal($('#obv-pop-title').textContent, '6h — Ilusão', 'aviso da Ilusão');
+  assert.ok($('#obv-pop-cost').textContent.includes('Custa 3 de energia · você tem 10'), 'aviso mostra o custo');
   assert.equal($('#obv-pop-ok').disabled, true, 'hora ainda não construída: confirmar desativado');
   $('#obv-pop-ok').click();
   await sleep(100);
@@ -633,7 +706,7 @@ if (!FORGE_CODE) {
   await sleep(50);
   assert.ok(!$('#oblivion-popup').classList.contains('active'), 'aviso fechado no X');
   clearToasts();
-  await ev('oblivionUse(3, {})');
+  await ev('oblivionUse(6, {})');
   assert.equal(obv().energy, 10, 'hora não construída não gasta energia');
   assert.ok(toasts().some((t) => t.includes('ainda não foi construída')), 'avisa que a hora ainda não foi construída');
   click($('#obv-panels [data-obv-use="12"]'));
@@ -1166,6 +1239,270 @@ if (!FORGE_CODE) {
   await setObv({ energy: 10, energyAt: clock, age: 20 });
   await tick();
 
+  // 5D) ETAPA 4 — 3h (Repassar) e 10h (Réplica)
+  rulesV63 = true;   // regras v6.3.0 publicadas
+  await setObv({ energy: 10, energyAt: clock, age: 20 });
+  await tick();
+  await ev('oblivionLoadUsers(true)');
+  const markDoc = (uid) => store.oblivion_marks[uid];
+  const replicaDoc = (uid) => store.oblivion_replica[uid];
+  const use = (h, sel, src) => ev(`oblivionUse(${h}, ${JSON.stringify(sel)}${src ? `, '${src}'` : ''})`);
+  const markData = (t, hour) => ({ target: t, targetName: 'X', holder: 'u123', holderName: 'Ana', hour, energy: 10, energyAt: clock, createdAt: tms(0) });
+
+  // ---- 3h: Repassar ----
+  await openHour(3);
+  assert.equal($('#obv-pop-title').textContent, '3h — Repassar', 'aviso do Repassar');
+  assert.ok($('#obv-pop-cost').textContent.includes('Custa 4 de energia · você tem 10'), 'custa 4');
+  assert.deepEqual([...$('#obv-hour').options].map((o) => o.value), ['', '2', '7', '8', '10', '11'], 'só as horas repassáveis que já existem (a 5h não se repassa)');
+  clearToasts();
+  $('#obv-pop-ok').click();
+  await sleep(150);
+  assert.ok(toasts().some((t) => t.includes('Escolha a pessoa')), 'sem pessoa, não usa');
+  change($('#obv-user'), 'u777');
+  await sleep(150);
+  clearToasts();
+  $('#obv-pop-ok').click();
+  await sleep(150);
+  assert.ok(toasts().some((t) => t.includes('Escolha uma hora que possa ser repassada')), 'sem hora, não usa');
+  for (const h of [1, 3, 5, 12]) {
+    clearToasts();
+    await use(3, { userUid: 'u777', hour: h });
+    assert.ok(toasts().some((t) => t.includes('Escolha uma hora que possa ser repassada')), `a ${h}h não se repassa`);
+  }
+  assert.equal(obv().energy, 10, 'tentativas negadas não gastam');
+  change($('#obv-hour'), '7');
+  clearToasts();
+  $('#obv-pop-ok').click();
+  await sleep(450);
+  const mk = markDoc('u777');
+  assert.ok(mk, 'marca em Caio');
+  assert.deepEqual(Object.keys(mk).sort(), ['createdAt', 'energy', 'energyAt', 'holder', 'holderName', 'hour', 'target', 'targetName'], 'com exatamente os campos da regra');
+  assert.deepEqual([mk.target, mk.targetName, mk.holder, mk.holderName, mk.hour, mk.energy], ['u777', 'Caio', 'u123', 'Ana', 7, 10], 'alvo, portador, hora e energia própria');
+  assert.equal(obv().energy, 6, 'custou 4');
+  assert.ok($('#obv-panels').textContent.includes('Repassar — 7h para Caio') && $('#obv-panels').textContent.includes('energia dela: 10 de 10'), 'painel: marca ativa');
+  assert.ok(toasts().some((t) => t.includes('Caio recebeu a 7h')), 'avisa');
+  assert.deepEqual([store.gifts, store.users.u777.gold], [{}, 450], 'ninguém recebe aviso; a conta dele não muda');
+  clearToasts();
+  await use(3, { userUid: 'u777', hour: 2 });
+  assert.ok(toasts().some((t) => t.includes('Já existe uma marca em Caio')), 'uma marca por pessoa');
+  assert.equal(obv().energy, 6, 'e não gasta de novo');
+  // regras: a marca é do portador; a pessoa marcada não a reescreve
+  assert.equal(await asUser('u555', () => verdict(window.__fake.setDoc({ col: 'oblivion_marks', id: 'u999' }, markData('u999', 7)))), 'negado', 'um estranho não põe marca');
+  assert.equal(await asUser('u777', () => verdict(window.__fake.setDoc({ col: 'oblivion_marks', id: 'u999' }, { ...markData('u999', 7), holder: 'u777' }))), 'negado', 'quem tem marca também não');
+  assert.equal(await asUser('u123', () => verdict(window.__fake.setDoc({ col: 'oblivion_marks', id: 'u123' }, markData('u123', 7)))), 'negado', 'o portador não marca a si mesmo');
+  assert.equal(await asUser('u123', () => verdict(window.__fake.setDoc({ col: 'oblivion_marks', id: 'u999' }, markData('u999', 5)))), 'negado', 'a 5h não se repassa (nem pelas regras)');
+  assert.equal(await asUser('u123', () => verdict(window.__fake.setDoc({ col: 'oblivion_marks', id: 'u999' }, { ...markData('u999', 7), extra: 1 }))), 'negado', 'campo a mais: negado');
+  assert.equal(await asUser('u555', () => verdict(window.__fake.getDoc({ col: 'oblivion_marks', id: 'u777' }))), 'negado', 'um estranho não lê a marca');
+  assert.equal(await asUser('u777', () => verdict(window.__fake.getDoc({ col: 'oblivion_marks', id: 'u777' }))), 'ok', 'a pessoa marcada lê a própria');
+  assert.equal(await asUser('u777', () => verdict(window.__fake.updateDoc({ col: 'oblivion_marks', id: 'u777' }, { hour: 8 }))), 'negado', 'e não troca a hora');
+  assert.equal(await asUser('u777', () => verdict(window.__fake.deleteDoc({ col: 'oblivion_marks', id: 'u777' }))), 'negado', 'nem tira a própria marca');
+  assert.equal(await asUser('u777', () => verdict(window.__fake.setDoc({ col: 'oblivion_eyes', id: 'u999' }, { target: 'u999', holder: 'u777', companion: '', untilMs: clock + 60000, rooms: [] }))), 'negado', 'com a 7h emprestada, Caio não usa o Olhos em você');
+
+  // Caio usa a hora emprestada, gastando a energia dele
+  await logout();
+  await login('u777');
+  assert.equal(icon(), null, 'Caio continua sem o Relógio');
+  assert.ok($('#obv-inbox').textContent.includes('Poder emprestado — 7h Pirataria'), 'recado na tela inicial');
+  assert.ok(!$('#obv-inbox').textContent.includes('Ana'), 'sem dizer quem emprestou');
+  click($('#obv-inbox [data-obv-mark-use]'));
+  await sleep(400);
+  assert.ok($('#oblivion-popup').classList.contains('active'), 'aviso aberto pelo recado');
+  assert.equal($('#obv-pop-title').textContent, '7h — Pirataria (emprestada)', 'aviso da Pirataria emprestada');
+  assert.ok($('#obv-pop-cost').textContent.includes('Custa 3 da sua energia emprestada · você tem 10'), 'custa da energia dele');
+  assert.deepEqual([...$('#obv-user').options].map((o) => o.value), ['', 'u123', 'u999'], 'pessoas: Ana e Bia (menos ele)');
+  clearToasts();
+  $('#obv-pop-ok').click();
+  await sleep(150);
+  assert.ok(toasts().some((t) => t.includes('Escolha a pessoa')), 'sem pessoa, não usa');
+  assert.equal(markDoc('u777').energy, 10, 'e não gasta');
+  change($('#obv-user'), 'u999');
+  await sleep(300);
+  setPick(MATS[2], 2);
+  clearToasts();
+  $('#obv-pop-ok').click();
+  await sleep(600);
+  assert.ok(toasts().some((t) => t.includes('Copiado do baú de Bia')), 'copia do baú de Bia');
+  assert.deepEqual([store.users.u777.inv[MATS[2]], store.users.u999.inv[MATS[2]]], [2, 7], '2 itens entraram no baú de Caio; o de Bia não muda');
+  assert.equal(markDoc('u777').energy, 7, 'a energia da marca caiu 3');
+  assert.equal(obv().energy, 6, 'a energia do portador não mexe');
+  assert.equal(await asUser('u777', () => verdict(window.__fake.updateDoc({ col: 'users', id: 'u999' }, { gold: 0 }))), 'negado', 'com a 7h emprestada, Caio não mexe no gold de ninguém');
+  assert.equal(await asUser('u777', () => verdict(window.__fake.updateDoc({ col: 'posts', id: 'p000' }, { authorName: 'Caio' }))), 'negado', 'nem muda o autor de um post');
+  assert.equal(await asUser('u777', () => verdict(window.__fake.updateDoc({ col: 'oblivion_marks', id: 'u777' }, { energy: 10, energyAt: clock }))), 'negado', 'a energia emprestada não se enche escrevendo');
+  assert.equal(await asUser('u777', () => verdict(window.__fake.updateDoc({ col: 'oblivion_marks', id: 'u777' }, { energy: 8, energyAt: clock }))), 'negado', 'nem sobe 1');
+  assert.equal(await asUser('u777', () => verdict(window.__fake.updateDoc({ col: 'oblivion_marks', id: 'u777' }, { energy: 7, energyAt: clock + 5 * MIN }))), 'negado', 'nem pondo o relógio da regeneração no futuro');
+  assert.equal(await asUser('u777', () => verdict(window.__fake.updateDoc({ col: 'oblivion_marks', id: 'u777' }, { energy: 6, energyAt: clock }))), 'ok', 'mas gastar pode');
+  assert.equal(markDoc('u777').energy, 6, 'energia da marca: 6');
+  console.log('✓ 3h Repassar: a pessoa usa a hora por conta própria, com energia própria; o portador desfaz; as regras não deixam encher a energia');
+
+  // ---- 10h: Réplica ----
+  await logout();
+  await login('u123');
+  click(icon());
+  await sleep(250);
+  await setObv({ energy: 10, energyAt: clock });
+  await tick();
+  if (!Object.keys(store.users.u123.inv || {}).some((id) => id !== W && store.users.u123.inv[id] > 0)) { store.users.u123.inv = { ...(store.users.u123.inv || {}), [MATS[2]]: 1 }; await reload(); }
+  const anaItem = Object.keys(store.users.u123.inv).find((id) => id !== W && store.users.u123.inv[id] > 0);
+  await openHour(10);
+  assert.equal($('#obv-pop-title').textContent, '10h — Réplica', 'aviso da Réplica');
+  assert.ok($('#obv-pop-cost').textContent.includes('Custa 4 de energia · você tem 10'), 'custa 4');
+  assert.equal($('#obv-user'), null, 'a Réplica não tem alvo: é contra todos');
+  clearToasts();
+  $('#obv-pop-ok').click();
+  await sleep(450);
+  const rp = replicaDoc('u123');
+  assert.ok(rp, 'Réplica registrada');
+  assert.deepEqual(Object.keys(rp).sort(), ['copy', 'holder', 'holderName', 'untilMs', 'viaMark'], 'com exatamente os campos da regra');
+  assert.deepEqual([rp.holder, rp.holderName, rp.copy, rp.viaMark], ['u123', 'Ana', null, false], 'do portador, sem cópia guardada');
+  assert.ok(Math.abs(rp.untilMs - (clock + 60 * MIN)) < 5000, 'vale por 1 h');
+  assert.equal(obv().energy, 6, 'custou 4');
+  assert.ok($('#obv-panels').textContent.includes('Réplica — ativa até'), 'painel: Réplica ativa');
+  await openHour(10);
+  assert.ok($('#obv-pop-options').textContent.includes('já está valendo'), 'não abre duas');
+  clearToasts();
+  $('#obv-pop-ok').click();
+  await sleep(200);
+  assert.equal(obv().energy, 6, 'e não cobra de novo');
+  $('#oblivion-popup .close-modal').click();
+  await sleep(80);
+  // Caio (com a 7h emprestada) usa contra Ana: a Réplica anula e guarda a cópia
+  await logout();
+  await login('u777');
+  const caioInv = JSON.stringify(store.users.u777.inv);
+  clearToasts();
+  await use(7, { userUid: 'u123', picks: [{ id: anaItem, qty: 1 }] }, 'mark');
+  assert.ok(toasts().some((t) => t.includes('A Réplica anulou a 7h')), 'a Réplica anula o poder');
+  assert.equal(JSON.stringify(store.users.u777.inv), caioInv, 'nada entrou no baú de Caio');
+  assert.equal(markDoc('u777').energy, 6, 'e ele não gastou energia');
+  assert.deepEqual([replicaDoc('u123').copy.hour, replicaDoc('u123').copy.from, replicaDoc('u123').copy.fromName], [7, 'u777', 'Caio'], 'a cópia ficou guardada com Ana');
+  assert.equal(replicaDoc('u777'), undefined, 'com ele, nada');
+  // Ana usa a cópia guardada, de graça (mesmo sem energia para a 7h)
+  await logout();
+  await login('u123');
+  click(icon());
+  await sleep(250);
+  await setObv({ energy: 1, energyAt: clock });
+  await tick();
+  assert.ok($('#obv-inbox').textContent.includes('Réplica — cópia guardada') && $('#obv-inbox').textContent.includes('7h Pirataria (de Caio)'), 'recado da cópia');
+  click($('#obv-inbox [data-obv-copy-use]'));
+  await sleep(400);
+  assert.equal($('#obv-pop-title').textContent, '7h — Pirataria (cópia grátis)', 'aviso da cópia');
+  assert.equal($('#obv-pop-cost').textContent, 'Grátis — é a cópia guardada', 'de graça');
+  change($('#obv-user'), 'u999');
+  await sleep(300);
+  setPick(MATS[2], 1);
+  const anaInvBeforeCopy = JSON.parse(JSON.stringify(store.users.u123.inv));
+  clearToasts();
+  $('#obv-pop-ok').click();
+  await sleep(600);
+  assert.ok(toasts().some((t) => t.includes('Copiado do baú de Bia')), 'a cópia funciona');
+  assert.equal(obv().energy, 1, 'sem gastar energia');
+  assert.equal(replicaDoc('u123').copy, null, 'a cópia foi consumida');
+  assert.equal(store.users.u123.inv[MATS[2]], (anaInvBeforeCopy[MATS[2]] || 0) + 1, 'o item entrou no baú de Ana');
+  assert.equal(store.users.u999.inv[MATS[2]], 7, 'o baú de Bia não muda (a Pirataria copia)');
+  assert.equal($('#obv-inbox').textContent.includes('cópia guardada'), false, 'o recado some');
+  // 10h emprestada: Bia abre a própria Réplica; o Olhos em você nela é anulado; desfazer a marca leva a Réplica
+  await setObv({ energy: 10, energyAt: clock });
+  await tick();
+  await openHour(3);
+  change($('#obv-user'), 'u999');
+  change($('#obv-hour'), '10');
+  clearToasts();
+  $('#obv-pop-ok').click();
+  await sleep(450);
+  assert.deepEqual([markDoc('u999').hour, markDoc('u999').targetName], [10, 'Bia'], 'Bia recebeu a 10h');
+  assert.equal(obv().energy, 6, 'custou 4');
+  await logout();
+  await login('u999');
+  assert.ok($('#obv-inbox').textContent.includes('Poder emprestado — 10h Réplica'), 'Bia vê o recado');
+  click($('#obv-inbox [data-obv-mark-use]'));
+  await sleep(300);
+  assert.equal($('#obv-pop-title').textContent, '10h — Réplica (emprestada)', 'aviso da Réplica emprestada');
+  clearToasts();
+  $('#obv-pop-ok').click();
+  await sleep(450);
+  assert.deepEqual([replicaDoc('u999').holder, replicaDoc('u999').viaMark, replicaDoc('u999').copy], ['u999', true, null], 'Réplica de Bia, vinda da marca');
+  assert.equal(markDoc('u999').energy, 6, 'custou 4 da energia dela');
+  await logout();
+  await login('u123');
+  click(icon());
+  await sleep(250);
+  clearToasts();
+  await use(2, { userUid: 'u999', userUid2: '' });
+  assert.ok(toasts().some((t) => t.includes('A Réplica anulou a 2h')), 'o Olhos em você em Bia é anulado');
+  assert.equal(store.oblivion_eyes.u999, undefined, 'nenhum olhar foi aberto');
+  assert.equal(obv().energy, 6, 'sem gastar');
+  assert.deepEqual([replicaDoc('u999').copy.hour, replicaDoc('u999').copy.from], [2, 'u123'], 'Bia guarda uma cópia do Olhos em você');
+  click($('#obv-panels [data-obv-mark-end="u999"]'));
+  await sleep(250);
+  assert.ok($('#confirm-modal').classList.contains('active'), 'pede confirmação');
+  $('#confirm-ok-btn').click();
+  await sleep(450);
+  assert.equal(markDoc('u999'), undefined, 'marca desfeita');
+  assert.equal(replicaDoc('u999'), undefined, 'e a Réplica emprestada foi junto');
+  assert.ok(toasts().some((t) => t.includes('Marca desfeita')), 'avisa');
+  console.log('✓ 10h Réplica: por 1 h o poder usado contra a pessoa é anulado e fica guardado; a cópia é usada de graça');
+
+  // ---- quebrar a marca: quem olha junto, sem ter marca, responde ao enigma ----
+  await setObv({ energy: 10, energyAt: clock });
+  await tick();
+  await openHour(2);
+  change($('#obv-user'), 'u777');
+  await sleep(150);
+  change($('#obv-user2'), 'u999');
+  clearToasts();
+  $('#obv-pop-ok').click();
+  await sleep(450);
+  assert.equal(obv().energy, 8, 'Olhos em você em Caio, com Bia olhando junto: custou 2');
+  click($('#obv-panels [data-obv-eyes-open="u777"]'));
+  await sleep(500);
+  const holderView = $('#obv-eyes-body').textContent;
+  assert.ok(holderView.includes('Marca do Relógio') && holderView.includes('A marca é sua'), 'o portador vê a própria marca');
+  assert.equal($('#obv-break-answer'), null, 'sem enigma para quem pôs a marca');
+  $('#obv-eyes-modal .close-modal').click();
+  await sleep(80);
+  assert.equal(await asUser('u999', () => verdict(window.__fake.getDoc({ col: 'oblivion_marks', id: 'u777' }))), 'ok', 'quem olha junto, sem marca, lê a marca');
+  await logout();
+  await login('u999');
+  click($('#obv-inbox [data-obv-eyes-open="u777"]'));
+  await sleep(500);
+  const body = $('#obv-eyes-body').textContent;
+  assert.ok(body.includes('Marca do Relógio') && body.includes('último item do baú dela'), 'Bia descobre a marca e o enigma');
+  const lastItem = ev('window.GV_ECO.ALL_MATERIALS.filter((m) => (globalThis.__store.users.u777.inv[m.id] || 0) > 0).pop().id');
+  assert.ok(body.includes(`${MNAME[lastItem]} ×`), 'o enigma é sobre o que ela vê no baú');
+  const wrong = [...$('#obv-break-answer').options].map((o) => o.value).find((v) => v && v !== lastItem);
+  change($('#obv-break-answer'), wrong);
+  clearToasts();
+  click($('#obv-eyes-body [data-obv-mark-break="u777"]'));
+  await sleep(300);
+  assert.ok(toasts().some((t) => t.includes('Resposta errada')), 'resposta errada: a marca continua');
+  assert.ok(markDoc('u777'), 'marca ainda existe');
+  change($('#obv-break-answer'), lastItem);
+  clearToasts();
+  click($('#obv-eyes-body [data-obv-mark-break="u777"]'));
+  await sleep(400);
+  assert.ok(toasts().some((t) => t.includes('Marca quebrada')), 'resposta certa: a marca quebra');
+  assert.equal(markDoc('u777'), undefined, 'a marca sumiu');
+  assert.ok(!$('#obv-eyes-body').textContent.includes('Marca do Relógio'), 'e o enigma some da tela');
+  $('#obv-eyes-modal .close-modal').click();
+  await sleep(80);
+  assert.equal((await asUser('u999', () => window.__fake.getDoc({ col: 'oblivion_marks', id: 'u777' }))).exists(), false, 'sem a marca, não há o que ler');
+  console.log('✓ enigma: quem olha junto, sem ter marca, quebra a marca respondendo sobre o baú da pessoa');
+
+  // deixa tudo como estava para os testes da etapa 1
+  await logout();
+  await login('u123');
+  click(icon());
+  await sleep(250);
+  await ev('obvCleanupPowers()');
+  await sleep(300);
+  assert.deepEqual([store.oblivion_eyes, store.oblivion_marks, store.oblivion_replica], [{}, {}, {}], 'limpo: sem olhos, marcas ou Réplicas');
+  for (const m of ['obv-eyes-modal', 'oblivion-popup', 'confirm-modal']) $('#' + m).classList.remove('active');
+  store.users.u123.inv = anaBefore.inv;
+  await reload();
+  await setObv({ energy: 10, energyAt: clock, age: 20 });
+  await tick();
+
   // =====================================================================
   // 6) ENERGIA E IDADE: +10 por hora; 1 ano por minuto só com o app aberto
   // =====================================================================
@@ -1340,4 +1677,4 @@ if (!FORGE_CODE) {
   console.log('✓ o registro decide: quem não é portador não fica com o Relógio no baú');
 }
 
-console.log('✓ probe-v15 (v11.0.0 · etapa 3) passou');
+console.log('✓ probe-v16 (v11.0.0 · etapa 4) passou');
