@@ -1,29 +1,31 @@
 /* ============================================================
-   GOOD VIBES 🌊 — ARMAS DO OBLÍVIO (v9.0.0)
+   GOOD VIBES 🌊 — ARMAS DO OBLÍVIO (v10.0.0)
    Dados + regras puras (sem DOM, sem Firebase) de window.GV_OBLIVION.
 
-   Uma Arma do Oblívio é um ITEM ÚNICO: existe um só no mundo inteiro e
+   Uma Arma do Oblívia é um ITEM ÚNICO: existe um só no mundo inteiro e
    apenas quem o carrega abre o aplicativo que ele libera. Perdeu o item,
    perdeu o aplicativo e o domínio. Os dados do relógio (idade, energia,
    ciclos, habilidades) viajam com o item.
 
-   O RELÓGIO DE BOLSO tem três ponteiros:
+   O RELÓGIO DE BOLSO é uma arma de frente: cada hora do mostrador é um
+   mecanismo que pode ser usado em você ou em OUTRA CONTA. Quando o alvo é
+   outra pessoa, o Relógio manda um "golpe" (um aviso na coleção gifts) e
+   é o aparelho da própria pessoa que aplica o efeito na conta dela.
+
+   Os três ponteiros:
      • minutos  — você arrasta: escolhe uma das 12 funções (não executa)
      • horas    — mostra a energia: usar um mecanismo gasta energia e o
                   ponteiro avança; ao completar a volta, a reserva renova
                   e o contador de ciclos sobe (cada ciclo melhora o relógio)
      • segundos — gira sozinho, 1 volta por minuto real: cada volta soma
                   idade (+1 ano; +2 e cura 1 ferimento se houver ferimentos)
-
-   Cada hora mexe em uma parte do app: posts, chat, avisos, trabalho,
-   coleta, loja, banco de dados da conta e o app inteiro (Crepúsculo).
    ============================================================ */
 (function () {
 'use strict';
 
 const WEAPON_ID = 'arma_relogio_de_bolso';
 const WEAPONS = [
-    { id: WEAPON_ID, name: 'Relógio de Bolso', emoji: '⏱️', app: 'oblivion', kind: 'Arma do Oblívio', desc: 'Dá ao portador o aplicativo Relógio: 12 mecanismos, 1 por hora do mostrador.' }
+    { id: WEAPON_ID, name: 'Relógio de Bolso', emoji: '⏱️', app: 'oblivion', kind: 'Arma do Oblívio', desc: 'Dá ao portador o aplicativo Relógio: 12 mecanismos, 1 por hora do mostrador. Cada um atinge você ou outra conta.' }
 ];
 const WEAPON_BY_ID = Object.fromEntries(WEAPONS.map((w) => [w.id, w]));
 
@@ -39,6 +41,14 @@ const POST_MOVES_MAX = 3;      // mexidas do Relógio nos posts que dá para des
 const LEVEL_USES = [0, 4, 12]; // usos para os níveis I, II e III de cada mecanismo
 const FORGE_CODE = 'oblivio';  // código do dono para forjar a primeira arma (Ajustes)
 
+/* ---------- constantes dos golpes (Relógio em outra conta) ---------- */
+const HIT_TTL_MS = 6 * 60 * 60 * 1000; // golpe que chega depois disso se desfaz (a pessoa tem 6 h para abrir o app)
+const HIT_CD_MS = 60 * 1000;          // no máximo 1 golpe do mesmo mecanismo por minuto, por conta
+const HIT_LOG_MAX = 12;               // últimos golpes que a conta guarda
+const STEAL_PCT = 0.2;                // Sanguessuga: 20% do ouro da conta atingida
+const STEAL_CAP = 1000;               // ... até 1.000 por vez
+const STEAL_CD_MS = 10 * 60 * 1000;   // ... e 10 min entre uma e outra na mesma conta
+
 /* ---------- habilidades gerais: 1 ponto por ciclo de energia ---------- */
 const SKILLS = [
     { id: 'reserva', name: 'Reserva', max: 5, text: '+1 de energia máxima por nível', effect: (n) => `Energia máxima ${ENERGY_BASE + n}` },
@@ -50,44 +60,51 @@ const SKILLS = [
 const SKILL_BY_ID = Object.fromEntries(SKILLS.map((s) => [s.id, s]));
 
 /* ---------- as 12 horas do mostrador ---------- */
-/* cost = custo base de energia. mode12 = funções do Fragmentado (12h). */
+/* cost = custo base de energia. polar = bem (ajuda) | mal (ataca) | caos.
+   mode12 = funções do Fragmentado (12h). remote = a função também vale em outra conta. */
 const FRAGMENTADO_MODES = [
-    { id: 'rejuvenescer', name: 'Rejuvenescer', cost: 0, text: 'Tira até 8 anos de uma vez, sem passar dos 26. Não gasta energia.' },
-    { id: 'dose', name: 'Dose calmante', cost: 3, text: 'Cura todos os ferimentos e enche a energia do Trabalho.' },
-    { id: 'avancar', name: 'Avançar um objeto', cost: 4, text: 'Faz o tempo andar: plantações amadurecem, a fornalha termina ou as recargas zeram.' },
-    { id: 'montar', name: 'Montar item', cost: 6, text: 'Monta 1 item da Mesa de Trabalho sem gastar materiais (até o limite de valor do nível).' }
+    { id: 'rejuvenescer', name: 'Rejuvenescer', cost: 0, remote: false, text: 'Tira até 8 anos de uma vez, sem passar dos 26. Não gasta energia. Só funciona em você.' },
+    { id: 'dose', name: 'Dose calmante', cost: 3, remote: true, text: 'Cura todos os ferimentos e enche a energia do Trabalho. Em outra conta: a energia do Trabalho dela fica cheia.' },
+    { id: 'avancar', name: 'Avançar um objeto', cost: 4, remote: true, text: 'Faz o tempo andar: plantações amadurecem, a fornalha termina ou as recargas zeram. Em outra conta: as três coisas de uma vez.' },
+    { id: 'montar', name: 'Montar item', cost: 6, remote: true, text: 'Monta 1 item da Mesa de Trabalho sem gastar materiais. Em outra conta: ela ganha 1 item (2 no nível II, 3 no III).' }
 ];
 const MECHANISMS = [
-    { hour: 12, id: 'fragmentado', name: 'Fragmentado', cost: 0, modes: FRAGMENTADO_MODES,
-        text: 'O mecanismo que sustenta o relógio. Rejuvenescer é o padrão; pode ser trocado por dose calmante, avançar um objeto ou montar item.' },
-    { hour: 1, id: 'retrasar', name: 'Retrasar', cost: 3,
-        text: 'Desfaz a última mexida do Relógio nos seus posts (um eco ou uma fratura) e, por 10 minutos, o feed anda de trás para frente.' },
-    { hour: 2, id: 'retorno', name: 'Retorno', cost: 6,
-        text: 'Volta ao ponto que você marcou: energia, recargas de trabalho e coleta, fazenda, fornalha e despensa. Gold e baú não voltam.' },
-    { hour: 3, id: 'alarme', name: 'Alarme', cost: 4,
-        text: 'Desdobra o relógio em arma: a próxima coleta (30 min) rende o máximo, sem depender dos toques.' },
-    { hour: 4, id: 'acelerador', name: 'Acelerador', cost: 5,
-        text: 'Acelera o Trabalho: o seu próximo trabalho rende em dobro.' },
-    { hour: 5, id: 'estase', name: 'Estase', cost: 3,
-        text: 'Congela os Avisos: por 10 minutos, nenhuma notificação chega — nem badge, nem som, nem aviso do sistema.' },
-    { hour: 6, id: 'eco', name: 'Eco', cost: 5,
-        text: 'O seu último post é publicado de novo, marcado como eco. Todo mundo vê.' },
-    { hour: 7, id: 'ancora', name: 'Âncora', cost: 4,
-        text: 'Ancora os preços no passado: desconto na Loja por 10 minutos. Também marca o ponto de retorno do Relógio.' },
-    { hour: 8, id: 'desvio', name: 'Desvio', cost: 2,
-        text: 'Desvia a sua próxima mensagem do Chat: ela sai com as palavras trocadas.' },
-    { hour: 9, id: 'fratura', name: 'Fratura', cost: 5,
-        text: 'Racha o seu último post em dois: o original é apagado e ficam dois pedaços. Curtidas e comentários dele somem.' },
-    { hour: 10, id: 'aurora', name: 'Aurora', cost: 4,
-        text: 'Ilumina você ou outra pessoa (+50% no ouro do trabalho por 10 min) e revela os rastros recentes do alvo.' },
-    { hour: 11, id: 'crepusculo', name: 'Crepúsculo', cost: 6,
-        text: 'Penumbra por 20 minutos: o app inteiro sai do tempo — tela escura, relógio andando para trás, ícones e listas fora de ordem — e seus rastros ficam ocultos.' }
+    { hour: 12, id: 'fragmentado', name: 'Fragmentado', cost: 0, polar: 'bem', modes: FRAGMENTADO_MODES,
+        text: 'O relógio se parte em cacos que atingem outra conta: Dose calmante, Avançar um objeto ou Montar item. Rejuvenescer (grátis) só funciona em você.' },
+    { hour: 1, id: 'retrasar', name: 'Retrasar', cost: 3, polar: 'caos',
+        text: 'Em você: desfaz a última mexida do Relógio nos seus posts e, por 20 min, o feed anda de trás para frente. Em outra conta: o feed dela anda de trás para frente por 20 min.' },
+    { hour: 2, id: 'sanguessuga', name: 'Sanguessuga', cost: 6, polar: 'mal',
+        text: 'Em outra conta: suga 20% do ouro dela (até 1.000) e o ouro vai para você. Em você: Retorno — volta ao ponto marcado (energia, recargas, fazenda, fornalha e despensa; gold e baú não voltam).' },
+    { hour: 3, id: 'alarme', name: 'Alarme', cost: 4, polar: 'bem',
+        text: 'A próxima coleta (30 min) rende o máximo, sem depender dos toques — sua ou de outra conta.' },
+    { hour: 4, id: 'acelerador', name: 'Acelerador', cost: 5, polar: 'bem',
+        text: 'O próximo trabalho rende em dobro — seu ou de outra conta.' },
+    { hour: 5, id: 'estase', name: 'Estase', cost: 3, polar: 'mal',
+        text: 'Congela os Avisos por 20 min: nenhuma notificação chega, nem badge, nem som, nem aviso do sistema — em você ou em outra conta.' },
+    { hour: 6, id: 'eco', name: 'Eco', cost: 5, polar: 'caos',
+        text: 'O último post é publicado de novo, marcado como eco — o seu ou o de outra conta.' },
+    { hour: 7, id: 'ancora', name: 'Âncora', cost: 4, polar: 'bem',
+        text: 'Preços do passado: desconto na Loja por 20 min (40%, 50% ou 60% por nível) — para você (e marca o ponto do Retorno) ou para outra conta.' },
+    { hour: 8, id: 'desvio', name: 'Desvio', cost: 2, polar: 'mal',
+        text: 'Por 10 min, as mensagens do Chat saem com as palavras trocadas — as suas ou as de outra conta. Link de foto fica intacto.' },
+    { hour: 9, id: 'fratura', name: 'Fratura', cost: 5, polar: 'mal',
+        text: 'O último post racha em dois e o original é apagado (curtidas e comentários somem) — o seu ou o de outra conta.' },
+    { hour: 10, id: 'aurora', name: 'Aurora', cost: 4, polar: 'bem',
+        text: 'Ilumina por 10 min: +100% no ouro do trabalho (125% no nível II, 150% no III) — você ou outra conta. Em outra conta, você ainda vê os rastros dela.' },
+    { hour: 11, id: 'crepusculo', name: 'Crepúsculo', cost: 6, polar: 'mal',
+        text: 'Penumbra por 20 min: o app inteiro sai do tempo — tela escura, relógio andando para trás, ícones e listas fora de ordem, rastros ocultos — no seu aparelho ou no de outra conta.' }
 ];
 const MECHANISM_BY_HOUR = Object.fromEntries(MECHANISMS.map((m) => [m.hour, m]));
 const MECHANISM_BY_ID = Object.fromEntries(MECHANISMS.map((m) => [m.id, m]));
 const MODE12_BY_ID = Object.fromEntries(FRAGMENTADO_MODES.map((m) => [m.id, m]));
+/* Duração base (minutos) dos efeitos temporários, por hora. */
+const BASE_MIN = { 1: 20, 3: 30, 5: 20, 7: 20, 8: 10, 10: 10, 11: 20 };
 /* Desconto da Âncora na Loja, por nível do mecanismo. */
-const salePctFor = (level) => [0, 0.3, 0.4, 0.5][level] || 0.3;
+const salePctFor = (level) => [0, 0.4, 0.5, 0.6][level] || 0.4;
+/* Bônus da Aurora no ouro do trabalho, por nível. */
+const auroraValue = (level) => 1 + 0.25 * (Math.max(1, Math.min(3, level)) - 1);
+/* Quantos itens o Montar item dá, por nível. */
+const montarCount = (level) => [0, 1, 2, 3][Math.max(1, Math.min(3, level))] || 1;
 
 /* ---------- estado ---------- */
 function freshState(uid, name, now = Date.now()) {
@@ -111,11 +128,11 @@ function freshState(uid, name, now = Date.now()) {
         veil: 0,            // Crepúsculo: penumbra até este instante
         veilAt: 0,          // início da penumbra (o relógio da tela volta a partir daqui)
         rewind: 0,          // Retrasar: feed de trás para frente até este instante
-        mute: 0,            // Estase: avisos silenciados até este instante
+        mute: 0,            // Estase: avisos congelados até este instante
         sale: 0,            // Âncora: desconto na Loja até este instante
         salePct: 0,         // Âncora: quanto é o desconto
         doubleJob: false,   // Acelerador: próximo trabalho em dobro
-        balbucio: false,    // Desvio: próxima mensagem com as palavras trocadas
+        balbucio: 0,        // Desvio: mensagens trocadas até este instante
         seenLosses: [],     // partidas da Arena já contadas como ferimento
         handedTo: ''        // para quem o relógio foi entregue (presente)
     };
@@ -143,9 +160,8 @@ function normalizeState(s, uid, name, now = Date.now()) {
     if (!MODE12_BY_ID[out.mode12]) out.mode12 = 'rejuvenescer';
     for (const k of ['postMoves', 'seenLosses']) out[k] = Array.isArray(out[k]) ? out[k] : [];
     out.postMoves = out.postMoves.filter((m) => m && Array.isArray(m.ids)).slice(-POST_MOVES_MAX);
-    for (const k of ['armed', 'veil', 'veilAt', 'rewind', 'mute', 'sale', 'salePct']) out[k] = Number(out[k]) || 0;
+    for (const k of ['armed', 'veil', 'veilAt', 'rewind', 'mute', 'sale', 'salePct', 'balbucio']) out[k] = Number(out[k]) || 0;
     out.doubleJob = out.doubleJob === true;
-    out.balbucio = out.balbucio === true;
     out.point = out.point && typeof out.point === 'object' ? out.point : null;
     out.handedTo = typeof out.handedTo === 'string' ? out.handedTo : '';
     return out;
@@ -269,8 +285,10 @@ function scramble(text) {
 window.GV_OBLIVION = {
     WEAPON_ID, WEAPONS, WEAPON_BY_ID,
     AGE_START, AGE_MAX, AGE_WARN, TURN_MS, ENERGY_BASE, COST_MIN, WOUND_MAX, POST_MOVES_MAX, LEVEL_USES, FORGE_CODE,
+    HIT_TTL_MS, HIT_CD_MS, HIT_LOG_MAX, STEAL_PCT, STEAL_CAP, STEAL_CD_MS, BASE_MIN,
     SKILLS, SKILL_BY_ID, MECHANISMS, MECHANISM_BY_HOUR, MECHANISM_BY_ID, FRAGMENTADO_MODES, MODE12_BY_ID,
     freshState, normalizeState, levelForUses, skillOf, energyMax, mechLevel, efficiency, costOf, durationMul, rejuvenateYears, healPerTurn,
-    failChance, turnProgress, hourHandAngle, healWounds, addWound, advance, spend, applySkill, salePctFor, splitText, scramble
+    failChance, turnProgress, hourHandAngle, healWounds, addWound, advance, spend, applySkill,
+    salePctFor, auroraValue, montarCount, splitText, scramble
 };
 })();

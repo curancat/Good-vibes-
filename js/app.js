@@ -1468,10 +1468,7 @@ async function sendChatMessageText(messageText) {
     let text = messageText.trim().slice(0, 800);
     if (!text || !currentUser) return false;
     const obvLink = /^\S+$/.test(text) && /[./]/.test(text);   // link de foto (uma palavra só, com ponto ou barra) fica intacto
-    if (obvHeld() && oblivionNow().balbucio && !obvLink) {   // Desvio do Relógio: palavras trocadas
-        text = OBV.scramble(text);
-        void oblivionLock(async () => { const s = oblivionNow(); if (s?.balbucio) await oblivionSave({ ...s, balbucio: false }); });
-    }
+    if (obvBalbucioNow() && !obvLink) text = OBV.scramble(text);   // Desvio do Relógio (meu ou golpe de outra pessoa): palavras trocadas
     const collectionName = currentChatRoom.startsWith('dm_') ? currentChatRoom : `chats_${currentChatRoom}`;
     const encrypted = encrypt(text);
     await addDoc(collection(db, collectionName), {
@@ -1825,17 +1822,41 @@ const OBV = window.GV_OBLIVION || null;   // se o arquivo de dados não carregou
 /* Armas do Oblívio: o app Relógio só existe para quem carrega o item (ver a seção no fim do arquivo) */
 const oblivionHasWeapon = () => !!OBV && !!economyState && matQty(OBV.WEAPON_ID) > 0;
 const oblivionNow = () => (OBV && economyState?.oblivion?.v === 1 ? economyState.oblivion : null);
-const oblivionUI = { selected: 12, dragging: false, popupHour: null, popMode: null, users: null, traces: null, tick: null, tickN: 0, penumbraOn: false, hadWeapon: false };
+const oblivionUI = { selected: 12, dragging: false, popupHour: null, popMode: null, popTarget: 'me', lastTarget: {}, users: null, traces: null, tick: null, tickN: 0, penumbraOn: false, hadWeapon: false, hitSig: '' };
+/* O que o Relógio de outra pessoa deixou na MINHA conta (os golpes). */
+const obvFreshHit = () => ({ v: 1, armed: 0, veil: 0, veilAt: 0, rewind: 0, mute: 0, sale: 0, salePct: 0, doubleJob: false, balbucio: 0, stealCd: 0, log: [] });
+function normalizeObvHit(d) {
+    const hit = obvFreshHit();
+    if (!d || typeof d !== 'object' || d.v !== 1) return hit;
+    for (const k of ['armed', 'veil', 'veilAt', 'rewind', 'mute', 'sale', 'salePct', 'balbucio', 'stealCd']) hit[k] = Number(d[k]) || 0;
+    hit.doubleJob = d.doubleJob === true;
+    hit.log = (Array.isArray(d.log) ? d.log : []).filter((h) => h && typeof h.text === 'string').slice(0, OBV.HIT_LOG_MAX);
+    return hit;
+}
+const obvHitNow = () => (OBV && economyState?.obvHit?.v === 1 ? economyState.obvHit : null);
 /* Efeitos do Relógio que valem enquanto o tempo passa (o app inteiro lê daqui).
-   Sem o item na mão, nenhum efeito continua: quem perde o Relógio perde tudo. */
+   Cada efeito vem de dois lugares: do Relógio que eu carrego (que só vale enquanto
+   o item está na mão — quem perde o Relógio perde tudo) e dos golpes que quem
+   carrega o Relógio mandou para a minha conta (valem até o tempo acabar). */
 const obvHeld = () => oblivionHasWeapon() && !!oblivionNow();
-const oblivionMutedNow = () => obvHeld() && oblivionNow().mute > Date.now();   // Estase: avisos congelados
-const obvSalePct = () => (obvHeld() && oblivionNow().sale > Date.now() ? (Number(oblivionNow().salePct) || 0.3) : 0);   // Âncora: desconto na Loja
-const obvPenumbraNow = () => obvHeld() && oblivionNow().veil > Date.now();   // Crepúsculo: app fora do tempo
-const obvRewindNow = () => obvHeld() && oblivionNow().rewind > Date.now();   // Retrasar: feed de trás para frente
+const obvOwn = (k) => (obvHeld() ? Number(oblivionNow()[k]) || 0 : 0);
+const obvHit = (k) => (obvHitNow() ? Number(obvHitNow()[k]) || 0 : 0);
+const obvUntil = (k) => Math.max(obvOwn(k), obvHit(k));   // até quando o efeito vale
+const oblivionMutedNow = () => obvUntil('mute') > Date.now();   // Estase: avisos congelados
+const obvSalePct = () => {   // Âncora: desconto na Loja
+    const now = Date.now();
+    const own = obvOwn('sale') > now ? (Number(oblivionNow().salePct) || 0.4) : 0;
+    const hit = obvHit('sale') > now ? (Number(obvHitNow().salePct) || 0.4) : 0;
+    return Math.max(own, hit);
+};
+const obvPenumbraNow = () => obvUntil('veil') > Date.now();   // Crepúsculo: app fora do tempo
+const obvRewindNow = () => obvUntil('rewind') > Date.now();   // Retrasar: feed de trás para frente
+const obvDoubleJobNow = () => (obvHeld() && oblivionNow().doubleJob === true) || obvHitNow()?.doubleJob === true;   // Acelerador
+const obvBalbucioNow = () => obvUntil('balbucio') > Date.now();   // Desvio: mensagens trocadas
 const obvShuffle = (arr) => { const out = arr.slice(); for (let i = out.length - 1; i > 0; i -= 1) { const j = Math.floor(Math.random() * (i + 1)); [out[i], out[j]] = [out[j], out[i]]; } return out; };
 /* Na penumbra, o relógio da tela de bloqueio e da home anda para trás a partir do instante em que ela começou. */
-const obvClockNow = () => (obvPenumbraNow() && oblivionNow().veilAt > 0 ? new Date(2 * oblivionNow().veilAt - Date.now()) : new Date());
+const obvVeilAt = () => (obvOwn('veil') > Date.now() ? obvOwn('veilAt') : (obvHit('veil') > Date.now() ? obvHit('veilAt') : 0));
+const obvClockNow = () => (obvVeilAt() > 0 ? new Date(2 * obvVeilAt() - Date.now()) : new Date());
 const STARTER_GOLD = 250;
 const COLLECT_CAP_MINUTES = 12 * 60; // renda acumula no máximo 12h
 const STAMINA_MAX = 100;
@@ -1914,6 +1935,7 @@ function normalizeEconomy(d = {}) {
         oven: Array.isArray(d.oven) ? d.oven.filter((o) => o && typeof o === 'object' && typeof o.readyAt === 'number').slice(0, 6) : [],
         buffs: Array.isArray(d.buffs) ? d.buffs.filter((b) => b && typeof b === 'object' && Number(b.expiresAt) > Date.now()) : [],
         oblivion: d.oblivion && typeof d.oblivion === 'object' ? d.oblivion : null,   // Arma do Oblívio: estado do Relógio de Bolso (só o portador)
+        obvHit: normalizeObvHit(d.obvHit),   // golpes que o Relógio de outra pessoa deixou na minha conta
         wateringCan: d.wateringCan && typeof d.wateringCan === 'object'
             ? (() => { const max = Math.max(1, Math.min(99, Number(d.wateringCan.max) || 8)); const w = Number(d.wateringCan.water); return { water: Number.isFinite(w) ? Math.max(0, Math.min(max, w)) : 8, max }; })()
             : { water: 8, max: 8 }
@@ -2713,14 +2735,14 @@ async function doJob(id) {
     if (!job || !economyState) return;
     if ((economyState.jobCd[id] || 0) > Date.now()) return;
     let payGross = Math.floor((job.goldMin + Math.random() * (job.goldMax - job.goldMin + 1)) * (1 + (buffValue('work_pay')) + buffValue('oblivion_luz')));   // oblivion_luz: Aurora do Relógio
-    const obvDouble = obvHeld() && oblivionNow().doubleJob === true;   // Acelerador do Relógio: próximo trabalho em dobro
+    const obvDouble = obvDoubleJobNow();   // Acelerador do Relógio (meu ou golpe de outra pessoa): próximo trabalho em dobro
     const doubled = obvDouble || Math.random() < buffValue('work_double');
     if (doubled) payGross *= 2;
     const pay = await collectGain(payGross, job.name);
     addLedger('trabalho', `Trabalho: ${job.name}`, pay);
     const jobCd = { ...economyState.jobCd, [id]: Date.now() + job.cdMinutes * 60000 * (1 - Math.min(0.75, buffValue('work_cd'))) };
     const patch = { gold: economyState.gold + pay, jobCd };
-    if (obvDouble) patch.oblivion = { ...oblivionNow(), doubleJob: false };
+    if (obvDouble) obvConsume(patch, 'doubleJob', false);
     let bonusTxt = '';
     const bonusLuck = buffValue('work_bonus');
     if (job.bonus && Math.random() < Math.min(0.95, job.bonus.chance + bonusLuck)) {
@@ -2817,7 +2839,7 @@ async function finishMashGame() {
     cancelAnimationFrame(mashGame.raf);
     const loc = mashGame.loc;
     if (!loc || !economyState) return;
-    const armedNow = oblivionArmedNow();   // Alarme do Relógio: a coleta rende o máximo sem depender dos toques
+    const armedNow = oblivionArmedNow();   // Alarme do Relógio (meu ou golpe de outra pessoa): a coleta rende o máximo sem depender dos toques
     const eff = armedNow ? MASH_TIERS[0] : mashEffective();
     const bonusRolls = Math.round(buffValue('gather_rolls'));
     const rolls = (eff >= MASH_TIERS[0] ? 3 : eff >= MASH_TIERS[1] ? 2 : eff >= MASH_TIERS[2] ? 1 : 0) + bonusRolls;
@@ -2837,7 +2859,7 @@ async function finishMashGame() {
     const wRiverside = loc.id === 'rio_praia' ? refillWateringCan(3) : null;   // 🚰 Rio & Praia enche a lata
     const gatherCost = Math.max(5, GATHER_STAMINA_COST - Math.round(buffValue('gather_stamina')));
     const patchSave = { inv, gatherCd, stamina: Math.max(0, staminaNow - gatherCost), staminaAt: Date.now() };
-    if (armedNow && oblivionNow()) patchSave.oblivion = { ...oblivionNow(), armed: 0 };
+    if (armedNow) obvConsume(patchSave, 'armed', 0);
     if (wRiverside) patchSave.wateringCan = wRiverside.wateringCan;
     await saveEconomy(patchSave);
     const timer = $('#mash-timer'); if (timer) timer.textContent = '0.0s';
@@ -3911,8 +3933,21 @@ async function claimGifts() {
         const snap = await getDocs(q);
         if (snap.empty) return;
         const received = [];
+        const hits = [];        // golpes do Relógio que chegaram para mim
+        const postJobs = [];    // golpes que ainda mexem nos meus posts (fora da transação)
+        const senderOk = new Map();   // quem enviou um golpe carrega o Relógio? (conferido uma vez por sessão)
         let gotWeaponFrom = '';
         for (const giftSnap of snap.docs) {
+            const peek = giftSnap.data() || {};
+            if (peek.type === 'oblivion' && obvPayloadKind(peek.marketId) === 'golpe') {
+                if (!senderOk.has(peek.from)) senderOk.set(peek.from, await obvSenderHoldsWeapon(peek.from));
+                const verdict = senderOk.get(peek.from);
+                if (verdict === null) continue;   // não deu para conferir agora: fica para a próxima vez
+                if (verdict === false) {   // aviso forjado: quem enviou não carrega o Relógio — descartado
+                    try { await updateDoc(giftSnap.ref, { status: 'claimed', claimedAt: serverTimestamp() }); } catch { /* segue */ }
+                    continue;
+                }
+            }
             try {
                 await runTransaction(db, async (tx) => {
                     const gSnap = await tx.get(giftSnap.ref);
@@ -3923,7 +3958,10 @@ async function claimGifts() {
                     const patch = {};
                     if (g.materialId === OBV.WEAPON_ID) gotWeaponFrom = g.from;
                     if (g.type === 'oblivion') {
-                        oblivionApplyPayload(patch, u, g.marketId, received);
+                        const r = oblivionApplyPayload(patch, u, g.marketId, received, g.createdAt) || {};
+                        if (r.hit) hits.push(r.hit);
+                        if (r.post) postJobs.push({ hit: r.hit, kind: r.post });
+                        if (r.gift) tx.set(doc(collection(db, 'gifts')), { from: currentUser.uid, fromName: currentUserProfile.name || 'Alguém', to: r.gift.to, status: 'pending', createdAt: serverTimestamp(), gold: r.gift.gold, materialId: 'aviso', materialQty: 1, type: 'oblivion', marketId: JSON.stringify(r.gift.payload) });
                     } else {
                     const gold = Number(g.gold || 0);
                     const giftBoost = Math.min(1.5, buffValue('gift_gold'));
@@ -3960,10 +3998,24 @@ async function claimGifts() {
             if (gd.type === 'market' && gd.marketId) void oblivionRegistryOnSale(gd.marketId);   // vendi o Relógio: passa o registro adiante
         }
         if (gotWeaponFrom) await oblivionReceiveFrom(gotWeaponFrom);
-        if (received.length) {
+        for (const job of postJobs) {   // Eco e Fratura: o aparelho da pessoa atingida mexe nos posts dela
+            try { const txt = await obvRunPostJob(job.kind); if (job.hit && txt) job.hit.text += ` — ${txt}`; }
+            catch (err) { console.warn('Relógio: não consegui mexer no post', err?.message); }
+        }
+        if (received.length || hits.length) {
             const fresh = await getDoc(ecoUserRef());
             economyState = normalizeEconomy(fresh.data() || {});
             refreshEconomyUI();
+        }
+        if (hits.length) {
+            for (const h of hits.slice(-3)) showToast(h.text, h.polar === 'bem' ? 'success' : 'warn', 8000);   // a tela mostra 3 avisos por vez
+            if (hits.length > 3) showToast(`⏱️ O Relógio de Bolso te atingiu ${hits.length} vezes — veja o aviso na tela inicial.`, 'warn', 9000);
+            vibrate([30, 60, 30, 60, 30]);
+            obvPenumbraSync();
+            obvFeedSync();
+            obvHitBannerSync(true);
+        }
+        if (received.length) {
             showToast(`🎁 Presente${received.length > 1 ? 's' : ''} recebido${received.length > 1 ? 's' : ''}: ${received.join(' · ')}`, 'success', 6000);
             vibrate([10, 40, 10, 40, 10]);
         }
@@ -7664,7 +7716,7 @@ setInterval(tickClock, 1000);
 /* ================= ATUALIZAÇÃO DO APP (NOVA VERSÃO) ================= */
 // ATENÇÃO: subir junto com version.json/sw.js em CADA release — se ficar pra
 // trás, o app acha que há atualização pra sempre e o aviso não some.
-const APP_VERSION = '9.0.0';
+const APP_VERSION = '10.0.0';
 const appVersionEl = $('#app-version');
 if (appVersionEl) appVersionEl.textContent = `Good Vibes 🌊 · O Refúgio · v${APP_VERSION}`;
 let swRegistration = null;
@@ -7919,19 +7971,30 @@ $('#gather-done-btn')?.addEventListener('click', () => closeGatherGame(false));
 $('#gather-quit-btn')?.addEventListener('click', () => closeGatherGame(true));
 
 /* =====================================================================
-   ARMAS DO OBLÍVIO ⏱️ (v9.0.0) — Relógio de Bolso
+   ARMAS DO OBLÍVIO ⏱️ (v10.0.0) — Relógio de Bolso
    Item único (arma_relogio_de_bolso): o app "Relógio" só existe para quem
    carrega o item. Regras puras em js/oblivion-data.js (window.GV_OBLIVION).
-   Cada hora mexe em uma parte do app: posts (Eco, Fratura, Retrasar), Chat
-   (Desvio), Avisos (Estase), Trabalho (Acelerador), Loja (Âncora), coleta
-   (Alarme), a conta inteira (Retorno) e o app todo (Crepúsculo).
+   É uma arma de frente: cada hora do mostrador é um mecanismo que pode ser
+   usado em você ou em OUTRA CONTA. Contra outra conta, o Relógio manda um
+   "golpe" (um aviso na coleção gifts) e é o aparelho da própria pessoa que
+   aplica o efeito na conta dela — por isso não é preciso mudar as regras do
+   Firestore. Golpe que chega depois de 6 h se desfaz.
    Toda mudança de estado passa por oblivionLock (fila): nada se perde.
    ===================================================================== */
-const oblivionArmedNow = () => (oblivionNow()?.armed || 0) > Date.now();
+const oblivionArmedNow = () => obvUntil('armed') > Date.now();   // Alarme (meu ou golpe): próxima coleta no máximo
 const obvClone = (o) => JSON.parse(JSON.stringify(o ?? null));
 const obvClamp = (n, a, b) => Math.max(a, Math.min(b, n));
 const obvRand = (a, b) => a + Math.floor(Math.random() * (b - a + 1));
 const obvFmtTime = (t) => new Date(t).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+/* Duração (minutos) de um efeito temporário, já com a habilidade Duração. */
+const obvMin = (s, hour) => Math.round((OBV.BASE_MIN[hour] || 10) * OBV.durationMul(s));
+/* Gasta um efeito de uso único (Alarme, Acelerador): limpa de onde ele veio. */
+function obvConsume(patch, key, zero) {
+    const now = Date.now();
+    const on = (st) => !!st && (key === 'doubleJob' ? st.doubleJob === true : (Number(st[key]) || 0) > now);
+    if (on(obvHeld() ? oblivionNow() : null)) patch.oblivion = { ...oblivionNow(), [key]: zero };
+    if (on(obvHitNow())) patch.obvHit = { ...obvHitNow(), [key]: zero };
+}
 
 let oblivionQueue = Promise.resolve();
 function oblivionLock(fn) {
@@ -7979,11 +8042,12 @@ async function oblivionRegistryOnSale(listingId) {
 /* O que o novo portador herda: ciclos, habilidades e níveis (são a memória
    do item). Idade volta aos 26, energia cheia, sem ferimentos e sem a
    memória pessoal de quem entregou. */
-const obvFreshFrom = (prev) => ({ ...prev, age: OBV.AGE_START, energy: OBV.energyMax(prev), wounds: [], lastTurnAt: Date.now(), since: Date.now(), handedTo: '', seenLosses: [], armed: 0, veil: 0, veilAt: 0, rewind: 0, mute: 0, sale: 0, salePct: 0, doubleJob: false, balbucio: false, point: null, postMoves: [] });
+const obvFreshFrom = (prev) => ({ ...prev, age: OBV.AGE_START, energy: OBV.energyMax(prev), wounds: [], lastTurnAt: Date.now(), since: Date.now(), handedTo: '', seenLosses: [], armed: 0, veil: 0, veilAt: 0, rewind: 0, mute: 0, sale: 0, salePct: 0, doubleJob: false, balbucio: 0, point: null, postMoves: [] });
 const obvUsableFrom = (st, fromUid) => !!st && st.v === 1 && (st.holder === fromUid || st.handedTo === currentUser?.uid);
 
 function oblivionBootstrap() {
     return oblivionLock(async () => {
+        startOblivionTick();   // o tick serve para quem carrega o Relógio e para quem foi atingido por ele
         if (!currentUser || !economyState) return;
         oblivionUI.hadWeapon = oblivionHasWeapon();
         if (!oblivionHasWeapon()) {
@@ -7998,7 +8062,6 @@ function oblivionBootstrap() {
             await oblivionSave(OBV.normalizeState(cur, currentUser.uid, currentUserProfile.name || ''));   // estado da v8 → v9 (limpa o que era de cartas)
         }
         renderHomeIcons();
-        startOblivionTick();
     });
 }
 /* Procura o estado do Relógio com quem me vendeu ou presenteou. */
@@ -8147,23 +8210,226 @@ async function oblivionSendTo(uid, payload) {
         materialId: 'aviso', materialQty: 1, type: 'oblivion', marketId: JSON.stringify(payload)
     });
 }
+
+/* ---------- golpes: o Relógio em outra conta ---------- */
+/* Quais funções valem contra outra pessoa: todas as horas; no Fragmentado,
+   tudo menos Rejuvenescer (grátis e só em você). */
+const obvRemoteOK = (hour, mode) => hour !== 12 || (!!OBV.MODE12_BY_ID[mode] && OBV.MODE12_BY_ID[mode].remote !== false);
+/* Dispara o mecanismo contra outra conta: o golpe viaja como aviso. */
+async function obvSendHit(hour, mode, next, sel, uid) {
+    const mech = OBV.MECHANISM_BY_HOUR[hour];
+    const cap = [0, 300, 500, 800][OBV.mechLevel(next, 12)] || 300;
+    const item = hour === 12 && mode === 'montar' ? (obvCraftable(cap).find((r) => r.id === sel.recipe)?.out || null) : null;
+    await oblivionSendTo(uid, { kind: 'golpe', v: 1, id: `golpe_${Date.now()}`, hour, mode: mode || '', level: OBV.mechLevel(next, hour), mul: OBV.durationMul(next), item, from: currentUser.uid, fromName: currentUserProfile.name || '', at: Date.now() });
+    const who = (oblivionUI.users || []).find((u) => u.uid === uid)?.name || 'outra pessoa';
+    if (hour === 10) oblivionUI.traces = await obvTraces(uid);
+    const ttl = Math.round(OBV.HIT_TTL_MS / 60000);
+    return { ok: true, msg: `${hour === 12 ? OBV.MODE12_BY_ID[mode].name : mech.name} disparado contra ${who}. O golpe fica esperando até ${ttl} min: se a pessoa não abrir o app nesse tempo, ele se desfaz.${hour === 10 ? ' Rastros revelados abaixo.' : ''}` };
+}
+/* Só quem carrega o Relógio pode mandar golpe: confere o registro de unicidade e o
+   baú de quem enviou. true = é o portador; false = não é; null = não deu para conferir agora. */
+async function obvSenderHoldsWeapon(uid) {
+    if (!OBV || !uid) return false;
+    try { const reg = await oblivionRegistryGet(); if (reg && reg.holder === uid) return true; } catch { /* segue */ }
+    try { const s = await getDoc(doc(db, 'users', uid)); return s.exists() && (s.data()?.inv?.[OBV.WEAPON_ID] || 0) > 0; }
+    catch { return null; }
+}
+const obvPayloadKind = (raw) => { try { return JSON.parse(String(raw || ''))?.kind || ''; } catch { return ''; } };
 /* O que um aviso do Relógio faz com quem recebe (chamado ao resgatar presentes).
-   Hoje só existe a luz da Aurora; qualquer outro aviso antigo é ignorado. */
-function oblivionApplyPayload(patch, u, raw, received) {
-    if (!OBV) return;
+   kind 'luz' = aviso antigo da Aurora (v9); 'golpe' = os 12 mecanismos em outra
+   conta (v10); 'sangue' = o ouro que a Sanguessuga tirou de alguém. */
+function oblivionApplyPayload(patch, u, raw, received, createdAt) {
+    if (!OBV) return null;
     let payload = null;
     try { payload = JSON.parse(String(raw || '')); } catch { payload = null; }
-    if (!payload || typeof payload !== 'object' || payload.kind !== 'luz') return;
-    const val = Number(payload.value) || 0;
-    const buffs = (Array.isArray(u.buffs) ? u.buffs : []).filter((b) => b && Number(b.expiresAt) > Date.now() && b.effectId !== 'oblivion_luz');
-    const min = Math.max(1, Math.round(Number(payload.min) || 10));
-    patch.buffs = [...buffs, { effectId: 'oblivion_luz', name: 'Luz da Aurora', emoji: '🌅', desc: `+${Math.round(val * 100)}% no ouro do trabalho`, value: val, quality: 2, expiresAt: Date.now() + min * 60000 }];
-    received.push(`🌅 Luz da Aurora: +${Math.round(val * 100)}% no ouro do trabalho por ${min} min — de ${payload.fromName || 'alguém'}`);
+    if (!payload || typeof payload !== 'object') return null;
+    const fromName = String(payload.fromName || 'alguém').slice(0, 40);
+    if (payload.kind === 'luz') {
+        const val = Number(payload.value) || 0;
+        const buffs = (Array.isArray(u.buffs) ? u.buffs : []).filter((b) => b && Number(b.expiresAt) > Date.now() && b.effectId !== 'oblivion_luz');
+        const min = Math.max(1, Math.round(Number(payload.min) || 10));
+        patch.buffs = [...buffs, { effectId: 'oblivion_luz', name: 'Luz da Aurora', emoji: '🌅', desc: `+${Math.round(val * 100)}% no ouro do trabalho`, value: val, quality: 2, expiresAt: Date.now() + min * 60000 }];
+        received.push(`🌅 Luz da Aurora: +${Math.round(val * 100)}% no ouro do trabalho por ${min} min — de ${fromName}`);
+        return null;
+    }
+    if (payload.kind === 'sangue') {
+        const amount = Math.max(0, Math.floor(Number(payload.amount) || 0));
+        if (!amount) return null;
+        patch.gold = (typeof u.gold === 'number' ? u.gold : 0) + amount;
+        received.push(`🩸 Sanguessuga: +${fmtGold(amount)} tirados de ${fromName}`);
+        return null;
+    }
+    if (payload.kind !== 'golpe') return null;
+    return obvApplyHit(patch, u, payload, fromName, createdAt);
+}
+/* Um golpe na MINHA conta (roda dentro da transação do presente). Do aviso só
+   vêm a hora, a função, o nível e a duração: os valores do efeito são sempre
+   calculados aqui, com os dados do próprio Relógio. Devolve o que a pessoa vê
+   ({ hit }), o que ainda falta fazer nos posts ({ post }) e o ouro a devolver
+   para quem sugou ({ gift }). */
+function obvApplyHit(patch, u, payload, fromName, createdAt) {
+    const hour = Number(payload.hour);
+    const mech = OBV.MECHANISM_BY_HOUR[hour];
+    const from = String(payload.from || '');
+    if (!mech || !from || from === currentUser?.uid) return null;
+    const mode = hour === 12 ? (OBV.MODE12_BY_ID[payload.mode]?.remote ? payload.mode : null) : null;
+    if (hour === 12 && !mode) return null;
+    const level = Math.max(1, Math.min(3, Math.floor(Number(payload.level) || 1)));
+    const mul = Math.max(1, Math.min(2, Number(payload.mul) || 1));
+    const now = Date.now();
+    const min = (k) => Math.round((OBV.BASE_MIN[k] || 10) * mul);
+    const until = (k) => now + min(k) * 60000;
+    const sentAt = createdAt?.toMillis?.() || Number(createdAt) || now;
+    if (now - sentAt > OBV.HIT_TTL_MS) return null;   // chegou tarde demais: se desfaz
+    const hit = normalizeObvHit(u.obvHit);
+    if (hit.log.some((h) => h.hour === hour && (h.mode || '') === (mode || '') && now - (Number(h.at) || 0) < OBV.HIT_CD_MS)) return null;   // o mesmo mecanismo duas vezes seguidas: ignorado
+    if (hour === 2 && hit.stealCd > now) return null;   // Sanguessuga em recarga nesta conta
+    const label = hour === 12 ? `${OBV.MODE12_BY_ID[mode].name} (Fragmentado)` : mech.name;
+    let text = '';
+    let post = null;
+    let gift = null;
+    switch (hour) {
+        case 12:
+            if (mode === 'dose') {
+                patch.stamina = STAMINA_MAX + Math.round((Array.isArray(u.buffs) ? u.buffs : []).filter((b) => b && b.effectId === 'stamina_max' && Number(b.expiresAt) > now).reduce((a, b) => a + (Number(b.value) || 0), 0));
+                patch.staminaAt = now;
+                text = 'sua energia do Trabalho ficou cheia';
+            } else if (mode === 'avancar') {
+                if (u.farm && Array.isArray(u.farm.plots)) patch.farm = { ...u.farm, plots: u.farm.plots.map((p) => (p && KIN?.FARM_CROP_BY_ID?.[p.crop] ? { ...p, plantedAt: now - 60 * 60 * 1000 } : p)) };
+                if (Array.isArray(u.oven) && u.oven.length) patch.oven = u.oven.map((o) => (o && typeof o === 'object' ? { ...o, readyAt: now - 1000 } : o));
+                patch.jobCd = {};
+                patch.gatherCd = {};
+                text = 'suas plantações amadureceram, a fornalha terminou e as recargas zeraram';
+            } else {
+                const haveRelics = Array.isArray(u.arenaRelics) ? u.arenaRelics : [];
+                const list = obvCraftable([0, 300, 500, 800][level] || 300).filter((r) => !(r.kind === 'relic' && haveRelics.includes(r.out)));
+                const r = list.find((x) => x.out === payload.item) || list[0];
+                if (!r) text = 'nenhum item cabia no limite';
+                else {
+                    const n = r.kind === 'relic' ? 1 : OBV.montarCount(level);
+                    if (r.kind === 'mat') patch.inv = { ...(u.inv || {}), [r.out]: (Number(u.inv?.[r.out]) || 0) + n };
+                    else if (r.kind === 'art') patch.artifacts = { ...(u.artifacts || {}), [r.out]: (Number(u.artifacts?.[r.out]) || 0) + n };
+                    else patch.arenaRelics = [...haveRelics, r.out];
+                    text = `você ganhou ${n}× ${outputInfo(r.out).name}`;
+                }
+            }
+            break;
+        case 1:
+            hit.rewind = until(1);
+            text = `o feed anda de trás para frente por ${min(1)} min`;
+            break;
+        case 2: {
+            const gold = typeof u.gold === 'number' ? u.gold : 0;
+            const amount = Math.min(OBV.STEAL_CAP, Math.floor(gold * OBV.STEAL_PCT));
+            if (amount > 0) {
+                patch.gold = gold - amount;
+                hit.stealCd = now + OBV.STEAL_CD_MS;
+                gift = { to: from, gold: amount, payload: { kind: 'sangue', amount, fromName: currentUserProfile.name || 'Alguém', at: now } };
+                text = `sugou ${fmtGold(amount)} do seu ouro`;
+            } else text = 'não tinha ouro para sugar';
+            break;
+        }
+        case 3:
+            hit.armed = until(3);
+            text = `sua próxima coleta rende o máximo, sem depender dos toques (por ${min(3)} min)`;
+            break;
+        case 4:
+            hit.doubleJob = true;
+            text = 'seu próximo trabalho rende em dobro';
+            break;
+        case 5:
+            hit.mute = until(5);
+            text = `seus avisos congelaram por ${min(5)} min`;
+            break;
+        case 6:
+            post = 'eco';
+            text = 'seu último post foi publicado de novo';
+            break;
+        case 7:
+            hit.sale = until(7);
+            hit.salePct = OBV.salePctFor(level);
+            text = `a Loja está com ${Math.round(hit.salePct * 100)}% de desconto por ${min(7)} min`;
+            break;
+        case 8:
+            hit.balbucio = until(8);
+            text = `suas mensagens do Chat saem com as palavras trocadas por ${min(8)} min`;
+            break;
+        case 9:
+            post = 'fratura';
+            text = 'seu último post rachou em dois e o original foi apagado';
+            break;
+        case 10: {
+            const val = OBV.auroraValue(level);   // 1 = +100%
+            const buffs = (Array.isArray(u.buffs) ? u.buffs : []).filter((b) => b && Number(b.expiresAt) > now && b.effectId !== 'oblivion_luz');
+            patch.buffs = [...buffs, { effectId: 'oblivion_luz', name: 'Luz da Aurora', emoji: '🌅', desc: `+${Math.round(val * 100)}% no ouro do trabalho`, value: val, quality: 2, expiresAt: until(10) }];
+            text = `+${Math.round(val * 100)}% no ouro do trabalho por ${min(10)} min`;
+            break;
+        }
+        default:
+            hit.veil = until(11);
+            hit.veilAt = now;
+            text = `penumbra por ${min(11)} min: o app inteiro saiu do tempo`;
+    }
+    const entry = { id: `${now}_${Math.random().toString(36).slice(2, 6)}`, hour, mode: mode || '', from, fromName, at: now, text: `${fromName} usou ${label} em você: ${text}` };
+    hit.log = [entry, ...hit.log].slice(0, OBV.HIT_LOG_MAX);
+    patch.obvHit = hit;
+    return { hit: { text: `⏱️ ${entry.text}`, polar: mech.polar }, post, gift };
+}
+/* Eco e Fratura na conta de quem foi atingido (fora da transação do presente):
+   o aparelho da própria pessoa republica ou racha o último post dela. */
+async function obvRunPostJob(kind) {
+    const uid = currentUser.uid;
+    let posts = [];
+    try { posts = (await getDocs(query(collection(db, 'posts'), orderBy('timestamp', 'desc'), limit(60)))).docs.map((d) => ({ id: d.id, ...(d.data() || {}) })); }
+    catch { return 'não consegui ler os posts'; }
+    const p = posts.filter((x) => x.userId === uid && x.text).sort((a, b) => obvPostTime(b) - obvPostTime(a))[0];
+    if (!p) return 'não achei um post seu para atingir';
+    if (kind === 'eco') {
+        const extra = { oblivion: 'eco' };
+        if (p.enquete) extra.enquete = { ...p.enquete };
+        await addDoc(collection(db, 'posts'), obvPostFields(p, p.text, extra));
+        return null;
+    }
+    if (p.enquete || /\(option:/.test(p.text)) return 'seu último post tem enquete e não rachou';
+    const parts = OBV.splitText(p.text);
+    if (!parts) return 'seu último post é curto demais para rachar';
+    await addDoc(collection(db, 'posts'), obvPostFields(p, parts[0], { oblivion: 'fratura', mediaUrl: p.mediaUrl || '' }));
+    await addDoc(collection(db, 'posts'), obvPostFields(p, parts[1], { oblivion: 'fratura', mediaUrl: '' }));
+    await obvDeletePost(p.id);
+    return null;
+}
+/* Aviso na tela inicial de quem foi atingido (some ao dispensar; volta com golpe novo). */
+function obvHitBannerSync(force = false) {
+    const box = $('#obv-hit-banner');
+    if (!box) return;
+    const hit = obvHitNow();
+    const now = Date.now();
+    const fx = [];
+    if (hit) {
+        if (hit.veil > now) fx.push(`🌑 Penumbra até ${obvFmtTime(hit.veil)} — o app inteiro está fora do tempo`);
+        if (hit.rewind > now) fx.push(`⏪ Feed de trás para frente até ${obvFmtTime(hit.rewind)}`);
+        if (hit.mute > now) fx.push(`🔕 Avisos congelados até ${obvFmtTime(hit.mute)}`);
+        if (hit.sale > now) fx.push(`🏷️ Loja com ${Math.round((hit.salePct || 0.4) * 100)}% de desconto até ${obvFmtTime(hit.sale)}`);
+        if (hit.balbucio > now) fx.push(`💬 Suas mensagens do Chat saem trocadas até ${obvFmtTime(hit.balbucio)}`);
+        if (hit.doubleJob) fx.push('💼 Seu próximo trabalho rende em dobro');
+        if (hit.armed > now) fx.push(`⚔️ Sua próxima coleta rende o máximo até ${obvFmtTime(hit.armed)}`);
+    }
+    const last = hit?.log?.[0] || null;
+    const show = !!last && lsGet('gv_obv_hit_dismissed') !== last.id;
+    const sig = `${show}|${fx.join('|')}|${hit?.log?.length || 0}`;
+    if (!force && sig === oblivionUI.hitSig) return;
+    oblivionUI.hitSig = sig;
+    box.hidden = !show;
+    if (!show) { box.innerHTML = ''; return; }
+    box.innerHTML = `<div class="obv-hit-head"><strong>⏱️ O Relógio de Bolso te atingiu</strong><button class="obv-hit-close" id="obv-hit-close" aria-label="Dispensar">✕</button></div>
+        ${fx.map((l) => `<p class="obv-hit-line">${escapeHtml(l)}</p>`).join('')}
+        ${(hit.log || []).slice(0, 3).map((h) => `<p class="obv-hit-line">${escapeHtml(h.text)} <small>${escapeHtml(timeAgo(h.at))}</small></p>`).join('')}`;
+    $('#obv-hit-close')?.addEventListener('click', () => { if (last) lsSet('gv_obv_hit_dismissed', last.id); obvHitBannerSync(true); });
 }
 
 /* ---------- posts: Eco, Fratura e Retrasar ---------- */
-/* O Relógio só mexe nos SEUS posts (criar e apagar os seus já é permitido
-   pelas regras do Firestore). Post de outra pessoa nunca é tocado. */
+/* O Relógio mexe nos posts pelo aparelho do DONO do post (criar e apagar os
+   próprios posts já é permitido pelas regras do Firestore). */
 const obvPostTime = (p) => (p?.timestamp?.toMillis ? p.timestamp.toMillis() : Number(p?.timestamp) || 0);
 function obvMyLatestPost() {
     return (feedPostsCache || []).filter((p) => p.userId === currentUser?.uid && p.text)
@@ -8267,16 +8533,25 @@ function oblivionCheckLosses(mine) {
         showToast(`🩸 Derrota na Arena: ${[crit ? `${crit} ferimento(s) crítico(s)` : '', grave ? `${grave} ferimento(s) grave(s)` : ''].filter(Boolean).join(' e ')} no Relógio. Com ferimento, a idade sobe 2 anos por minuto.`, 'warn', 7000);
     });
 }
-/* Aurora: o que dá para ver de outra pessoa. */
+/* Aurora: o que dá para ver de outra pessoa (e o que o Relógio já fez na conta dela). */
 async function obvTraces(uid) {
     try {
         const snap = await getDoc(doc(db, 'users', uid));
         if (!snap.exists()) return { name: 'Alguém', lines: ['Sem dados.'] };
         const u = snap.data() || {};
         const name = u.name || 'Alguém';
-        if ((u.oblivion?.veil || 0) > Date.now()) return { name, lines: ['Penumbra: os rastros estão ocultos.'] };
         const now = Date.now();
+        const hit = normalizeObvHit(u.obvHit);
+        if ((u.oblivion?.veil || 0) > now || hit.veil > now) return { name, lines: ['Penumbra: os rastros estão ocultos.'] };
+        const fx = [];
+        if (hit.rewind > now) fx.push('feed virado');
+        if (hit.mute > now) fx.push('avisos congelados');
+        if (hit.sale > now) fx.push(`Loja −${Math.round((hit.salePct || 0.4) * 100)}%`);
+        if (hit.balbucio > now) fx.push('Chat trocado');
+        if (hit.doubleJob) fx.push('trabalho em dobro');
+        if (hit.armed > now) fx.push('coleta no máximo');
         const lines = [`Saldo: ${fmtGold(u.gold || 0)}`];
+        lines.push(fx.length ? `Efeitos do Relógio na conta: ${fx.join(', ')}` : 'Nenhum efeito do Relógio na conta agora');
         const inv = Object.entries(u.inv || {}).filter(([, q]) => Number(q) > 0).sort((a, b) => b[1] - a[1]).slice(0, 10);
         lines.push(inv.length ? `Baú: ${inv.map(([id, q]) => `${q}× ${outputInfo(id).name}`).join(', ')}` : 'Baú vazio');
         const jobs = Object.entries(u.jobCd || {}).filter(([, t]) => Number(t) > now).map(([id]) => ECO.JOBS.find((j) => j.id === id)?.name || id);
@@ -8290,8 +8565,9 @@ async function obvTraces(uid) {
     } catch { return { name: 'Alguém', lines: ['Não consegui ver os rastros.'] }; }
 }
 
-/* ---------- os 12 mecanismos ---------- */
-/* Cada um devolve { ok, msg, patch? }. patch = o que muda na conta além do Relógio. */
+/* ---------- os 12 mecanismos (em você) ---------- */
+/* Cada um devolve { ok, msg, patch? }. patch = o que muda na conta além do Relógio.
+   Contra outra conta, quem dispara é obvSendHit (aí o mecanismo só gasta energia). */
 const OBLIVION_RUN = {
     /* 12 — Fragmentado: Rejuvenescer (padrão), Dose calmante, Avançar um objeto, Montar item */
     12: async (next, sel) => {
@@ -8340,7 +8616,7 @@ const OBLIVION_RUN = {
     },
     /* 1 — Retrasar: desfaz a última mexida nos posts + feed de trás para frente */
     1: async (next) => {
-        const min = Math.round(10 * OBV.durationMul(next));
+        const min = obvMin(next, 1);
         next.rewind = Date.now() + min * 60000;
         const moves = next.postMoves || [];
         const mv = moves[moves.length - 1];
@@ -8360,8 +8636,13 @@ const OBLIVION_RUN = {
         }
         return { ok: true, msg: `Retrasar: a fratura foi desfeita e o post voltou inteiro — ${tail}.` };
     },
-    /* 2 — Retorno: volta ao ponto marcado (energia, recargas, fazenda, fornalha, despensa) */
-    2: async (next) => {
+    /* 2 — Sanguessuga (em outra conta) / Retorno (em você). Se o golpe falha, ricocheteia: você perde ouro. */
+    2: async (next, sel) => {
+        if (sel.ricochet) {
+            const gold = Math.max(0, Math.floor(economyState.gold || 0));
+            const loss = Math.min(OBV.STEAL_CAP, Math.floor(gold * OBV.STEAL_PCT));
+            return { ok: true, msg: `a Sanguessuga voltou contra você: −${fmtGold(loss)} do seu ouro.`, patch: { gold: gold - loss } };
+        }
         const p = next.point;
         if (!p) return { ok: false, msg: 'Nenhum ponto marcado. Marque um aqui no aviso ou use a Âncora (7h).' };
         next.point = null;
@@ -8372,7 +8653,7 @@ const OBLIVION_RUN = {
     },
     /* 3 — Alarme: o relógio vira arma — a próxima coleta rende o máximo */
     3: async (next) => {
-        const min = Math.round(30 * OBV.durationMul(next));
+        const min = obvMin(next, 3);
         next.armed = Date.now() + min * 60000;
         return { ok: true, msg: `Alarme: relógio armado por ${min} min — a próxima coleta rende o máximo.` };
     },
@@ -8383,7 +8664,7 @@ const OBLIVION_RUN = {
     },
     /* 5 — Estase: congela os avisos */
     5: async (next) => {
-        const min = Math.round(10 * OBV.durationMul(next));
+        const min = obvMin(next, 5);
         next.mute = Date.now() + min * 60000;
         return { ok: true, msg: `Estase: avisos congelados por ${min} min.` };
     },
@@ -8400,16 +8681,17 @@ const OBLIVION_RUN = {
     /* 7 — Âncora: preços do passado na Loja + ponto de retorno */
     7: async (next) => {
         const pct = OBV.salePctFor(OBV.mechLevel(next, 7));
-        const min = Math.round(10 * OBV.durationMul(next));
+        const min = obvMin(next, 7);
         next.sale = Date.now() + min * 60000;
         next.salePct = pct;
         next.point = obvMarkPoint();
         return { ok: true, msg: `Âncora: Loja com ${Math.round(pct * 100)}% de desconto por ${min} min e ponto de retorno marcado.` };
     },
-    /* 8 — Desvio: a próxima mensagem sai com as palavras trocadas */
+    /* 8 — Desvio: por um tempo, as mensagens saem com as palavras trocadas */
     8: async (next) => {
-        next.balbucio = true;
-        return { ok: true, msg: 'Desvio: sua próxima mensagem do Chat sai com as palavras trocadas.' };
+        const min = obvMin(next, 8);
+        next.balbucio = Date.now() + min * 60000;
+        return { ok: true, msg: `Desvio: por ${min} min, suas mensagens do Chat saem com as palavras trocadas.` };
     },
     /* 9 — Fratura: seu último post racha em dois */
     9: async (next) => {
@@ -8425,37 +8707,51 @@ const OBLIVION_RUN = {
         next.postMoves = [...(next.postMoves || []), { kind: 'fratura', ids, original: { ...p, timestamp: null }, at: Date.now() }].slice(-OBV.POST_MOVES_MAX);
         return { ok: true, msg: 'Fratura: seu último post rachou em dois.' };
     },
-    /* 10 — Aurora: ilumina você ou outra pessoa e revela rastros */
-    10: async (next, sel) => {
-        const value = 0.5 + 0.1 * (OBV.mechLevel(next, 10) - 1);
-        const min = Math.round(10 * OBV.durationMul(next));
-        const uid = sel.userUid || currentUser.uid;
-        if (uid === currentUser.uid) {
-            const buffs = pruneBuffs(economyState.buffs || []).filter((b) => b.effectId !== 'oblivion_luz');
-            return { ok: true, msg: `Aurora: você está iluminado — +${Math.round(value * 100)}% no ouro do trabalho por ${min} min.`, patch: { buffs: [...buffs, { effectId: 'oblivion_luz', name: 'Luz da Aurora', emoji: '🌅', desc: `+${Math.round(value * 100)}% no ouro do trabalho`, value, quality: 2, expiresAt: Date.now() + min * 60000 }] } };
-        }
-        await oblivionSendTo(uid, { kind: 'luz', id: `luz_${Date.now()}`, value, min, from: currentUser.uid, fromName: currentUserProfile.name || '' });
-        oblivionUI.traces = await obvTraces(uid);
-        return { ok: true, msg: `Aurora: luz enviada para ${oblivionUI.traces.name} (+${Math.round(value * 100)}% no ouro do trabalho por ${min} min). Rastros revelados abaixo.` };
+    /* 10 — Aurora: ilumina você (em outra conta, quem ilumina vê os rastros) */
+    10: async (next) => {
+        const value = OBV.auroraValue(OBV.mechLevel(next, 10));   // 1 = +100%
+        const min = obvMin(next, 10);
+        const buffs = pruneBuffs(economyState.buffs || []).filter((b) => b.effectId !== 'oblivion_luz');
+        return { ok: true, msg: `Aurora: você está iluminado — +${Math.round(value * 100)}% no ouro do trabalho por ${min} min.`, patch: { buffs: [...buffs, { effectId: 'oblivion_luz', name: 'Luz da Aurora', emoji: '🌅', desc: `+${Math.round(value * 100)}% no ouro do trabalho`, value, quality: 2, expiresAt: Date.now() + min * 60000 }] } };
     },
     /* 11 — Crepúsculo: penumbra — o app inteiro sai do tempo */
     11: async (next) => {
-        const min = Math.round(20 * OBV.durationMul(next));
+        const min = obvMin(next, 11);
         next.veil = Date.now() + min * 60000;
         next.veilAt = Date.now();
         return { ok: true, msg: `Crepúsculo: penumbra por ${min} min — o app inteiro saiu do tempo.` };
     }
 };
 
-/* Só a Aurora precisa escolher alguém. */
-const OBLIVION_NEEDS_TARGET = { 10: true };
+/* O que o mecanismo faz na conta de outra pessoa (texto do aviso). */
+function obvRemoteText(hour, mode, s) {
+    const min = (k) => obvMin(s, k);
+    const lvl = OBV.mechLevel(s, hour);
+    switch (hour) {
+        case 12:
+            if (mode === 'dose') return 'A energia do Trabalho da pessoa fica cheia.';
+            if (mode === 'avancar') return 'As plantações amadurecem, a fornalha termina e as recargas zeram — tudo de uma vez.';
+            return `A pessoa ganha ${OBV.montarCount(lvl)} item(ns) da Mesa de Trabalho, sem gastar materiais.`;
+        case 1: return `O feed da pessoa anda de trás para frente por ${min(1)} min.`;
+        case 2: return `Suga ${Math.round(OBV.STEAL_PCT * 100)}% do ouro da pessoa (até ${fmtGold(OBV.STEAL_CAP)}) e o ouro vem para você.`;
+        case 3: return `A próxima coleta da pessoa rende o máximo, sem depender dos toques (por ${min(3)} min).`;
+        case 4: return 'O próximo trabalho da pessoa rende em dobro.';
+        case 5: return `Os avisos da pessoa congelam por ${min(5)} min: nada de badge, som ou notificação.`;
+        case 6: return 'O último post da pessoa é publicado de novo, marcado como eco.';
+        case 7: return `A Loja da pessoa fica com ${Math.round(OBV.salePctFor(lvl) * 100)}% de desconto por ${min(7)} min.`;
+        case 8: return `As mensagens do Chat da pessoa saem com as palavras trocadas por ${min(8)} min.`;
+        case 9: return 'O último post da pessoa racha em dois e o original é apagado — as curtidas e os comentários dele somem.';
+        case 10: return `A pessoa ganha +${Math.round(OBV.auroraValue(lvl) * 100)}% no ouro do trabalho por ${min(10)} min — e você vê os rastros dela.`;
+        default: return `Penumbra por ${min(11)} min: o app da pessoa sai do tempo (tela escura, relógio para trás, tudo fora de ordem).`;
+    }
+}
 const obvCostBase = (hour, mode) => (hour === 12 ? (OBV.MODE12_BY_ID[mode]?.cost ?? 0) : (OBV.MECHANISM_BY_HOUR[hour]?.cost || 0));
 function obvCostLine(hour, mode) {
     const s = oblivionNow();
     const cost = OBV.costOf(s, hour, obvCostBase(hour, mode));
     const fail = OBV.failChance(s);
     const parts = [cost > 0 ? `Custa ${cost} de energia (você tem ${s.energy} de ${OBV.energyMax(s)})` : 'Não gasta energia', `Nível ${['', 'I', 'II', 'III'][OBV.mechLevel(s, hour)]}`];
-    if (cost > 0 && fail > 0) parts.push(`⚠️ ${Math.round(fail * 100)}% de chance de falhar por interferência`);
+    if (cost > 0 && fail > 0) parts.push(`⚠️ ${Math.round(fail * 100)}% de chance de falhar por interferência (e o golpe voltar contra você)`);
     return parts.join(' · ');
 }
 function oblivionExecute(hour, sel = {}) {
@@ -8464,21 +8760,29 @@ function oblivionExecute(hour, sel = {}) {
         if (!s0 || !oblivionHasWeapon()) return;
         const mech = OBV.MECHANISM_BY_HOUR[hour];
         if (!mech) return;
-        const base = obvCostBase(hour, sel.mode || s0.mode12);
+        const mode = hour === 12 ? (OBV.MODE12_BY_ID[sel.mode || s0.mode12] ? (sel.mode || s0.mode12) : 'rejuvenescer') : null;
+        const remote = sel.userUid && sel.userUid !== 'me' && sel.userUid !== currentUser.uid ? String(sel.userUid) : null;   // 'me' = em você
+        const base = obvCostBase(hour, mode);
         const cost = OBV.costOf(s0, hour, base);
         if (cost > 0 && s0.energy < cost) { showToast(`Energia insuficiente: ${mech.name} custa ${cost} e você tem ${s0.energy}.`, 'warn'); return; }
+        if (remote && !obvRemoteOK(hour, mode)) { showToast('Essa função só funciona em você.', 'warn'); return; }
+        oblivionUI.lastTarget[hour] = remote || 'me';
         const next = { ...s0, mech: Object.fromEntries(Object.entries(s0.mech || {}).map(([h, m]) => [h, { ...m }])), postMoves: [...(s0.postMoves || [])], wounds: [...(s0.wounds || [])] };
+        if (mode) next.mode12 = mode;
         const fail = OBV.failChance(s0);
         if (cost > 0 && fail > 0 && Math.random() < fail) {
+            // interferência: gastou energia e o mecanismo não fez o que devia. Contra outra conta, o golpe ricocheteia e cai em você.
+            let back = null;
+            if (remote) { try { back = await OBLIVION_RUN[hour](next, { ...sel, userUid: currentUser.uid, ricochet: true }); } catch { back = null; } }
             const sp = OBV.spend(next, hour, base);
-            await oblivionSave(next);
+            await saveEconomy({ ...(back?.ok ? back.patch : {}), oblivion: next });
             closeModal('oblivion-popup');
-            showToast(`⚠️ Interferência: ${mech.name} falhou e gastou ${sp.cost} de energia (idade ${s0.age}). Rejuvenesça.`, 'error', 5500);
+            showToast(`⚠️ Interferência: ${mech.name} falhou e gastou ${sp.cost} de energia (idade ${s0.age}).${back?.ok ? ` O golpe ricocheteou e caiu em você: ${back.msg}` : ' Rejuvenesça.'}`, 'error', 7500);
             oblivionAfterUse();
             return;
         }
         let res;
-        try { res = await OBLIVION_RUN[hour](next, sel); } catch (err) { showToast(err?.message || 'Não consegui usar esse mecanismo.', 'error', 4500); return; }
+        try { res = remote ? await obvSendHit(hour, mode, next, sel, remote) : await OBLIVION_RUN[hour](next, sel); } catch (err) { showToast(err?.message || 'Não consegui usar esse mecanismo.', 'error', 4500); return; }
         if (!res || res.ok === false) { if (res?.msg) showToast(res.msg, 'warn', 4500); return; }
         const sp = OBV.spend(next, hour, base);
         await saveEconomy({ ...(res.patch || {}), oblivion: next });
@@ -8545,7 +8849,7 @@ function renderOblivion() {
     const root = $('#oblivion-root');
     const s = oblivionNow();
     if (!root || !s || !oblivionHasWeapon()) return;
-    root.innerHTML = `<div class="obv-dial-wrap">${obvDialHTML()}<p class="obv-hint">Arraste o ponteiro dos <b>minutos</b> para escolher a hora. A função só roda quando você confirma no aviso ou toca no <b>centro</b> do relógio.</p></div><div id="obv-status"></div><div id="obv-panels"></div>`;
+    root.innerHTML = `<div class="obv-dial-wrap">${obvDialHTML()}<p class="obv-hint">Arraste o ponteiro dos <b>minutos</b> para escolher a hora. A função só roda quando você confirma no aviso ou toca no <b>centro</b> do relógio. No aviso você escolhe se o mecanismo é usado em você ou em outra conta.</p></div><div id="obv-status"></div><div id="obv-panels"></div>`;
     const svg = $('#obv-dial');
     const pick = (ev) => { const r = svg.getBoundingClientRect(); const x = ev.clientX - (r.left + r.width / 2); const y = ev.clientY - (r.top + r.height / 2); let a = Math.atan2(x, -y) * 180 / Math.PI; if (a < 0) a += 360; return (Math.round(a / 30) % 12) || 12; };
     svg.addEventListener('pointerdown', (ev) => { if (ev.target.id === 'obv-center') return; oblivionUI.dragging = true; try { svg.setPointerCapture(ev.pointerId); } catch { /* ignora */ } oblivionSelect(pick(ev), false); });
@@ -8558,13 +8862,15 @@ function renderOblivion() {
     renderOblivionPanels();
     oblivionRenderHands();
 }
+/* O centro executa direto só quando a hora escolhida foi usada pela última vez em você.
+   Se foi em outra conta, abre o aviso para confirmar o alvo (para o golpe não sair por descuido). */
 function oblivionCenterPress() {
     const s = oblivionNow();
     const hour = oblivionUI.selected;
     if (!s) return;
     const popupOpen = $('#oblivion-popup')?.classList.contains('active') && oblivionUI.popupHour === hour;
-    if (OBLIVION_NEEDS_TARGET[hour] && !popupOpen) { void openOblivionPopup(hour); return; }
-    void oblivionExecute(hour, popupOpen ? oblivionReadSelection(hour) : {});
+    if (!popupOpen && oblivionUI.lastTarget[hour] && oblivionUI.lastTarget[hour] !== 'me') { void openOblivionPopup(hour); return; }
+    void oblivionExecute(hour, popupOpen ? oblivionReadSelection(hour) : { userUid: 'me' });
 }
 function startOblivionTick() {
     if (oblivionUI.tick) return;
@@ -8574,19 +8880,24 @@ function startOblivionTick() {
         oblivionLock(oblivionTickOnce).finally(() => { oblivionUI.ticking = false; });
     }, 1000);
 }
-/* Uma vez por segundo: gira o ponteiro dos segundos e, a cada volta, soma idade.
-   Também cuida da penumbra (liga, desliga, embaralha) e do feed virado. */
+/* Uma vez por segundo: gira o ponteiro dos segundos e, a cada volta, soma idade
+   (só para quem carrega o Relógio). Para todo mundo: penumbra, feed virado,
+   listas fora de ordem e o aviso de golpe na tela inicial. */
 async function oblivionTickOnce() {
-    if (!oblivionHasWeapon() || !oblivionNow()) { obvPenumbraSync(); return; }
-    const open = $('#app-oblivion')?.classList.contains('active');
-    const cur = oblivionNow();
-    const before = cur.age;
-    const next = { ...cur, wounds: [...(cur.wounds || [])] };
-    const r = OBV.advance(next, Date.now());
-    if (r.turns > 0) {
-        await oblivionSave(next);
-        if (next.age >= OBV.AGE_WARN && before < OBV.AGE_WARN) showToast('⏱️ O Relógio avisa: algo ruim se aproxima. Rejuvenesça antes dos 50.', 'warn', 6000);
-        if (open) renderOblivionStatus();
+    const held = obvHeld();
+    const open = held && $('#app-oblivion')?.classList.contains('active');
+    let turned = false;
+    if (held) {
+        const cur = oblivionNow();
+        const before = cur.age;
+        const next = { ...cur, wounds: [...(cur.wounds || [])] };
+        const r = OBV.advance(next, Date.now());
+        if (r.turns > 0) {
+            turned = true;
+            await oblivionSave(next);
+            if (next.age >= OBV.AGE_WARN && before < OBV.AGE_WARN) showToast('⏱️ O Relógio avisa: algo ruim se aproxima. Rejuvenesça antes dos 50.', 'warn', 6000);
+            if (open) renderOblivionStatus();
+        }
     }
     oblivionUI.tickN += 1;
     const pen = obvPenumbraSync();
@@ -8597,7 +8908,8 @@ async function oblivionTickOnce() {
         obvOrderFeed();
         if (!$('.app-window.active')) renderHomeIcons();
     }
-    if (open) { oblivionRenderHands(); if (r.turns > 0) renderOblivionPanels(); }
+    obvHitBannerSync();
+    if (open) { oblivionRenderHands(); if (turned) renderOblivionPanels(); }
 }
 
 /* ---------- painéis ---------- */
@@ -8613,7 +8925,7 @@ function renderOblivionStatus() {
         <div class="obv-stat"><span>Ciclos</span><strong id="obv-cycles">${s.cycles}</strong><small>sintonia</small></div>
         <div class="obv-stat"><span>Ferimentos</span><strong id="obv-wounds">${s.wounds.length}</strong><small>${crit ? `${crit} crítico(s)` : (s.wounds.length ? 'graves' : 'nenhum')}</small></div>
     </div>
-    <p class="obv-warn" id="obv-warn" ${fail > 0 ? '' : 'hidden'}>Algo ruim se aproxima: os mecanismos pagos têm ${Math.round(fail * 100)}% de chance de falhar. Rejuvenesça (12h).</p>
+    <p class="obv-warn" id="obv-warn" ${fail > 0 ? '' : 'hidden'}>Algo ruim se aproxima: os mecanismos pagos têm ${Math.round(fail * 100)}% de chance de falhar — e o golpe que falha contra outra pessoa volta contra você. Rejuvenesça (12h).</p>
     <p class="obv-note">Cada volta do ponteiro dos segundos soma ${s.wounds.length ? '2 anos (e cura 1 ferimento)' : '1 ano'}. A idade vai de ${OBV.AGE_START} a ${OBV.AGE_MAX}.</p>`;
 }
 function renderOblivionPanels() {
@@ -8621,8 +8933,9 @@ function renderOblivionPanels() {
     const s = oblivionNow();
     if (!box || !s) return;
     const lvl = ['', 'I', 'II', 'III'];
+    const pol = { bem: 'ajuda', mal: 'ataca', caos: 'caos' };
     const skills = OBV.SKILLS.map((sk) => { const n = OBV.skillOf(s, sk.id); const can = s.skillPts > 0 && n < sk.max; return `<div class="obv-row"><div class="obv-row-main"><strong>${sk.name}</strong> <span class="obv-pips">${'●'.repeat(n)}${'○'.repeat(sk.max - n)}</span><small>${escapeHtml(sk.effect(n))}</small></div>${can ? `<button class="chip-btn accent" data-obv-skill="${sk.id}">Aprimorar</button>` : ''}</div>`; }).join('');
-    const mechs = OBV.MECHANISMS.map((m) => { const u = s.mech[m.hour]?.uses || 0; const l = OBV.mechLevel(s, m.hour); const nextAt = l < 3 ? OBV.LEVEL_USES[l] : null; const cost = OBV.costOf(s, m.hour, m.cost); return `<div class="obv-row"><div class="obv-row-main"><strong>${m.hour}h · ${m.name}</strong> <span class="obv-lvl">${lvl[l]}</span><small>${m.cost > 0 ? `custa ${cost}` : 'grátis'}${nextAt ? ` · evolui com ${nextAt} usos (${u})` : ' · nível máximo'}</small></div><button class="chip-btn" data-obv-use="${m.hour}">Usar</button></div>`; }).join('');
+    const mechs = OBV.MECHANISMS.map((m) => { const u = s.mech[m.hour]?.uses || 0; const l = OBV.mechLevel(s, m.hour); const nextAt = l < 3 ? OBV.LEVEL_USES[l] : null; const cost = OBV.costOf(s, m.hour, m.cost); return `<div class="obv-row"><div class="obv-row-main"><strong>${m.hour}h · ${m.name}</strong> <span class="obv-pol obv-pol-${m.polar}">${pol[m.polar] || m.polar}</span> <span class="obv-lvl">${lvl[l]}</span><small>${m.cost > 0 ? `custa ${cost}` : 'grátis'}${nextAt ? ` · evolui com ${nextAt} usos (${u})` : ' · nível máximo'}</small></div><button class="chip-btn" data-obv-use="${m.hour}">Usar</button></div>`; }).join('');
     const mem = [
         s.point ? `📍 Ponto de retorno marcado em ${obvFmtTime(s.point.at)}` : '📍 Nenhum ponto de retorno marcado (Âncora, 7h)',
         ...(s.postMoves || []).map((m) => `⏱️ ${m.kind === 'eco' ? 'Eco' : 'Fratura'} de ${obvFmtTime(m.at)} nos seus posts (o Retrasar desfaz)`)
@@ -8633,9 +8946,9 @@ function renderOblivionPanels() {
         s.veil > now ? `🌑 Penumbra até ${obvFmtTime(s.veil)}: o app inteiro está fora do tempo` : '',
         s.rewind > now ? `⏪ Feed de trás para frente até ${obvFmtTime(s.rewind)}` : '',
         s.mute > now ? `🔕 Avisos congelados até ${obvFmtTime(s.mute)}` : '',
-        s.sale > now ? `🏷️ Loja com ${Math.round((s.salePct || 0.3) * 100)}% de desconto até ${obvFmtTime(s.sale)}` : '',
+        s.sale > now ? `🏷️ Loja com ${Math.round((s.salePct || 0.4) * 100)}% de desconto até ${obvFmtTime(s.sale)}` : '',
         s.doubleJob ? '💼 Acelerador: o próximo trabalho rende em dobro' : '',
-        s.balbucio ? '💬 Desvio: a próxima mensagem sai com as palavras trocadas' : '',
+        s.balbucio > now ? `💬 Desvio: suas mensagens saem trocadas até ${obvFmtTime(s.balbucio)}` : '',
         s.wounds.length ? `🩸 ${s.wounds.length} ferimento(s): idade sobe 2 anos por minuto até sarar` : '',
         s.age >= OBV.AGE_WARN ? '⚠️ Idade alta: interferência ativa' : ''
     ].filter(Boolean);
@@ -8643,7 +8956,7 @@ function renderOblivionPanels() {
     const users = (oblivionUI.users || []).map((u) => `<option value="${escapeHtml(u.uid)}">${escapeHtml(u.name)}</option>`).join('');
     box.innerHTML = `
         <h3 class="eco-h3">✦ Habilidades <span class="eco-h3-count">${s.skillPts} ponto(s) para gastar · 1 por ciclo</span></h3>${skills}
-        <h3 class="eco-h3">🕛 Os 12 mecanismos <span class="eco-h3-count">custos −${OBV.efficiency(s)} por ciclos</span></h3>${mechs}
+        <h3 class="eco-h3">🕛 Os 12 mecanismos <span class="eco-h3-count">custos −${OBV.efficiency(s)} por ciclos · todos podem atingir outra conta</span></h3>${mechs}
         <h3 class="eco-h3">🧠 Memória do Relógio</h3>${mem.map((l) => `<p class="obv-line">${escapeHtml(l)}</p>`).join('')}
         <h3 class="eco-h3">🔔 Alertas</h3>${alerts.length ? alerts.map((l) => `<p class="obv-line">${escapeHtml(l)}</p>`).join('') : '<p class="obv-line">Nada no momento.</p>'}
         ${traces}
@@ -8665,35 +8978,56 @@ function obvOptionsHTML(hour) {
     const postPrev = () => (post
         ? `<p class="obv-pop-note">Seu último post: “${escapeHtml(String(post.text).slice(0, 90))}${String(post.text).length > 90 ? '…' : ''}”</p>`
         : note('Não achei um post seu. Abra o Feed e tente de novo.'));
+    const mech = OBV.MECHANISM_BY_HOUR[hour];
+    const mode = hour === 12 ? (OBV.MODE12_BY_ID[oblivionUI.popMode] ? oblivionUI.popMode : s.mode12) : null;
+    const remoteOK = obvRemoteOK(hour, mode);
+    const users = oblivionUI.users || [];
+    let target = remoteOK ? (oblivionUI.popTarget || 'me') : 'me';
+    if (target !== 'me' && !users.some((u) => u.uid === target)) target = 'me';
+    oblivionUI.popTarget = target;
+    const who = target === 'me' ? '' : (users.find((u) => u.uid === target)?.name || 'outra pessoa');
+    let html = '';
     if (hour === 12) {
-        const mode = OBV.MODE12_BY_ID[oblivionUI.popMode] ? oblivionUI.popMode : s.mode12;
-        let html = sel('obv-mode', OBV.FRAGMENTADO_MODES.map((m) => ({ value: m.id, label: `${m.name}${m.cost ? ` (custa ${OBV.costOf(s, 12, m.cost)})` : ' (grátis)'}` })), mode, 'Função do Fragmentado');
+        html += sel('obv-mode', OBV.FRAGMENTADO_MODES.map((m) => ({ value: m.id, label: `${m.name}${m.cost ? ` (custa ${OBV.costOf(s, 12, m.cost)})` : ' (grátis)'}` })), mode, 'Função do Fragmentado');
         html += note(OBV.MODE12_BY_ID[mode].text);
-        if (mode === 'avancar') html += sel('obv-target', [{ value: 'farm', label: 'Fazenda: amadurecer as plantações' }, { value: 'oven', label: 'Fornalha: terminar os pratos' }, { value: 'cd', label: 'Trabalho e coleta: zerar as recargas' }], 'farm', 'O que avançar');
-        if (mode === 'montar') { const list = obvCraftable([0, 300, 500, 800][OBV.mechLevel(s, 12)] || 300); html += list.length ? sel('obv-recipe', list, list[0].value, 'Item') : note('Nenhum item cabe no limite deste nível.'); }
+    }
+    if (remoteOK) {
+        const steal = `Sanguessuga (suga ${Math.round(OBV.STEAL_PCT * 100)}% do ouro)`;
+        html += sel('obv-user', [{ value: 'me', label: hour === 2 ? 'Eu — Retorno (volta ao ponto marcado)' : 'Eu' }, ...users.map((u) => ({ value: u.uid, label: hour === 2 ? `${u.name} — ${steal}` : u.name }))], target, 'Em quem');
+        if (!users.length) html += note('Ninguém para mirar agora.');
+    } else if (hour === 12) html += note('Rejuvenescer só funciona em você.');
+    if (target !== 'me') {
+        html += note(`Em ${who}: ${obvRemoteText(hour, mode, s)}`);
+        if (mech.polar !== 'bem') html += `<p class="obv-pop-warn">⚠️ Isso atinge a conta de ${escapeHtml(who)} de verdade e não dá para desfazer.</p>`;
+        html += note(`O golpe viaja como aviso e é aplicado quando ${who} abrir o app (até ${Math.round(OBV.HIT_TTL_MS / 60000)} min).`);
+    }
+    if (hour === 12) {
+        if (mode === 'avancar' && target === 'me') html += sel('obv-target', [{ value: 'farm', label: 'Fazenda: amadurecer as plantações' }, { value: 'oven', label: 'Fornalha: terminar os pratos' }, { value: 'cd', label: 'Trabalho e coleta: zerar as recargas' }], 'farm', 'O que avançar');
+        if (mode === 'montar') { const list = obvCraftable([0, 300, 500, 800][OBV.mechLevel(s, 12)] || 300); html += list.length ? sel('obv-recipe', list, list[0].value, target === 'me' ? 'Item' : 'Item que a pessoa vai ganhar') : note('Nenhum item cabe no limite deste nível.'); }
         return html;
     }
+    if (target !== 'me') return html;
     if (hour === 1) {
         const mv = (s.postMoves || [])[s.postMoves.length - 1];
-        return note(mv ? `Vai desfazer: ${mv.kind === 'eco' ? 'o eco (o post repetido é apagado)' : 'a fratura (os dois pedaços somem e o post volta inteiro)'}.` : 'Nada para desfazer nos seus posts.')
-            + note('De quebra, o feed anda de trás para frente por 10 minutos.');
+        return html + note(mv ? `Vai desfazer: ${mv.kind === 'eco' ? 'o eco (o post repetido é apagado)' : 'a fratura (os dois pedaços somem e o post volta inteiro)'}.` : 'Nada para desfazer nos seus posts.')
+            + note(`De quebra, o feed anda de trás para frente por ${obvMin(s, 1)} minutos.`);
     }
-    if (hour === 2) return note(s.point ? `Ponto marcado em ${obvFmtTime(s.point.at)}: energia, recargas, fazenda, fornalha e despensa voltam para lá. Gold e baú não voltam.` : 'Nenhum ponto marcado ainda.') + '<button class="chip-btn accent" id="obv-mark-point">Marcar ponto agora (grátis)</button>';
-    if (hour === 3) return note(s.armed > Date.now() ? `Já armado até ${obvFmtTime(s.armed)}.` : 'Arma o relógio: a próxima coleta rende o máximo, sem depender dos toques.');
-    if (hour === 4) return note(s.doubleJob ? 'Já armado: o seu próximo trabalho rende em dobro.' : 'O seu próximo trabalho rende em dobro.');
-    if (hour === 5) return note(s.mute > Date.now() ? `Avisos já congelados até ${obvFmtTime(s.mute)}.` : 'Por 10 minutos, nenhuma notificação chega: nem badge, nem som, nem aviso do sistema.');
-    if (hour === 6) return postPrev();
-    if (hour === 7) return note(`Loja com ${Math.round(OBV.salePctFor(OBV.mechLevel(s, 7)) * 100)}% de desconto por 10 minutos (preços do passado).`) + note('A Âncora também marca o ponto de retorno do Relógio.');
-    if (hour === 8) return note(s.balbucio ? 'Já armado: sua próxima mensagem sai com as palavras trocadas.' : 'A sua próxima mensagem do Chat sai com as palavras trocadas. Depois de enviada, não dá para desfazer.');
-    if (hour === 9) return postPrev() + note('O post original é apagado e ficam dois pedaços. Curtidas e comentários dele somem.');
-    if (hour === 10) return sel('obv-user', [{ value: currentUser.uid, label: 'Eu' }, ...(oblivionUI.users || []).map((u) => ({ value: u.uid, label: u.name }))], currentUser.uid, 'Quem iluminar');
-    return note(s.veil > Date.now() ? `Penumbra ativa até ${obvFmtTime(s.veil)}.` : 'Por 20 minutos: tela escura, relógio andando para trás, ícones e listas fora de ordem, e seus rastros ocultos.');
+    if (hour === 2) return html + note(s.point ? `Ponto marcado em ${obvFmtTime(s.point.at)}: energia, recargas, fazenda, fornalha e despensa voltam para lá. Gold e baú não voltam.` : 'Nenhum ponto marcado ainda.') + '<button class="chip-btn accent" id="obv-mark-point">Marcar ponto agora (grátis)</button>';
+    if (hour === 3) return html + note(s.armed > Date.now() ? `Já armado até ${obvFmtTime(s.armed)}.` : 'Arma o relógio: a próxima coleta rende o máximo, sem depender dos toques.');
+    if (hour === 4) return html + note(s.doubleJob ? 'Já armado: o seu próximo trabalho rende em dobro.' : 'O seu próximo trabalho rende em dobro.');
+    if (hour === 5) return html + note(s.mute > Date.now() ? `Avisos já congelados até ${obvFmtTime(s.mute)}.` : `Por ${obvMin(s, 5)} minutos, nenhuma notificação chega: nem badge, nem som, nem aviso do sistema.`);
+    if (hour === 6) return html + postPrev();
+    if (hour === 7) return html + note(`Loja com ${Math.round(OBV.salePctFor(OBV.mechLevel(s, 7)) * 100)}% de desconto por ${obvMin(s, 7)} minutos (preços do passado).`) + note('A Âncora também marca o ponto de retorno do Relógio.');
+    if (hour === 8) return html + note(s.balbucio > Date.now() ? `Já ativo até ${obvFmtTime(s.balbucio)}.` : `Por ${obvMin(s, 8)} minutos, as suas mensagens do Chat saem com as palavras trocadas. Depois de enviadas, não dá para desfazer.`);
+    if (hour === 9) return html + postPrev() + note('O post original é apagado e ficam dois pedaços. Curtidas e comentários dele somem.');
+    if (hour === 10) return html + note(`Você fica com +${Math.round(OBV.auroraValue(OBV.mechLevel(s, 10)) * 100)}% no ouro do trabalho por ${obvMin(s, 10)} minutos.`);
+    return html + note(s.veil > Date.now() ? `Penumbra ativa até ${obvFmtTime(s.veil)}.` : `Por ${obvMin(s, 11)} minutos: tela escura, relógio andando para trás, ícones e listas fora de ordem, e seus rastros ocultos.`);
 }
 function oblivionReadSelection(hour) {
     const v = (id) => $(id)?.value;
     const out = {};
     if (hour === 12) { out.mode = v('#obv-mode') || undefined; out.target = v('#obv-target'); out.recipe = v('#obv-recipe'); }
-    if (hour === 10) out.userUid = v('#obv-user');
+    out.userUid = v('#obv-user') || 'me';
     return out;
 }
 function obvRenderOptions(hour) {
@@ -8703,6 +9037,7 @@ function obvRenderOptions(hour) {
     const mode = hour === 12 && OBV.MODE12_BY_ID[oblivionUI.popMode] ? oblivionUI.popMode : oblivionNow().mode12;
     if (cost) cost.textContent = obvCostLine(hour, mode);
     $('#obv-mode')?.addEventListener('change', (e) => { oblivionUI.popMode = e.target.value; obvRenderOptions(hour); });
+    $('#obv-user')?.addEventListener('change', (e) => { oblivionUI.popTarget = e.target.value; obvRenderOptions(hour); });
     $('#obv-mark-point')?.addEventListener('click', () => { void oblivionMarkPointNow(); });
 }
 async function openOblivionPopup(hour) {
@@ -8711,7 +9046,8 @@ async function openOblivionPopup(hour) {
     if (!s || !mech) return;
     oblivionUI.popupHour = hour;
     oblivionUI.popMode = s.mode12;
-    if (hour === 10) await oblivionLoadUsers();
+    oblivionUI.popTarget = oblivionUI.lastTarget[hour] || 'me';
+    await oblivionLoadUsers();
     const title = $('#obv-pop-title');
     if (title) title.textContent = `${hour}h — ${mech.name}`;
     const text = $('#obv-pop-text');

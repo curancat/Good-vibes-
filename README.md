@@ -2,7 +2,42 @@
 
 Uma rede social privada entre amigos, agora com cara de **tela inicial de telefone**: cada menu é um aplicativo. Feita em HTML/CSS/JS puro (sem build), com Firebase (Auth + Firestore), instalável como **PWA** no celular.
 
+## ⏱️ v10.0.0 — O Relógio ataca de frente: os 12 mecanismos atingem outras contas
+
+> **v10.0.0** — O Relógio de Bolso deixa de mexer só no que é do portador. **As 12 horas do mostrador agora também podem ser usadas em outra conta** — para ajudar, para atacar ou para causar caos. É uma arma de frente: usada errado, ou por quem não pensa, faz estrago de verdade.
+
+**Os 12 efeitos coletivos (v10)** — em você ou em outra pessoa
+
+| Hora | Mecanismo | Custo | Tipo | Em outra conta |
+|---|---|---|---|---|
+| 12h | **Fragmentado** | 0 / 3 / 4 / 6 | ajuda | **Dose calmante** (energia do Trabalho dela cheia), **Avançar um objeto** (plantações, fornalha e recargas de uma vez) e **Montar item** (ela ganha 1 item, 2 no nível II, 3 no III, sem gastar materiais). Rejuvenescer continua só em você. |
+| 1h | **Retrasar** | 3 | caos | O **feed da pessoa anda de trás para frente** por 20 min. |
+| 2h | **Sanguessuga** | 6 | ataque | **Suga 20% do ouro** da pessoa (até 1.000) e o ouro vai para você. Em você, continua sendo o **Retorno** ao ponto marcado. |
+| 3h | **Alarme** | 4 | ajuda | A **próxima coleta dela rende o máximo**, sem depender dos toques (30 min). |
+| 4h | **Acelerador** | 5 | ajuda | O **próximo trabalho dela rende em dobro**. |
+| 5h | **Estase** | 3 | ataque | Os **avisos dela congelam** por 20 min: nada de badge, som ou notificação. |
+| 6h | **Eco** | 5 | caos | O **último post dela é publicado de novo**, com o selo “⏱️ eco”. |
+| 7h | **Âncora** | 4 | ajuda | A **Loja dela fica com desconto** por 20 min (40%, 50% ou 60% por nível). |
+| 8h | **Desvio** | 2 | ataque | Por 10 min, **as mensagens do Chat dela saem com as palavras trocadas** (link de foto fica intacto). |
+| 9h | **Fratura** | 5 | ataque | O **último post dela racha em dois e o original é apagado** — curtidas e comentários somem. |
+| 10h | **Aurora** | 4 | ajuda | **+100% no ouro do trabalho dela** por 10 min (125% no nível II, 150% no III) — e você vê os rastros da conta. |
+| 11h | **Crepúsculo** | 6 | ataque | **Penumbra por 20 min no app dela**: tela escura, relógio para trás, ícones e listas fora de ordem, rastros ocultos. |
+
+**Como o golpe chega** — no aviso do mecanismo você escolhe **“Em quem”**: *Eu* ou outra pessoa. Contra outra conta, o Relógio manda um aviso (coleção `gifts`, tipo `oblivion`) e é o **aparelho da própria pessoa** que aplica o efeito na conta dela quando ela abre o app. O golpe fica esperando **até 6 h**; se ela não abrir o app nesse tempo, ele se desfaz. O mesmo mecanismo só acerta a mesma conta **uma vez por minuto**; a Sanguessuga tem **10 min de recarga** por conta. Aviso forjado é descartado: quem recebe confere se quem enviou **carrega o Relógio** (registro de unicidade ou baú).
+
+**O que a pessoa atingida vê** — um aviso na hora, um cartão na tela inicial (“⏱️ O Relógio de Bolso te atingiu”, com os efeitos ativos e os últimos golpes) que pode ser dispensado, e o registro dos últimos 12 golpes na conta dela. Ela **não** precisa ter o Relógio: só sofre (ou aproveita) o efeito.
+
+**Mais quebrados que na v9** — Retrasar, Estase e Âncora duram o dobro (20 min); o Desvio troca **todas** as mensagens por 10 min (antes, só a próxima); a Aurora dá +100% a +150% (antes, +50%); o Montar item dá até 3 itens; e a **Sanguessuga** é nova — tira ouro de outra conta.
+
+**Usado errado** — perto dos 50 anos os mecanismos pagos começam a falhar por interferência. Se o golpe era contra outra pessoa, ele **ricocheteia e cai em quem disparou** (a Sanguessuga tira 20% do *seu* ouro; o Crepúsculo escurece o *seu* app). O centro do relógio não repete um golpe sozinho: com o alvo em outra conta, ele abre o aviso para confirmar. Golpe de ataque e de caos **não tem volta** — o aviso avisa antes de confirmar.
+
+**Regras do Firestore** — **sem mudança** (segue a **v5.4.0**): o golpe viaja dentro do próprio aviso, e quem aplica é o dono da conta. O registro de unicidade `oblivion_weapons` continua dependendo de publicar as regras no Console.
+
+**Testes** — `tests/probe-v12.mjs` (novo, no lugar do `probe-v11`): dados, mostrador, os 12 mecanismos em você, os 12 golpes em outra conta (com troca de usuário de verdade: Sanguessuga, Fratura, Eco, Crepúsculo, Estase, Desvio, Retrasar, Alarme, Acelerador, Âncora, Aurora e os três cacos do Fragmentado), golpe forjado, limites (6 h, 1 por minuto, Sanguessuga em recarga), ricochete, ferimentos, troca de mãos e unicidade. Suíte inteira: **16/16**.
+
 ## ⏱️ v9.0.0 — O Relógio quebra o tempo do app inteiro
+
+> **Superada pela v10.0.0**: os 12 mecanismos agora também atingem outras contas, com efeitos mais fortes. O que vale hoje está na seção **v10.0.0** acima.
 
 > **v9.0.0** — O Relógio de Bolso deixa de mexer só na Arena: **nenhum mecanismo fala de cartas**. Cada hora do mostrador agora bagunça uma parte do app — **posts, Chat, Avisos, Trabalho, Loja, coleta, a conta inteira e o app todo**.
 

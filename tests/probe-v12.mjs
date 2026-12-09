@@ -1,4 +1,4 @@
-/* Probe v11 (v9.0.0) — ARMAS DO OBLÍVIO: o Relógio de Bolso quebra o tempo do app inteiro (dados + jogo de verdade, jsdom) */
+/* Probe v12 (v10.0.0) — ARMAS DO OBLÍVIO: o Relógio de Bolso ataca de frente — os 12 mecanismos também atingem outras contas (dados + jogo de verdade, jsdom) */
 import { JSDOM } from 'jsdom';
 import { readFileSync } from 'fs';
 import assert from 'assert';
@@ -27,7 +27,7 @@ const updatePassword = async () => {};
 const sendPasswordResetEmail = async () => {};`)
   .replace(/import \{ getFirestore[^;]+;/, `const getFirestore = () => ({});
 const collection = (db, col) => ({ col });
-const doc = (db, col, id) => ({ col, id });
+const doc = (db, col, id) => (typeof db === 'object' && db.col ? { col: db.col, id: id || 'id' + (++globalThis.__seq) } : { col, id: id || 'id' + (++globalThis.__seq) });   // doc(collection(db, 'x')) = documento novo; doc(db, 'x', id) = documento existente
 const docsOf = (col) => Object.entries(globalThis.__store[col] || {}).map(([id, d]) => ({ id, data: () => d, ref: { col, id } }));
 const snapOf = (ref) => { const d = globalThis.__store[ref.col]?.[ref.id]; return { exists: () => d !== undefined, data: () => d, id: ref.id, ref }; };
 const getDoc = async (ref) => {
@@ -162,6 +162,13 @@ const data = ev(`(() => {
   out.normOld = Object.keys(O.normalizeState({ v: 1, stasis: [1], journal: [2], recuo: 3, balbucio: 'x', postMoves: [{ ids: ['a'] }, null, { kind: 'eco', ids: [] }] }, 'u2', 'Bia', 500)).filter((k) => ['stasis', 'journal', 'recuo'].includes(k));
   out.normNew = (() => { const x = O.normalizeState({ v: 1, balbucio: 'x', postMoves: [{ ids: ['a'] }, null, { kind: 'eco', ids: [] }] }, 'u2', 'Bia', 500); return [x.balbucio, x.postMoves.length]; })();
   out.noCardApi = ['cardFields', 'cardSig', 'CHANGES', 'CARD_SOFT_CAP', 'STASIS_MAX', 'ANCHOR_MAX', 'JOURNAL_MAX'].filter((k) => k in O);
+  // v10: os 12 mecanismos também atingem outra conta
+  out.remote = O.FRAGMENTADO_MODES.map((m) => m.remote);
+  out.polar = O.MECHANISMS.map((m) => m.polar);
+  out.baseMin = O.BASE_MIN;
+  out.aurora = [O.auroraValue(1), O.auroraValue(2), O.auroraValue(3)];
+  out.montar = [O.montarCount(1), O.montarCount(2), O.montarCount(3)];
+  out.hit = [O.HIT_TTL_MS, O.HIT_CD_MS, O.HIT_LOG_MAX, O.STEAL_PCT, O.STEAL_CAP, O.STEAL_CD_MS];
   return out;
 })()`);
 assert.deepEqual(data.hours, [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12], 'um mecanismo por hora do mostrador');
@@ -195,12 +202,20 @@ assert.ok(data.splitJoin, 'os dois pedaços formam o post original');
 assert.deepEqual(data.scr, 'o o relogio tempo quebrou', 'Desvio: palavras trocadas');
 assert.ok(data.scrSame, 'Desvio: as mesmas palavras, em outra ordem');
 assert.deepEqual(data.scrOne, ['roma', ''], 'Desvio: uma palavra só vira de trás para frente');
-assert.deepEqual(data.sale, [0.3, 0.4, 0.5], 'Âncora: 30%, 40% e 50% de desconto por nível');
+assert.deepEqual(data.sale, [0.4, 0.5, 0.6], 'Âncora: 40%, 50% e 60% de desconto por nível');
 assert.deepEqual(data.norm, [50, 17, 0, 5, 3, 1, 'rejuvenescer', 'u2', 'Bia', 500], 'normalização: limites, níveis recalculados, dono novo');
 assert.equal(data.normGarbage, 26, 'estado inválido vira relógio novo');
 assert.deepEqual(data.normOld, [], 'estado da v8 (cartas) não deixa campos velhos');
-assert.deepEqual(data.normNew, [false, 2], 'normalização: balbucio só booleano; mexidas inválidas saem');
-console.log('✓ dados: 12 mecanismos sem cartas, custos por ciclo/nível, idade, ferimentos, interferência, ponteiros, habilidades, Fratura e Desvio');
+assert.deepEqual(data.normNew, [0, 2], 'normalização: balbucio vira instante; mexidas inválidas saem');
+assert.deepEqual(data.remote, [false, true, true, true], 'dos cacos do Fragmentado, só Rejuvenescer não sai daqui');
+assert.equal(data.polar.filter((p) => p === 'bem').length, 5, 'cinco mecanismos de ajuda');
+assert.equal(data.polar.filter((p) => p === 'mal').length, 5, 'cinco mecanismos de ataque');
+assert.equal(data.polar.filter((p) => p === 'caos').length, 2, 'dois mecanismos de caos');
+assert.deepEqual(data.baseMin, { 1: 20, 3: 30, 5: 20, 7: 20, 8: 10, 10: 10, 11: 20 }, 'durações base dos efeitos temporários');
+assert.deepEqual(data.aurora, [1, 1.25, 1.5], 'Aurora: +100%, +125% e +150% por nível');
+assert.deepEqual(data.montar, [1, 2, 3], 'Montar item: 1, 2 e 3 itens por nível');
+assert.deepEqual(data.hit, [6 * 60 * 60 * 1000, 60000, 12, 0.2, 1000, 10 * 60 * 1000], 'golpes: 6 h de espera, 1 por minuto, 12 no histórico; Sanguessuga 20% até 1.000, 10 min de recarga');
+console.log('✓ dados: 12 mecanismos (5 de ajuda, 5 de ataque, 2 de caos), custos por ciclo/nível, idade, ferimentos, interferência, ponteiros, habilidades, Fratura, Desvio e golpes');
 
 // =====================================================================
 // 2) ESTÁTICO: o app e as regras têm o que precisam
@@ -214,9 +229,13 @@ const css = readFileSync(`${root}/css/style.css`, 'utf8');
 assert.ok(css.includes('.tile-oblivion') && css.includes('#obv-penumbra') && css.includes('.post-obv-tag') && css.includes('.obv-feed-banner'), 'CSS do ícone, da penumbra, do selo e do aviso do feed');
 const rules = readFileSync(`${root}/firestore.rules`, 'utf8');
 assert.ok(rules.includes('match /oblivion_weapons/{weaponId}'), 'regras: registro de unicidade');
+assert.ok(html.includes('id="obv-hit-banner"'), 'aviso de golpe na tela inicial');
+assert.ok(css.includes('.obv-hit-banner') && css.includes('.obv-pol-mal') && css.includes('.obv-pop-warn'), 'CSS dos golpes: aviso, etiqueta e alerta');
+const giftsRule = rules.slice(rules.indexOf('match /gifts/{giftId}'), rules.indexOf('match /market/{listingId}'));
+assert.ok(giftsRule.includes("'marketId'") && giftsRule.includes("'type'") && giftsRule.includes('hasOnly'), 'regras: o golpe viaja dentro do próprio aviso (gifts) — nenhum campo novo');
 const postsRule = rules.slice(rules.indexOf('match /posts/{postId}'), rules.indexOf('match /comments/{commentId}'));
 assert.ok(postsRule.includes('allow delete: if signedIn() && resource.data.userId == request.auth.uid'), 'regras: o autor apaga o próprio post (Fratura e Retrasar)');
-assert.ok(/buffValue\('oblivion_luz'\)/.test(js) && /oblivionArmedNow\(\)/.test(js) && /oblivionNow\(\)\.doubleJob/.test(js) && /oblivionMutedNow\(\)/.test(js) && /obvSalePct\(\)/.test(js) && /OBV\.scramble/.test(js) && /obvPenumbraNow\(\)/.test(js), 'trabalho, coleta, Loja, Chat, Avisos e tela leem o Relógio');
+assert.ok(/buffValue\('oblivion_luz'\)/.test(js) && /oblivionArmedNow\(\)/.test(js) && /obvDoubleJobNow\(\)/.test(js) && /obvBalbucioNow\(\)/.test(js) && /obvHitBannerSync/.test(js) && /kind: 'golpe'/.test(js) && /kind: 'sangue'/.test(js) && /oblivionMutedNow\(\)/.test(js) && /obvSalePct\(\)/.test(js) && /OBV\.scramble/.test(js) && /obvPenumbraNow\(\)/.test(js), 'trabalho, coleta, Loja, Chat, Avisos e tela leem o Relógio');
 console.log('✓ estático: HTML, CSS, service worker, regras e pontos de integração');
 
 // =====================================================================
@@ -240,6 +259,9 @@ assert.ok(!$('#app-oblivion').classList.contains('active'), 'sem o Relógio: o a
 assert.ok($$('#toast-container .toast-text').some((t) => t.textContent.includes('não carrega')), 'avisa que você não carrega o Relógio');
 assert.deepEqual(domFeed(), ['p3', 'p2', 'p1'], 'feed na ordem do tempo, sem o Relógio');
 assert.equal($('#obv-penumbra'), null, 'sem o Relógio: nada de penumbra');
+assert.equal($('#obv-hit-banner').hidden, true, 'sem golpe: nenhum aviso na tela inicial');
+await ev('oblivionTickOnce()');
+assert.equal($('#obv-penumbra'), null, 'sem o Relógio, o tick de 1 s não faz nada');
 
 // =====================================================================
 // 4) FORJA: só o dono, pelo código, e só uma vez
@@ -264,6 +286,7 @@ assert.ok($('#app-oblivion').classList.contains('active'), 'app Relógio aberto'
 assert.ok($('#obv-dial') && $('#obv-hand-h') && $('#obv-hand-m') && $('#obv-hand-s') && $('#obv-center'), 'mostrador com 3 ponteiros e centro');
 assert.deepEqual([$('#obv-age').textContent, $('#obv-energy').textContent, $('#obv-cycles').textContent, $('#obv-wounds').textContent], ['26', '12', '0', '0'], 'painel: idade, energia, ciclos, ferimentos');
 assert.equal($$('#obv-panels .obv-row').length, 5 + 12, '5 habilidades + 12 mecanismos na lista');
+assert.deepEqual($$('#obv-panels .obv-pol').map((e) => e.textContent).sort(), ['ajuda', 'ajuda', 'ajuda', 'ajuda', 'ajuda', 'ataca', 'ataca', 'ataca', 'ataca', 'ataca', 'caos', 'caos'], 'cada mecanismo mostra se ajuda, ataca ou é caos');
 assert.equal($('#obv-hand-h').getAttribute('transform'), 'rotate(0.0 100 100)', 'ponteiro das horas em 12 (reserva cheia)');
 
 const fire = (type, x, y) => { $('#obv-dial').dispatchEvent(new window.MouseEvent(type, { clientX: x, clientY: y, bubbles: true })); };
@@ -367,23 +390,20 @@ store.posts.p2 = { userId: 'u123', authorName: 'Ana', text: P2, timestamp: tms(-
 store.posts.p3 = { userId: 'other', authorName: 'Bia', text: 'outro post da bia', timestamp: tms(-10 * MIN), likes: 0, dislikes: 0 };
 await feed();
 
-// 8h Desvio: a próxima mensagem sai com as palavras trocadas
+// 8h Desvio: por 10 min, as mensagens saem com as palavras trocadas
 await topUp(); await use(8);
-assert.equal(obv().balbucio, true, 'Desvio armado');
+assert.ok(obv().balbucio > Date.now() + 9 * MIN, 'Desvio: armado por 10 min');
 assert.equal(await ev('sendChatMessageText("o relogio quebrou o tempo")'), true);
 assert.equal(Object.values(store.chats_global).at(-1).text, 'enc(o o relogio tempo quebrou)', 'a mensagem saiu trocada');
-await sleep(80);
-assert.equal(obv().balbucio, false, 'o Desvio se gasta na mensagem');
 await ev('sendChatMessageText("oi tudo bem")');
-assert.equal(Object.values(store.chats_global).at(-1).text, 'enc(oi tudo bem)', 'a seguinte sai normal');
-await topUp(); await use(8);
+assert.equal(Object.values(store.chats_global).at(-1).text, `enc(${OBV.scramble('oi tudo bem')})`, 'a seguinte também sai trocada');
 await ev('sendChatMessageText("https://exemplo.com/foto.png")');
 assert.equal(Object.values(store.chats_global).at(-1).text, 'enc(https://exemplo.com/foto.png)', 'link de foto fica intacto');
-assert.equal(obv().balbucio, true, 'e o Desvio continua armado para a próxima mensagem de verdade');
 await ev('sendChatMessageText("amor")');
 assert.equal(Object.values(store.chats_global).at(-1).text, 'enc(roma)', 'uma palavra só vira de trás para frente');
-await sleep(80);
-assert.equal(obv().balbucio, false, 'e o Desvio se gasta');
+await setObv({ balbucio: 0 });
+await ev('sendChatMessageText("oi tudo bem")');
+assert.equal(Object.values(store.chats_global).at(-1).text, 'enc(oi tudo bem)', 'acabou o Desvio: a mensagem sai normal');
 
 // 5h Estase: os avisos congelam
 await topUp(); await use(5);
@@ -413,11 +433,11 @@ assert.equal(me().gold, 1000 + 2 * basePay(ECO.JOBS[0]) + basePay(ECO.JOBS[1]), 
 // 7h Âncora: desconto na Loja + ponto de retorno; 2h Retorno: volta ao ponto
 await setEco({ buffs: [], jobCd: {}, gold: 100000, cosmetics: [] });   // ponto limpo: sem recargas
 await topUp(); await use(7);
-assert.deepEqual([obv().sale > Date.now(), obv().salePct], [true, 0.3], 'Âncora: 30% de desconto na Loja');
+assert.deepEqual([obv().sale > Date.now(), obv().salePct], [true, 0.4], 'Âncora: 40% de desconto na Loja');
 assert.ok(obv().point, 'Âncora marcou o ponto de retorno');
 const cos = ECO.COSMETICS.filter((c) => c.price > 0).sort((a, b) => a.price - b.price)[0];
 await ev(`buyCosmetic("${cos.id}")`);
-assert.equal(me().gold, 100000 - Math.floor(cos.price * 0.7), 'Âncora: o cosmético saiu 30% mais barato');
+assert.equal(me().gold, 100000 - Math.floor(cos.price * 0.6), 'Âncora: o cosmético saiu 40% mais barato');
 assert.ok(me().cosmetics.includes(cos.id), 'e entrou no baú');
 const pointStamina = obv().point.stamina;
 await setEco({ jobCd: { [ECO.JOBS[0].id]: Date.now() + 10 * MIN }, stamina: 3, dishes: { 'x@1': 7 }, gold: 50 });
@@ -432,15 +452,19 @@ assert.equal(obv().point, null, 'o ponto se gasta');
 await setEco({ buffs: [], gold: 1000, jobCd: {} });
 await topUp(); await use(10, { userUid: 'u123' });
 const luz = me().buffs.find((b) => b.effectId === 'oblivion_luz');
-assert.ok(luz && luz.value === 0.5, 'Aurora: +50% no ouro do trabalho');
+assert.ok(luz && luz.value === 1, 'Aurora: +100% no ouro do trabalho');
 const mat0 = Object.keys(ECO.MATERIAL_BY_ID)[0];
 store.users.other = { name: 'Bia', gold: 777, inv: { [mat0]: 4 }, jobCd: { [ECO.JOBS[2].id]: Date.now() + 5 * MIN }, gatherCd: {}, farm: { plots: [] }, dishes: {} };
 await topUp(); await use(10, { userUid: 'other' });
 const aviso = giftsTo('other').at(-1);
-assert.deepEqual([aviso.type, aviso.materialId, JSON.parse(aviso.marketId).kind], ['oblivion', 'aviso', 'luz'], 'Aurora: luz enviada para Bia');
+assert.deepEqual([aviso.type, aviso.materialId, JSON.parse(aviso.marketId).kind, JSON.parse(aviso.marketId).hour], ['oblivion', 'aviso', 'golpe', 10], 'Aurora: golpe de luz enviado para Bia');
+assert.ok($('#obv-panels').textContent.includes('Nenhum efeito do Relógio na conta agora'), 'Aurora: os rastros dizem que ela não está sob efeito');
 assert.ok($('#obv-panels').textContent.includes('Rastros de Bia') && $('#obv-panels').textContent.includes('777'), 'Aurora: rastros de Bia no painel');
-const recv = ev(`(() => { const patch = {}; const received = []; oblivionApplyPayload(patch, { buffs: [] }, ${JSON.stringify(aviso.marketId)}, received); return [patch.buffs[0].effectId, patch.buffs[0].value, received.length]; })()`);
-assert.deepEqual(recv, ['oblivion_luz', 0.5, 1], 'quem recebe a luz ganha o bônus');
+const recv = ev(`(() => { const patch = {}; const received = []; oblivionApplyPayload(patch, { buffs: [] }, ${JSON.stringify(JSON.stringify({ ...JSON.parse(aviso.marketId), from: 'other' }))}, received); return [patch.buffs[0].effectId, patch.buffs[0].value, received.length]; })()`);
+assert.deepEqual(recv, ['oblivion_luz', 1, 0], 'quem recebe o golpe ganha o bônus');
+assert.equal(ev(`(() => { const patch = {}; return oblivionApplyPayload(patch, { buffs: [] }, ${JSON.stringify(aviso.marketId)}, []) === null; })()`), true, 'golpe contra si mesmo é recusado por quem recebe');
+const legacy = ev(`(() => { const patch = {}; const received = []; oblivionApplyPayload(patch, { buffs: [] }, JSON.stringify({ kind: 'luz', value: 0.5, min: 10, fromName: 'Bia' }), received); return [patch.buffs[0].effectId, patch.buffs[0].value, received.length]; })()`);
+assert.deepEqual(legacy, ['oblivion_luz', 0.5, 1], 'aviso antigo da Aurora (v9) ainda vale');
 const old = ev(`(() => { const patch = {}; const received = []; oblivionApplyPayload(patch, { buffs: [] }, JSON.stringify({ kind: 'proposta', id: 'x' }), received); return [Object.keys(patch).length, received.length]; })()`);
 assert.deepEqual(old, [0, 0], 'aviso antigo de proposta (v8) é ignorado');
 
@@ -491,7 +515,227 @@ const had = me().inv[first.out] || 0;
 await topUp(); await use(12, { mode: 'montar', recipe: first.id });
 assert.equal(me().inv[first.out], had + 1, 'Montar item: +1 sem gastar materiais');
 assert.equal(ev('obvCraftable(300).some((r) => r.out === "arma_relogio_de_bolso")'), false, 'não dá para montar outra arma');
-console.log('✓ os 12 mecanismos: Fratura, Retrasar, Eco, Desvio, Estase, Acelerador, Âncora, Retorno, Aurora, Crepúsculo, Alarme e Fragmentado — posts, chat, avisos, trabalho, Loja, conta e app inteiro');
+console.log('✓ os 12 mecanismos em você: Fratura, Retrasar, Eco, Desvio, Estase, Acelerador, Âncora, Retorno, Aurora, Crepúsculo, Alarme e Fragmentado — posts, chat, avisos, trabalho, Loja, conta e app inteiro');
+
+// =====================================================================
+// 7B) GOLPES: os 12 mecanismos contra outra conta (Bia) — e o que Bia vê
+// =====================================================================
+const Bia = () => store.users.other;
+const biaPosts = () => Object.entries(store.posts).filter(([, p]) => p.userId === 'other');
+const toastTexts = () => $$('#toast-container .toast-text').map((t) => t.textContent);
+const setSelect = (sel, v) => { const el = $(sel); el.value = v; el.dispatchEvent(new window.Event('change', { bubbles: true })); };
+const login = async (uid) => {
+    ev('globalThis.__authCb(null)'); await sleep(80);
+    $('#unlock-btn').click(); await sleep(80);
+    ev(`globalThis.__authCb({ uid: "${uid}", metadata: { creationTime: "2025-01-01T00:00:00Z" } })`);
+    await sleep(600);
+};
+const B1 = 'a bia escreveu um post bem comprido para o relogio rachar';
+const matB = Object.keys(ECO.MATERIAL_BY_ID)[0];
+const craft0 = ev('obvCraftable(300)[0]');
+const nowB = Date.now();
+store.users.other = {
+    name: 'Bia', gold: 3000, inv: { [matB]: 4 }, artifacts: {}, arenaRelics: [], cosmetics: [], buffs: [],
+    jobCd: { [ECO.JOBS[2].id]: nowB + 5 * MIN }, gatherCd: {},
+    farm: { unlocked: 6, plots: Array.from({ length: 24 }, (_, i) => (i < 2 ? { crop: 'tomate', plantedAt: nowB, water: 0 } : null)) },
+    oven: [{ dish: 'prato', readyAt: nowB + 10 * MIN }], dishes: {}, stamina: 10, staminaAt: nowB
+};
+store.posts.b1 = { userId: 'other', authorName: 'Bia', text: B1, timestamp: tms(-5 * MIN), likes: 2, dislikes: 0, mediaUrl: '' };
+await ev('oblivionLoadUsers(true)');
+
+// (a) o aviso: escolher o alvo; alerta quando o golpe não tem volta
+ev('openOblivionPopup(9)'); await sleep(120);
+assert.equal($('#obv-user').value, 'me', 'o aviso começa em você');
+assert.equal($('.obv-pop-warn'), null, 'sem alerta quando o alvo é você');
+setSelect('#obv-user', 'other');
+assert.equal($('#obv-user').value, 'other', 'alvo trocado para Bia');
+assert.ok($('.obv-pop-warn')?.textContent.includes('não dá para desfazer'), 'golpe de ataque: avisa que não dá para desfazer');
+assert.ok($('#obv-pop-options').textContent.includes('Em Bia:'), 'explica o que vai acontecer na conta dela');
+const nGifts0 = giftsTo('other').length;
+const mineBefore = ownPosts().length;
+$('#obv-pop-ok').click(); await sleep(300);
+assert.equal(giftsTo('other').length, nGifts0 + 1, 'Confirmar dispara o golpe');
+assert.deepEqual([JSON.parse(giftsTo('other').at(-1).marketId).kind, JSON.parse(giftsTo('other').at(-1).marketId).hour], ['golpe', 9], 'golpe de Fratura');
+assert.equal(ownPosts().length, mineBefore, 'o meu post não foi tocado');
+// o centro não repete o golpe sozinho: com o alvo em outra conta, ele abre o aviso
+ev('oblivionSelect(9, false)');
+$('#obv-center').dispatchEvent(new window.MouseEvent('click', { bubbles: true }));
+await sleep(200);
+assert.ok($('#oblivion-popup').classList.contains('active'), 'com o alvo em outra conta, o centro abre o aviso em vez de disparar');
+assert.equal($('#obv-user').value, 'other', 'o aviso já vem com o alvo da última vez');
+$('#oblivion-popup .close-modal').click(); await sleep(80);
+assert.equal(giftsTo('other').length, nGifts0 + 1, 'nada foi disparado sem confirmar');
+
+// (b) os outros 11 mecanismos (e os 3 cacos do Fragmentado) contra Bia
+const fireAt = async (hour, sel = {}) => { await topUp(); await use(hour, { userUid: 'other', ...sel }); const g = giftsTo('other').at(-1); assert.ok(g, `golpe ${hour}h enviado`); return JSON.parse(g.marketId); };
+const snapHolder = () => [obv().veil, obv().rewind, obv().mute, obv().sale, obv().armed, obv().balbucio, obv().doubleJob, obv().point, obv().postMoves.length, ownPosts().length];
+const holderBefore = snapHolder();
+const sent = [];
+sent.push(await fireAt(1));
+sent.push(await fireAt(2));
+sent.push(await fireAt(3));
+sent.push(await fireAt(4));
+sent.push(await fireAt(5));
+sent.push(await fireAt(6));
+sent.push(await fireAt(7));
+sent.push(await fireAt(8));
+sent.push(await fireAt(10));
+sent.push(await fireAt(11));
+sent.push(await fireAt(12, { mode: 'dose' }));
+sent.push(await fireAt(12, { mode: 'avancar' }));
+sent.push(await fireAt(12, { mode: 'montar', recipe: craft0.id }));
+assert.deepEqual(sent.map((p) => [p.kind, p.hour, p.mode, p.level, p.mul, p.from, p.fromName]),
+    [['golpe', 1, '', 1, 1, 'u123', 'Ana'], ['golpe', 2, '', 1, 1, 'u123', 'Ana'], ['golpe', 3, '', 1, 1, 'u123', 'Ana'], ['golpe', 4, '', 1, 1, 'u123', 'Ana'], ['golpe', 5, '', 1, 1, 'u123', 'Ana'], ['golpe', 6, '', 1, 1, 'u123', 'Ana'], ['golpe', 7, '', 1, 1, 'u123', 'Ana'], ['golpe', 8, '', 1, 1, 'u123', 'Ana'], ['golpe', 10, '', 1, 1, 'u123', 'Ana'], ['golpe', 11, '', 1, 1, 'u123', 'Ana'], ['golpe', 12, 'dose', 1, 1, 'u123', 'Ana'], ['golpe', 12, 'avancar', 2, 1, 'u123', 'Ana'], ['golpe', 12, 'montar', 2, 1, 'u123', 'Ana']],
+    'as 12 horas do mostrador viram golpes (o golpe leva o nível que o mecanismo tinha na hora: o Fragmentado chegou ao nível II no 4º uso)');
+assert.equal(sent.at(-1).item, craft0.out, 'o Montar item leva o item escolhido');
+assert.ok(giftsTo('other').every((g) => g.type === 'oblivion' && g.materialId === 'aviso' && g.status === 'pending'), 'os golpes viajam como avisos pendentes');
+// em quem dispara, nada muda (o efeito é na outra conta)
+assert.deepEqual(snapHolder(), holderBefore, 'quem dispara não sofre o efeito: nem o Relógio, nem os posts');
+assert.equal($('#obv-penumbra'), null, 'sem penumbra em quem dispara');
+assert.ok(toastTexts().some((t) => t.includes('disparado contra Bia')), 'aviso de que o golpe saiu');
+
+// (c) Bia abre o app: os golpes são aplicados na conta dela
+const goldMine = me().gold;
+await login('other');
+assert.equal(Bia().obvHit.v, 1, 'a conta da Bia guarda os golpes');
+assert.equal(Bia().obvHit.log.length, OBV.HIT_LOG_MAX, 'o histórico guarda os últimos 12');
+assert.deepEqual([Bia().obvHit.log[0].hour, Bia().obvHit.log[0].mode], [12, 'montar'], 'o golpe mais recente é o Montar item');
+assert.ok(giftsTo('other').length === 0, 'os avisos foram resgatados');
+assert.ok(toastTexts().some((t) => t.includes('O Relógio de Bolso te atingiu 14 vezes')), 'ela é avisada de que foi atingida');
+assert.equal($('#obv-hit-banner').hidden, false, 'aviso na tela inicial dela');
+assert.ok($('#obv-hit-banner').textContent.includes('O Relógio de Bolso te atingiu') && $('#obv-hit-banner').textContent.includes('Ana usou'), 'o aviso diz quem foi e o que foi');
+assert.ok($('#obv-hit-banner').textContent.includes('Penumbra até'), 'e lista os efeitos que estão ativos');
+assert.equal($('#app-grid [data-open-app="oblivion"]'), null, 'ela não ganhou o Relógio: só o efeito');
+// 12h — Dose, Avançar e Montar item
+assert.equal(Bia().stamina, 100, 'Dose calmante: a energia do Trabalho dela ficou cheia');
+assert.ok(Bia().farm.plots.slice(0, 2).every((p) => Date.now() - p.plantedAt > 30 * MIN), 'Avançar: as plantações dela amadureceram');
+assert.ok(Bia().oven.every((o) => o.readyAt < Date.now()), 'Avançar: a fornalha dela terminou');
+assert.deepEqual([Bia().jobCd, Bia().gatherCd], [{}, {}], 'Avançar: as recargas dela zeraram');
+assert.equal(Bia().inv[craft0.out], 2, 'Montar item: +2 na conta dela (nível II), sem gastar materiais');
+// 2h — Sanguessuga
+assert.equal(Bia().gold, 3000 - 600, 'Sanguessuga: 20% do ouro dela');
+const giveBack = giftsTo('u123').find((g) => g.type === 'oblivion');
+assert.deepEqual([giveBack.from, giveBack.gold, JSON.parse(giveBack.marketId).kind], ['other', 600, 'sangue'], 'o ouro sugado volta como aviso para quem sugou');
+// 3h — Alarme
+assert.ok(Bia().obvHit.armed > Date.now(), 'Alarme: a próxima coleta dela rende o máximo');
+const biaInv = () => Object.values(Bia().inv).reduce((a, b) => a + Number(b || 0), 0);
+const invB = biaInv();
+ev('startGatherGame("floresta")'); await ev('finishMashGame()'); await sleep(80);
+assert.equal(biaInv(), invB + 3, 'Alarme: coleta com ZERO toques');
+assert.equal(Bia().obvHit.armed, 0, 'e o Alarme se gasta na coleta');
+// 5h — Estase
+assert.ok(Bia().obvHit.mute > Date.now(), 'Estase: os avisos dela congelaram');
+ev('setBadge("notifications", 0)');
+const nb = $$('#notifications-list .notif-item').length;
+ev('pushNotification({ title: "Teste", body: "nao deve aparecer" })');
+assert.equal($('[data-badge="notifications"]').textContent, '0', 'Estase: o aviso não chega na conta dela');
+assert.equal($$('#notifications-list .notif-item').length, nb, 'nem entra na lista');
+// 6h Eco + 9h Fratura — caos nos posts dela
+const bp = biaPosts();
+assert.equal(store.posts.b1, undefined, 'Fratura: o post original dela foi apagado');
+const pieces = bp.filter(([, p]) => p.oblivion === 'fratura');
+const echoPost = bp.filter(([, p]) => p.oblivion === 'eco');
+assert.equal(pieces.length, 2, 'Fratura: dois pedaços');
+assert.equal(pieces.map(([, p]) => p.text).join(' '), B1, 'os pedaços formam o post original');
+assert.deepEqual([pieces[0][1].userId, pieces[0][1].likes], ['other', 0], 'os pedaços são dela e as curtidas do original se perderam');
+assert.deepEqual([echoPost.length, echoPost[0][1].userId], [1, 'other'], 'Eco: o último post dela foi publicado de novo');
+assert.ok(pieces.some(([, p]) => p.text === echoPost[0][1].text), 'o eco é uma cópia do post mais recente dela');
+// 7h — Âncora
+assert.deepEqual([Bia().obvHit.sale > Date.now(), Bia().obvHit.salePct], [true, 0.4], 'Âncora: 40% de desconto na Loja dela');
+const cosB = ECO.COSMETICS.filter((c) => c.price > 0).sort((a, b) => a.price - b.price)[0];
+const goldB = Bia().gold;
+await ev(`buyCosmetic("${cosB.id}")`);
+assert.equal(Bia().gold, goldB - Math.floor(cosB.price * 0.6), 'Âncora: o cosmético saiu 40% mais barato na conta dela');
+assert.ok(Bia().cosmetics.includes(cosB.id), 'e entrou no baú dela');
+// 8h — Desvio
+assert.ok(Bia().obvHit.balbucio > Date.now(), 'Desvio: as mensagens dela saem trocadas');
+await ev('sendChatMessageText("o relogio quebrou o tempo")');
+assert.equal(Object.values(store.chats_global).at(-1).text, 'enc(o o relogio tempo quebrou)', 'Desvio: a mensagem dela saiu com as palavras trocadas');
+await ev('sendChatMessageText("https://exemplo.com/foto.png")');
+assert.equal(Object.values(store.chats_global).at(-1).text, 'enc(https://exemplo.com/foto.png)', 'link de foto fica intacto');
+// 10h Aurora + 4h Acelerador — o trabalho dela
+assert.equal(Bia().buffs.find((b) => b.effectId === 'oblivion_luz')?.value, 1, 'Aurora: +100% no ouro do trabalho dela');
+assert.equal(Bia().obvHit.doubleJob, true, 'Acelerador: o próximo trabalho dela rende em dobro');
+const goldJ = Bia().gold;
+await ev(`doJob("${ECO.JOBS[0].id}")`);
+assert.equal(Bia().gold, goldJ + 4 * basePay(ECO.JOBS[0]), 'Acelerador + Aurora: dobro do dobro');
+assert.equal(Bia().obvHit.doubleJob, false, 'o Acelerador se gasta no primeiro trabalho');
+// 1h Retrasar + 11h Crepúsculo — o app dela fora do tempo
+assert.ok(Bia().obvHit.rewind > Date.now() && Bia().obvHit.veil > Date.now(), 'Retrasar e Crepúsculo ativos na conta dela');
+assert.ok($('#obv-penumbra'), 'Crepúsculo: o app dela está em penumbra');
+await feed();
+assert.notDeepEqual(domFeed(), feedOrder(), 'Crepúsculo: o feed dela está fora de ordem');
+Bia().obvHit.veil = 0; await ev('reloadEconomyFromServer()'); await feed(); await ev('oblivionTickOnce()');
+assert.equal($('#obv-penumbra'), null, 'acabou a penumbra: tela normal');
+assert.deepEqual(domFeed(), feedOrder().reverse(), 'Retrasar: o feed dela está de trás para frente');
+assert.ok($('#feed-container > .obv-feed-banner'), 'com o aviso do feed virado');
+// o aviso da tela inicial pode ser dispensado
+$('#obv-hit-close').dispatchEvent(new window.MouseEvent('click', { bubbles: true }));
+await sleep(40);
+assert.equal($('#obv-hit-banner').hidden, true, 'o aviso some ao dispensar');
+
+// (d) golpe forjado: quem não carrega o Relógio não consegue atingir ninguém
+store.users.mallory = { name: 'Mallory', gold: 0, inv: {} };
+const biaBefore = JSON.stringify(Bia().obvHit);
+const postsBefore = Object.keys(store.posts).length;
+store.gifts.gf = { from: 'mallory', fromName: 'Mallory', to: 'other', status: 'pending', createdAt: { toMillis: () => Date.now() }, materialId: 'aviso', materialQty: 1, type: 'oblivion', marketId: JSON.stringify({ kind: 'golpe', v: 1, hour: 9, mode: '', level: 3, mul: 2, from: 'mallory', fromName: 'Mallory', at: Date.now() }) };
+await ev('claimGifts()');
+assert.equal(store.gifts.gf.status, 'claimed', 'aviso forjado é descartado');
+assert.equal(JSON.stringify(Bia().obvHit), biaBefore, 'e não muda nada na conta dela');
+assert.equal(Object.keys(store.posts).length, postsBefore, 'nem nos posts dela');
+delete store.users.mallory; delete store.gifts.gf;
+
+// (e) limites dos golpes (regras puras, sem gravar nada)
+const applyHit = (payload, u = {}, msAgo = 0) => ev(`(() => { const patch = {}; const received = []; const r = oblivionApplyPayload(patch, ${JSON.stringify(u)}, ${JSON.stringify(JSON.stringify(payload))}, received, { toMillis: () => Date.now() - ${msAgo} }); return { patch, received, r }; })()`);
+const hit11 = { kind: 'golpe', hour: 11, from: 'u123', fromName: 'Ana' };
+assert.deepEqual([applyHit(hit11, {}, 7 * 60 * 60 * 1000).r, Object.keys(applyHit(hit11, {}, 7 * 60 * 60 * 1000).patch).length], [null, 0], 'golpe que chega depois de 6 h se desfaz');
+assert.ok(applyHit(hit11, {}, 5 * 60 * 60 * 1000).r?.hit, 'com 5 h ainda acerta');
+assert.equal(applyHit(hit11, { obvHit: { v: 1, log: [{ hour: 11, mode: '', at: Date.now() - 5000, text: 'x' }] } }).r, null, 'o mesmo mecanismo duas vezes seguidas é ignorado');
+assert.ok(applyHit(hit11, { obvHit: { v: 1, log: [{ hour: 11, mode: '', at: Date.now() - 70000, text: 'x' }] } }).r?.hit, 'depois de 1 min, vale de novo');
+const junk = [
+    applyHit({ kind: 'golpe', hour: 13, from: 'u123' }),
+    applyHit({ kind: 'golpe', hour: 12, mode: 'rejuvenescer', from: 'u123' }),
+    applyHit({ kind: 'golpe', hour: 11, from: 'other' }),
+    applyHit({ kind: 'proposta', id: 'x' }),
+    applyHit('isto nao e json')
+];
+assert.ok(junk.every((x) => x.r === null && Object.keys(x.patch).length === 0 && x.received.length === 0), 'aviso inválido, golpe em si mesmo, Rejuvenescer remoto e aviso antigo são ignorados');
+const fat = applyHit({ kind: 'golpe', hour: 7, from: 'u123', level: 99, mul: 99 });
+assert.deepEqual([fat.patch.obvHit.salePct, fat.patch.obvHit.sale > Date.now() + 39 * MIN], [0.6, true], 'nível e duração do aviso são limitados (nível III, no máximo 2×)');
+assert.equal(applyHit({ kind: 'golpe', hour: 2, from: 'u123' }, { gold: 9000, obvHit: { v: 1, stealCd: Date.now() + 60000 } }).r, null, 'Sanguessuga em recarga: ignorada');
+const poor = applyHit({ kind: 'golpe', hour: 2, from: 'u123' }, { gold: 0 });
+assert.deepEqual([poor.r.hit.text.includes('não tinha ouro'), poor.r.gift], [true, null], 'sem ouro: nada a sugar');
+
+// (f) nível III do Montar item: 3 itens — e o ouro sugado chega para quem sugou
+Bia().obvHit.log = Bia().obvHit.log.map((h) => ({ ...h, at: h.at - 70000 }));   // (passa a recarga de 1 min)
+const goldMine2 = me().gold;
+await login('u123');
+assert.equal(me().gold, goldMine2 + 600, 'Sanguessuga: o ouro sugado entrou no meu baú');
+assert.ok(toastTexts().some((t) => t.includes('Sanguessuga')), 'e eu sou avisado');
+await setObv({ mech: { ...obv().mech, 12: { uses: 12, level: 3 } } });
+const p2 = await fireAt(12, { mode: 'montar', recipe: craft0.id });
+assert.equal(p2.level, 3, 'o golpe leva o nível do mecanismo');
+await login('other');
+assert.equal(Bia().inv[craft0.out], 5, 'nível III: +3 itens (2 + 3)');
+assert.ok(toastTexts().some((t) => t.includes('Ana usou Montar item (Fragmentado) em você')), 'um golpe sozinho: a pessoa vê qual foi');
+
+// (g) usado errado: velho demais, o golpe falha e ricocheteia para quem disparou
+await login('u123');
+await setObv({ age: 50, energy: OBV.energyMax(obv()), point: null });
+window.Math.random = () => 0.1;   // aos 50 anos: 36% de chance de falhar
+const nG = giftsTo('other').length;
+const goldR = me().gold;
+await use(2, { userUid: 'other' });
+assert.equal(me().gold, goldR - Math.min(1000, Math.floor(goldR * 0.2)), 'interferência: a Sanguessuga ricocheteou e tirou 20% do MEU ouro');
+await use(11, { userUid: 'other' });
+assert.ok(obv().veil > Date.now(), 'interferência: o Crepúsculo caiu em mim');
+assert.equal(giftsTo('other').length, nG, 'e nenhum golpe saiu');
+window.Math.random = () => 0.5;
+await setObv({ age: 26, veil: 0, veilAt: 0 });
+await ev('oblivionTickOnce()');
+assert.equal($('#obv-penumbra'), null, 'depois do ricochete, a tela volta ao normal');
+console.log('✓ golpes: os 12 mecanismos em outra conta — Sanguessuga, Fratura, Crepúsculo, Estase, Desvio e Retrasar atacam; Alarme, Acelerador, Âncora, Aurora, Eco e Fragmentado ajudam; ricocheteia se usado errado');
+
 
 // =====================================================================
 // 8) FERIMENTOS: derrota na Arena
@@ -509,7 +753,7 @@ console.log('✓ ferimentos: derrota vira ferimento; ferido, a idade sobe 2 anos
 // 9) TROCA DE MÃOS: quem perde o item perde o app e o domínio
 // =====================================================================
 // (a) eu entrego o Relógio para Bia: fica o presente; meu estado guarda para quem foi
-await setObv({ cycles: 9, skills: { ...obv().skills, reserva: 2 }, mech: { ...obv().mech, 3: { uses: 5, level: 2 } }, age: 41, wounds: [{ sev: 'grave', at: Date.now() }], balbucio: true, doubleJob: true, veil: Date.now() + 60000, postMoves: [{ kind: 'eco', ids: ['x'], at: 1 }] });
+await setObv({ cycles: 9, skills: { ...obv().skills, reserva: 2 }, mech: { ...obv().mech, 3: { uses: 5, level: 2 } }, age: 41, wounds: [{ sev: 'grave', at: Date.now() }], balbucio: Date.now() + 60000, doubleJob: true, veil: Date.now() + 60000, postMoves: [{ kind: 'eco', ids: ['x'], at: 1 }] });
 const mine = JSON.parse(JSON.stringify(obv()));
 store.users.other = { name: 'Bia', inv: { [W]: 1 }, oblivion: { ...mine, holder: 'other', holderName: 'Bia' } };
 store.gifts.g1 = { from: 'u123', fromName: 'Ana', to: 'other', status: 'pending', createdAt: { toMillis: () => Date.now() }, materialId: W, materialQty: 1 };
@@ -527,7 +771,7 @@ store.gifts.g2 = { from: 'other', fromName: 'Bia', to: 'u123', status: 'pending'
 await ev('claimGifts()');
 assert.equal(me().inv[W], 1, 'presente resgatado: o Relógio está no meu baú');
 assert.deepEqual([obv().holder, obv().holderName, obv().cycles, obv().skills.reserva, obv().mech[3].level, obv().age, obv().energy, obv().wounds.length], ['u123', 'Ana', 9, 2, 2, 26, 14, 0], 'herda ciclos, habilidades e níveis; idade e ferimentos zeram');
-assert.deepEqual([obv().balbucio, obv().doubleJob, obv().veil, obv().postMoves.length], [false, false, 0, 0], 'efeitos do dono anterior não vazam');
+assert.deepEqual([obv().balbucio, obv().doubleJob, obv().veil, obv().postMoves.length], [0, false, 0, 0], 'efeitos do dono anterior não vazam');
 assert.ok($('#app-grid [data-open-app="oblivion"]'), 'o app Relógio voltou para a minha grade');
 console.log('✓ troca de mãos: ciclos e habilidades vão junto; quem entrega perde o app e o domínio');
 
@@ -552,5 +796,5 @@ me().oblivion = null; await reload();
 assert.ok((await forge('oblivio')).includes('forjado'), 'depois de apagar o registro, a forja volta a funcionar');
 console.log('✓ registro de unicidade: com as regras novas, a forja é única no banco');
 
-console.log('🎉 PROBE v11 PASSOU — Relógio de Bolso: dados, mostrador, 12 mecanismos pelo app inteiro (posts, chat, avisos, trabalho, Loja, conta, penumbra), ferimentos, troca de mãos e unicidade');
+console.log('🎉 PROBE v12 PASSOU — Relógio de Bolso: dados, mostrador, 12 mecanismos em você e em outra conta (ajuda, ataque e caos), ricochete, ferimentos, troca de mãos e unicidade');
 process.exit(0);

@@ -1,5 +1,5 @@
 /* ============================================================
-   GOOD VIBES 🌊 — COZINHA & FAZENDA (v9.0.0)
+   GOOD VIBES 🌊 — COZINHA & FAZENDA (v10.0.0)
    Dados determinísticos: canteiros, efeitos, 200 receitas.
    ============================================================ */
 (function () {
