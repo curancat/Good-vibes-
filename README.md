@@ -2,6 +2,66 @@
 
 Uma rede social privada entre amigos, agora com cara de **tela inicial de telefone**: cada menu é um aplicativo. Feita em HTML/CSS/JS puro (sem build), com Firebase (Auth + Firestore), instalável como **PWA** no celular.
 
+## ⚖️ v7.1.0 — Tetos dos efeitos: ninguém promete o que não entrega
+
+> **v7.1.0** — **Cada um dos 30 efeitos de comida ganhou um TETO**: o máximo que a mecânica entrega. Nenhum prato passa do teto — e pratos do mesmo efeito **não somam além dele**, só estendem o tempo. As 200 receitas, os 30 efeitos e a Arena continuam exatamente como estão.
+>
+> **O problema que isso resolve**
+> - A v7.0.0 deu valor e duração próprios aos 200 pratos, e alguns passaram do que o jogo realmente aplica:
+>   - 🔥 *Forna Vapt-Vupt* ⭐⭐⭐: **81% mais rápido** no texto, mas o forno trava em 50% — o resto era promessa perdida
+>   - 🚰 *Regador Fundo* ⭐⭐⭐: **30 💧** numa lata que comporta **8**
+>   - 🌬️ *Fôlego Dobrado* ⭐⭐⭐: **294%** (quase 4× a recarga normal)
+>   - 🏦 *Juros Baixos* ⭐⭐⭐: **8 p.p.** de desconto sobre 6% de juros
+>   - 🔋 *Braço de Ferro* ⭐⭐⭐: **−17⚡** numa coleta que custa 20 (piso 5) — e dois pratos juntos já encostavam no piso
+>   - 📖 *Olhar de Águia* / 🛠️ *Forja Impecável*: **76% / 65%** de chance — três pratos juntos viravam 100%
+>
+> **Como funciona**
+> - **Teto por efeito** (`EFFECT_CAPS` em `js/kitchen-data.js`): vale para o prato e para a soma dos pratos ativos.
+> - **Compressão em linha reta acima de 75% do teto**: o melhor prato ⭐⭐⭐ encosta no teto e os outros continuam distintos — por isso os **200 efeitos seguem únicos** (200 tuplas diferentes em ⭐, ⭐⭐ e ⭐⭐⭐, conferido por teste).
+> - **Regador Fundo** é o caso especial: efeito instantâneo numa lata de 8 💧, então os 6 pratos ocupam casas inteiras — do mais fraco (1/2/3 💧) ao mais forte (6/7/8 💧).
+> - **Na tela**: a lista de efeitos mostra o valor efetivo e um selo **“no teto”**; ao comer um prato de um efeito já no teto, o aviso diz que só estende o tempo; o cartão da receita mostra o efeito em ⭐⭐ e ⭐⭐⭐.
+> - **Buffs antigos** (gravados antes desta versão, com valor acima do teto) são limitados na hora de usar e a descrição é recalculada — nada migra no Firestore.
+> - **Correção de caminho**: *Fôlego Dobrado* usava conta fixa (×2) ao comer um prato de energia; agora usa a mesma conta da regeneração normal.
+>
+> **Tabela dos tetos** (antes → agora = maior valor ⭐⭐⭐; “comprimidos” = pratos com algum valor reduzido)
+
+| Efeito | Área | Teto | Antes → agora | Comprimidos |
+|---|---|---|---|---|
+| 💼 Mão Lucrativa (`work_pay`) | Trabalho | 50% | 45% → **45%** | 0/7 |
+| ⏱️ Ritmo de Trabalho (`work_cd`) | Trabalho | 50% | 50% → **50%** | 1/7 |
+| 🎯 Faro de Empregador (`work_bonus`) | Trabalho | 50% | 62% → **50%** | 6/7 |
+| 🍀 Pagamento Dobrado (`work_double`) | Trabalho | 40% | 35% → **35%** | 0/6 |
+| 🧺 Mãos de Coleta (`gather_rolls`) | Coleta | 2 | 1 → **1** | 0/7 |
+| 👟 Pés Leves (`gather_speed`) | Coleta | 50% | 52% → **50%** | 2/7 |
+| 🍀 Faro Raro (`gather_luck`) | Coleta | 4 | 6 → **4** | 2/6 |
+| 🔋 Braço de Ferro (`gather_stamina`) | Coleta | 12 | 17 → **12** | 4/7 |
+| 🌱 Mão Verde (`farm_grow`) | Fazenda | 55% | 36% → **36%** | 0/7 |
+| 🌾 Colheita Farta (`farm_yield`) | Fazenda | 2 | 2 → **2** | 0/7 |
+| ⭐ Mão no Ponto (`farm_quality`) | Fazenda | 60% | 71% → **60%** | 5/6 |
+| 🔨 Horta Econômica (`farm_cost`) | Fazenda | 40% | 42% → **40%** | 2/6 |
+| 🚰 Regador Fundo (`farm_water`) | Fazenda | 8 | 30 → **8** | 6/6 |
+| 🍳 Dose Dupla (`kitchen_crit`) | Cozinha | 50% | 47% → **47%** | 0/7 |
+| 🔥 Forna Vapt-Vupt (`oven_speed`) | Cozinha | 40% | 81% → **40%** | 7/7 |
+| 👨‍🍳 Toque de Chef (`kitchen_quality`) | Cozinha | 40% | 33% → **33%** | 0/7 |
+| 🛒 Lábia de Feirante (`market_luck`) | Mercado | 50% | 67% → **50%** | 3/7 |
+| 🤝 Preço de Amigo (`market_buy`) | Mercado | 30% | 18% → **18%** | 0/6 |
+| 🎁 Presente Generoso (`gift_gold`) | Presentes | 50% | 46% → **46%** | 0/7 |
+| 🏗️ Máquina de Obras (`construction_income`) | Obras | 50% | 52% → **50%** | 2/7 |
+| 🧱 Tijolo Barato (`build_discount`) | Obras | 30% | 38% → **30%** | 7/7 |
+| 🏦 Juros Baixos (`bank_interest`) | Banco | 5% | 8% → **5%** | 7/7 |
+| 🕊️ Mãos Leves (`garnish_cut`) | Banco | 50% | 28% → **28%** | 0/6 |
+| 🪙 Cliente VIP (`shop_discount`) | Loja | 30% | 21% → **21%** | 0/7 |
+| 🛠️ Forja Impecável (`craft_double`) | Mesa de Trabalho | 40% | 65% → **40%** | 5/7 |
+| ♻️ Desperdício Zero (`craft_refund`) | Mesa de Trabalho | 25% | 17% → **17%** | 0/6 |
+| 📖 Olhar de Águia (`book_luck`) | Livro do Artesão | 45% | 76% → **45%** | 7/7 |
+| ⚡ Café Reforçado (`stamina_refill`) | Energia | 100 | 75 → **75** | 0/7 |
+| 🫁 Pulmão de Surf (`stamina_max`) | Energia | 50 | 64 → **50** | 3/6 |
+| 🌬️ Fôlego Dobrado (`stamina_regen`) | Energia | 150% | 294% → **150%** | 6/6 |
+>
+> **O que não mudou** — as 200 receitas (ingredientes, preparo, tier), os 30 efeitos (nome, área, mecânica), a Arena e as **regras do Firestore** (buffs seguem em `users/{uid}`).
+>
+> **Prova** — `tests/probe-v9.mjs` (novo): 30 tetos, nenhum prato acima, 200 tuplas únicas por qualidade, qualidade nunca piora o efeito, e em jogo: 2× Braço de Ferro ⭐⭐⭐ → coleta custa 8⚡ (antes 5⚡), buffs antigos mostrando o valor efetivo, Regador Fundo na lata, Fôlego Dobrado rendendo 5⚡ em 40s. `tests/probe-v7.mjs` foi atualizado para a nova regra. Toda a suíte segue verde.
+
 ## ✨ v7.0.0 — 200 efeitos únicos: cada prato, o SEU efeito
 
 > **v7.0.0** — **Cada um dos 200 pratos passou a ter seu próprio efeito**, e os efeitos agora alcançam **todas as áreas do Good Vibes — menos a Arena**. As 11 famílias compartilhadas (Mão Lucrativa, Galo do Refúgio…) foram aposentadas.

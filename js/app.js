@@ -2893,12 +2893,15 @@ async function ovenCollect(all = false, silent = false) {
 }
 
 /* ---------- Efeitos de comida (buffs) ---------- */
-const buffValue = (effectId) => (economyState?.buffs || []).filter((b) => b.effectId === effectId && b.expiresAt > Date.now()).reduce((sum, b) => sum + (Number(b.value) || 0), 0);
-const hasBuff = (effectId) => buffValue(effectId) > 0;
+/* v7.1.0 — tetos: o efeito nunca passa do teto do stat, nem somando pratos */
+const effectCapOf = (effectId) => Number(KIN?.EFFECT_CAPS?.[effectId]?.cap) || 0;
+const buffSum = (effectId) => (economyState?.buffs || []).filter((b) => b.effectId === effectId && b.expiresAt > Date.now()).reduce((sum, b) => sum + (Number(b.value) || 0), 0);
+const buffValue = (effectId) => { const sum = buffSum(effectId); const cap = effectCapOf(effectId); return cap > 0 ? Math.min(cap, sum) : sum; };
+const buffAtCap = (effectId) => { const cap = effectCapOf(effectId); return cap > 0 && buffSum(effectId) >= cap - 1e-9; };
 const activeBuffs = () => (economyState?.buffs || []).filter((b) => b.expiresAt > Date.now()).sort((a, b) => a.expiresAt - b.expiresAt);
 const pruneBuffs = (list) => (Array.isArray(list) ? list : []).filter((b) => b && Number(b.expiresAt) > Date.now());
 const staminaCap = () => STAMINA_MAX + Math.round(buffValue('stamina_max'));
-const regenMsNow = () => (hasBuff('stamina_regen') ? STAMINA_REGEN_MS / 2 : STAMINA_REGEN_MS);
+const regenMsNow = regenMsNowInner;   // v7.1.0: mesma conta do regenStamina (antes: /2 fixo)
 
 async function eatDish(dishId, quality) {
     const dish = KIN?.KITCHEN_DISH_BY_ID?.[dishId];
@@ -2907,6 +2910,7 @@ async function eatDish(dishId, quality) {
     const k = foodKeyOf(dishId, quality);
     if ((economyState.dishes?.[k] || 0) <= 0) return;
     const eff = KIN.effectForDish(dish, quality);
+    const alreadyAtCap = eff.durMin > 0 && buffAtCap(eff.effectId);   // v7.1.0: já no teto → só estende o tempo
     const dishes = { ...(economyState.dishes || {}) };
     dishes[k] -= 1;
     if (dishes[k] <= 0) delete dishes[k];
@@ -2927,7 +2931,7 @@ async function eatDish(dishId, quality) {
     }
     await saveEconomy(patch);
     vibrate([8, 30, 8]);
-    showToast(`${eff.emoji} ${dish.name} ${starStr(quality)} — ${eff.desc}${eff.durMin ? ` por ${eff.durMin}min` : ''}!`, 'success', 4500);
+    showToast(`${eff.emoji} ${dish.name} ${starStr(quality)} — ${eff.desc}${eff.durMin ? ` por ${eff.durMin}min` : ''}${alreadyAtCap ? ' · já no teto: só estende o tempo' : ''}!`, 'success', 4500);
 }
 
 /* ---------- Render: Fazenda ---------- */
@@ -3213,7 +3217,7 @@ function renderRecipesGrid() {
             const m = ECO?.MATERIAL_BY_ID?.[i.id];
             return `<span class="recipe-ing ${have >= i.qty ? 'ok' : 'missing'}" title="${escapeHtml(m?.name || i.id)}">${m?.emoji || '?'} ${have}/${i.qty}</span>`;
         }).join('');
-        return `<div class="recipe-card"><span class="recipe-card-emoji">${d.emoji}</span><div class="recipe-card-main"><span class="recipe-card-name">${escapeHtml(d.name)}</span><span class="recipe-card-tier">${KIN.TIER_LABEL[d.tier]}</span><span class="recipe-card-effect">${effInfo.emoji} ${escapeHtml(effInfo.name)}</span><span class="recipe-card-ings">${ingChips}</span><span class="recipe-prep-tag">${KIN.PREP_METHODS[d.prep].emoji} ${escapeHtml(KIN.PREP_METHODS[d.prep].name)}</span></div><button class="recipe-cook-btn" data-kitchen-cook="${d.id}" ${check.ok ? '' : 'disabled'} title="${check.ok ? 'Preparar este prato' : `Faltam: ${escapeHtml(check.missing)}`}">Cozinhar</button></div>`;
+        return `<div class="recipe-card"><span class="recipe-card-emoji">${d.emoji}</span><div class="recipe-card-main"><span class="recipe-card-name">${escapeHtml(d.name)}</span><span class="recipe-card-tier">${KIN.TIER_LABEL[d.tier]}</span><span class="recipe-card-effect" title="${escapeHtml(`⭐⭐ ${effInfo.desc}${effInfo.durMin ? ` · ${effInfo.durMin}min` : ''} | ⭐⭐⭐ ${KIN.effectForDish(d, 3).desc}`)}">${effInfo.emoji} ${escapeHtml(effInfo.name)}</span><span class="recipe-card-ings">${ingChips}</span><span class="recipe-prep-tag">${KIN.PREP_METHODS[d.prep].emoji} ${escapeHtml(KIN.PREP_METHODS[d.prep].name)}</span></div><button class="recipe-cook-btn" data-kitchen-cook="${d.id}" ${check.ok ? '' : 'disabled'} title="${check.ok ? 'Preparar este prato' : `Faltam: ${escapeHtml(check.missing)}`}">Cozinhar</button></div>`;
     }).join('') || '<p class="inv-empty">Nada encontrado com esse filtro 🔍</p>';
 }
 
@@ -3243,7 +3247,16 @@ function renderBuffsPane() {
     if (!list || !economyState) return;
     const buffs = activeBuffs();
     list.innerHTML = buffs.length
-        ? buffs.map((b) => `<div class="buff-card"><span class="buff-emoji">${escapeHtml(String(b.emoji || '✨'))}</span><div class="buff-main"><div class="buff-name">${escapeHtml(String(b.name || 'Efeito'))} ${starStr(Math.max(1, Math.min(3, Number(b.quality) || 1)))}</div><div class="buff-desc">${escapeHtml(String(b.desc || ''))}</div><div class="buff-time">⏱ acaba em ${formatCountdown(Math.max(0, Number(b.expiresAt) - Date.now()))}</div></div></div>`).join('')
+        ? buffs.map((b) => {
+            /* v7.1.0: texto recalculado com o valor EFETIVO (buffs antigos podiam
+               ter sido gravados acima do teto; a soma também respeita o teto) */
+            const cap = effectCapOf(b.effectId);
+            const st = KIN?.KITCHEN_EFFECT_STATS?.[b.effectId];
+            const v = Number(b.value) || 0;
+            const desc = st?.desc ? st.desc(cap > 0 ? Math.min(v, cap) : v) : String(b.desc || '');
+            const tag = buffAtCap(b.effectId) ? '<span class="buff-cap-tag">no teto</span>' : '';
+            return `<div class="buff-card"><span class="buff-emoji">${escapeHtml(String(b.emoji || '✨'))}</span><div class="buff-main"><div class="buff-name">${escapeHtml(String(b.name || 'Efeito'))} ${starStr(Math.max(1, Math.min(3, Number(b.quality) || 1)))}${tag}</div><div class="buff-desc">${escapeHtml(desc)}</div><div class="buff-time">⏱ acaba em ${formatCountdown(Math.max(0, Number(b.expiresAt) - Date.now()))}</div></div></div>`;
+        }).join('')
         : '<div class="oven-empty">Nenhum efeito ativo. Coma algo gostoso 😋</div>';
 }
 
@@ -7596,7 +7609,7 @@ setInterval(tickClock, 1000);
 /* ================= ATUALIZAÇÃO DO APP (NOVA VERSÃO) ================= */
 // ATENÇÃO: subir junto com version.json/sw.js em CADA release — se ficar pra
 // trás, o app acha que há atualização pra sempre e o aviso não some.
-const APP_VERSION = '7.0.0';
+const APP_VERSION = '7.1.0';
 const appVersionEl = $('#app-version');
 if (appVersionEl) appVersionEl.textContent = `Good Vibes 🌊 · O Refúgio · v${APP_VERSION}`;
 let swRegistration = null;

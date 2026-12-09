@@ -1,4 +1,4 @@
 {
-  "version": "7.0.0",
-  "notes": "v7.0.0 — 200 efeitos únicos: cada um dos 200 pratos tem o SEU efeito, cobrindo todas as áreas do GV menos a Arena (Trabalho, Coleta, Fazenda, Cozinha, Mercado, Loja, Obras, Banco, Livro do Artesão, Mesa de Trabalho, Presentes e Energia). Adeus famílias compartilhadas"
+  "version": "7.1.0",
+  "notes": "v7.1.0 — Tetos dos efeitos: os 30 efeitos de comida ganharam um teto (o máximo que a mecânica entrega). Nenhum prato passa do teto e pratos do mesmo efeito não somam além dele — só estendem o tempo. Acima de 75% do teto o ganho é comprimido em linha reta, então os 200 pratos continuam com efeitos próprios (200 tuplas únicas em ⭐, ⭐⭐ e ⭐⭐⭐). 75 pratos foram comprimidos; os maiores outliers (forno 80% → 40%, regador 30 💧 → 8, fôlego 294% → 150%, juros 8 p.p. → 5 p.p.) deixaram de prometer o que a mecânica não entrega"
 }

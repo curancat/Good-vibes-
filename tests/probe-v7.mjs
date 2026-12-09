@@ -1,4 +1,6 @@
-/* Probe v7 (v6.1.0) — EFEITOS DE COMIDA ponta a ponta + REGADOR 🚰 (jsdom) */
+/* Probe v7 (v6.1.0) — EFEITOS DE COMIDA ponta a ponta + REGADOR 🚰 (jsdom)
+   v7.1.0: os buffs semeados usam valores ANTIGOS (acima dos tetos) de propósito —
+   o app precisa limitar a soma ao teto do efeito e mostrar o valor efetivo. */
 import { JSDOM } from 'jsdom';
 import { readFileSync } from 'fs';
 import assert from 'assert';
@@ -94,8 +96,8 @@ assert.ok($('#home-screen').classList.contains('active'), 'home visível');
 $('#app-grid [data-open-app="construction"]').click();
 await sleep(150);
 const incomeTxt = $('#construction-income').textContent;
-assert.ok(incomeTxt.includes('4 gold/min'), `construções dobraram com construction_income (2 base × 2 = 4, got: "${incomeTxt}")`);
-console.log('✓ construction_income: expirado ignorado, ativo dobra a renda');
+assert.ok(incomeTxt.includes('3 gold/min'), `construction_income no TETO 0.50: 2 base × 1.5 = 3 gold/min (got: "${incomeTxt}")`);
+console.log('✓ construction_income: expirado ignorado, ativo limitado ao teto (+50%)');
 
 // ---------- 2) stamina_max: cap de 100 vira 130 ----------
 $('#app-grid [data-open-app="work"]').click();
@@ -109,11 +111,11 @@ $('[data-job="feirante"]').click();
 await sleep(150);
 const afterJob = doc();
 const ganho = afterJob.gold - goldAntes;
-assert.ok(ganho >= 160, `feirante com work_pay +100% paga ≥160 (got ${ganho})`);
+assert.ok(ganho >= 120, `feirante com work_pay no TETO 0.50 paga ≥120 (got ${ganho})`);
 const cdLeft = (afterJob.jobCd?.feirante || 0) - Date.now();
 assert.ok(cdLeft > 0 && cdLeft <= 6 * MINUTE + 2000, `work_cd 0.5 → recarga de 6min (got ${Math.round(cdLeft / 1000)}s)`);
 assert.equal(afterJob.wateringCan?.water, 4, `trabalho repôs +2 💧 (2→4, got ${afterJob.wateringCan?.water})`);
-console.log(`✓ work_pay (+${ganho}🪙) · work_cd (6min) · regador +2 💧`);
+console.log(`✓ work_pay (teto +50%: +${ganho}🪙) · work_cd (6min) · regador +2 💧`);
 
 // ---------- 4) gather_rolls + gather_speed: coleta no Rio & Praia ----------
 const invAntes = doc().inv || {};
@@ -132,11 +134,11 @@ const afterGather = doc();
 const invDepois = afterGather.inv || {};
 const rioTotal = ['concha','areia','sal_marinho','alga','peixe_dourado','perola','ambar','argila','cristal_do_mar','lagrima_de_lua','poeira_de_estrela']
     .reduce((sum, id) => sum + ((invDepois[id] || 0) - (invAntes[id] || 0)), 0);
-assert.equal(rioTotal, 5, `gather_rolls +5 → exatamente 5 itens do Rio & Praia com 1 toque (got ${rioTotal})`);
+assert.equal(rioTotal, 2, `gather_rolls no TETO 2 → exatamente 2 itens do Rio & Praia com 1 toque (got ${rioTotal})`);
 const rioCd = (afterGather.gatherCd?.rio_praia || 0) - Date.now();
 assert.ok(rioCd > 0 && rioCd <= 75 * 1000 + 2000, `gather_speed 0.5 → descanso de 75s (got ${Math.round(rioCd / 1000)}s)`);
 assert.equal(afterGather.wateringCan?.water, 7, `Rio & Praia repôs +3 💧 (4→7, got ${afterGather.wateringCan?.water})`);
-console.log('✓ gather_rolls (+5 itens) · gather_speed (75s) · regador +3 💧');
+console.log('✓ gather_rolls (teto: +2 itens) · gather_speed (75s) · regador +3 💧');
 
 // ---------- 5) stamina_refill: comer o prato repõe energia conforme seu próprio efeito ----------
 $('[data-kitchen-tab="pantry"]');   // navegação direta abaixo

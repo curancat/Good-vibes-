@@ -2315,6 +2315,7 @@ button.chat-bubble-name:hover { color: #7dd3fc; text-decoration: underline; }
 .buff-name { font-size: 12px; font-weight: 800; }
 .buff-desc { font-size: 10.5px; color: #7dd3fc; }
 .buff-time { font-size: 10px; color: var(--text-muted, #94a3b8); }
+.buff-cap-tag { display: inline-block; margin-left: 6px; padding: 1px 6px; border-radius: 999px; font-size: 9px; font-weight: 800; letter-spacing: .02em; color: #0b1220; background: #fbbf24; vertical-align: middle; }
 
 /* ---------- Minigames de preparo ---------- */
 .prep-game-content { max-width: 420px; }

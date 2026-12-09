@@ -1,5 +1,5 @@
 /* ============================================================
-   GOOD VIBES 🌊 — COZINHA & FAZENDA (v6.0.0)
+   GOOD VIBES 🌊 — COZINHA & FAZENDA (v7.1.0)
    Dados determinísticos: canteiros, efeitos, 200 receitas.
    ============================================================ */
 (function () {
@@ -83,6 +83,57 @@ const KITCHEN_EFFECT_STATS = {
 };
 const KITCHEN_EFFECT_STAT_IDS = Object.keys(KITCHEN_EFFECT_STATS);
 const KITCHEN_AREAS = [...new Set(KITCHEN_EFFECT_STAT_IDS.map((id) => KITCHEN_EFFECT_STATS[id].area))];
+
+/* ---------- TETOS DOS EFEITOS (v7.1.0) ----------
+   Cada efeito tem um TETO: o máximo que a mecânica entrega — vindo de UM prato
+   ou da soma de vários (o app limita a soma; aqui limitamos o prato).
+   Acima do joelho (75% do teto, ou o `knee` quando informado) o ganho é
+   comprimido em linha reta até o teto: o melhor prato ⭐⭐⭐ encosta no teto e
+   os demais continuam distintos — nenhum dos 200 efeitos vira empate.
+   `steps: true` (Regador Fundo): efeito instantâneo numa lata de 8 💧 — os
+   pratos ocupam casas inteiras e distintas, uma a mais por estrela. */
+const EFFECT_CAPS = {
+    /* Trabalho */
+    work_pay:            { cap: 0.50 },   // +50% no pagamento
+    work_cd:             { cap: 0.50 },   // recarga na metade do tempo
+    work_bonus:          { cap: 0.50 },   // +50 p.p. na chance de bônus
+    work_double:         { cap: 0.40 },   // 40% de chance de pagar em dobro
+    /* Coleta */
+    gather_rolls:        { cap: 2, knee: 1 },      // +2 rolagens
+    gather_speed:        { cap: 0.50 },   // descanso na metade do tempo
+    gather_luck:         { cap: 4, knee: 3.5 },    // peso ×4 nos achados raros
+    gather_stamina:      { cap: 12, knee: 10 },    // 12 de energia a menos (custo 20 → 8)
+    /* Fazenda */
+    farm_grow:           { cap: 0.55 },   // 55% mais rápido (o código ainda trava em 60%)
+    farm_yield:          { cap: 2, knee: 1.5 },    // +2 por colheita
+    farm_quality:        { cap: 0.60 },   // 60% de chance de +1 estrela
+    farm_cost:           { cap: 0.40 },   // 40% menos por canteiro
+    farm_water:          { cap: 8, steps: true },  // a lata comporta 8 💧
+    /* Cozinha */
+    kitchen_crit:        { cap: 0.50 },   // 50% de dose dobrada
+    oven_speed:          { cap: 0.40 },   // 40% mais rápido (o código ainda trava em 50%)
+    kitchen_quality:     { cap: 0.40 },   // 40% de chance de +1 estrela
+    /* Mercado · Presentes */
+    market_luck:         { cap: 0.50 },   // +50% nas vendas
+    market_buy:          { cap: 0.30 },   // 30% menos nas compras
+    gift_gold:           { cap: 0.50 },   // +50% nos presentes
+    /* Obras */
+    construction_income: { cap: 0.50 },   // +50% na renda
+    build_discount:      { cap: 0.30 },   // 30% menos por construção
+    /* Banco */
+    bank_interest:       { cap: 0.05 },   // 5 p.p. de desconto (os juros são 6% → sobra 1%)
+    garnish_cut:         { cap: 0.50 },   // 50 p.p. menos de penhora
+    /* Loja */
+    shop_discount:       { cap: 0.30 },   // 30% menos nos cosméticos
+    /* Mesa de Trabalho · Livro do Artesão */
+    craft_double:        { cap: 0.40 },   // 40% de dose dobrada
+    craft_refund:        { cap: 0.25 },   // 25% de não gastar materiais
+    book_luck:           { cap: 0.45 },   // 45% de receita extra
+    /* Energia */
+    stamina_refill:      { cap: 100, knee: 60 },  // no máximo a energia base
+    stamina_max:         { cap: 50, knee: 40 },   // +50 de energia máxima
+    stamina_regen:       { cap: 1.50 }    // regenera 2,5× mais rápido (20s → 8s)
+};
 
 /* ---------- O EFEITO DE CADA UM DOS 200 PRATOS (v7.0.0) ----------
    Tabela única: `stat` (qual mecânica), `scale` (fator do valor, 0.80–1.20)
@@ -317,14 +368,29 @@ const PREP_METHODS = {
 };
 const PREP_IDS = Object.keys(PREP_METHODS);
 
+/* Valor bruto (v7.0.0): base do tier × escala do prato × qualidade */
+function rawEffectValue(dish, owned, st, quality) {
+    return st.mult[dish.tier - 1] * owned.scale * QUALITY_MULT[quality - 1];
+}
+/* Valor efetivo (v7.1.0): o bruto, comprimido até o teto do efeito */
+function cappedEffectValue(dish, owned, st, quality) {
+    const raw = rawEffectValue(dish, owned, st, quality);
+    const c = EFFECT_CAPS[owned.stat];
+    if (c && c.steps) return Math.max(1, Math.min(c.cap, (EFFECT_RANK[dish.id] ?? 0) + quality));
+    const knee = c ? (Number.isFinite(c.knee) ? c.knee : c.cap * 0.75) : 0;
+    const span = (EFFECT_RAW_MAX[owned.stat] || 0) - knee;
+    const v = (c && raw > knee && span > 0) ? knee + (raw - knee) * Math.min(1, (c.cap - knee) / span) : raw;
+    return st.flat ? Math.max(1, Math.round(v)) : +v.toFixed(3);
+}
+
 function effectForDish(dish, quality) {
     const owned = DISH_EFFECTS[dish.id] || { scale: 1, dur: null, stat: dish.family };
     const st = KITCHEN_EFFECT_STATS[owned.stat] || KITCHEN_EFFECT_STATS[dish.family];
-    const base = st.mult[dish.tier - 1];
-    const mult = QUALITY_MULT[quality - 1];
-    const value = st.flat ? Math.max(1, Math.round(base * owned.scale * mult)) : +(base * owned.scale * mult).toFixed(3);
+    const raw = rawEffectValue(dish, owned, st, quality);
+    const rawValue = st.flat ? Math.max(1, Math.round(raw)) : +raw.toFixed(3);
+    const value = cappedEffectValue(dish, owned, st, quality);
     const durMin = st.instant ? 0 : (Number.isFinite(owned.dur) ? owned.dur : st.durMin[dish.tier - 1]);
-    return { effectId: owned.stat, name: effectNameFor(dish), emoji: st.emoji, value, durMin, quality, desc: st.desc(value), area: st.area };
+    return { effectId: owned.stat, name: effectNameFor(dish), emoji: st.emoji, value, rawValue, capped: value !== rawValue, cap: EFFECT_CAPS[owned.stat]?.cap ?? null, durMin, quality, desc: st.desc(value), area: st.area };
 }
 
 /* ---------- AS 200 RECEITAS DO GOOD VIBES ---------- */
@@ -532,6 +598,27 @@ const KITCHEN_DISHES = [
     D('estrogonofe_de_arroz_da_varanda_199', 'Estrogonofe de Arroz da Varanda', '🍚', 3, 'oven_speed', [['arroz',6],['cebolinha',2],['hortela',2],['alho',2]], 'encher', 'Receita de gala com Arroz e Cebolinha e Hortelã e Alho.'),
 ];
 
+/* ---------- Tabelas auxiliares dos tetos (v7.1.0) ----------
+   EFFECT_RAW_MAX: maior valor bruto de cada efeito (em qualquer qualidade) —
+   é até onde a compressão linear precisa chegar para encostar no teto.
+   EFFECT_RANK: ordem dos pratos dentro do efeito (para efeitos `steps`). */
+const EFFECT_RAW_MAX = {};
+const EFFECT_RANK = {};
+(function buildCapTables() {
+    const byStat = {};
+    for (const d of KITCHEN_DISHES) {
+        const owned = DISH_EFFECTS[d.id];
+        if (!owned || !KITCHEN_EFFECT_STATS[owned.stat]) continue;
+        const base = KITCHEN_EFFECT_STATS[owned.stat].mult[d.tier - 1];
+        (byStat[owned.stat] ||= []).push({ id: d.id, q2: base * owned.scale });
+        for (const m of QUALITY_MULT) EFFECT_RAW_MAX[owned.stat] = Math.max(EFFECT_RAW_MAX[owned.stat] || 0, base * owned.scale * m);
+    }
+    for (const arr of Object.values(byStat)) {
+        arr.sort((a, b) => a.q2 - b.q2 || (a.id < b.id ? -1 : 1));
+        arr.forEach((x, i) => { EFFECT_RANK[x.id] = i; });
+    }
+})();
+
 /* ---------- exportações ---------- */
 window.GV_KITCHEN = {
     FARM_CROPS,
@@ -539,6 +626,8 @@ window.GV_KITCHEN = {
     KITCHEN_EFFECT_STATS,
     KITCHEN_EFFECT_STAT_IDS,
     KITCHEN_AREAS,
+    EFFECT_CAPS,
+    EFFECT_RAW_MAX,
     DISH_EFFECTS,
     placeOf,
     effectNameFor,
