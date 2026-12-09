@@ -1901,6 +1901,7 @@ function normalizeEconomy(d = {}) {
         dishes: d.dishes && typeof d.dishes === 'object' ? { ...d.dishes } : {},
         oven: Array.isArray(d.oven) ? d.oven.filter((o) => o && typeof o === 'object' && typeof o.readyAt === 'number').slice(0, 6) : [],
         buffs: Array.isArray(d.buffs) ? d.buffs.filter((b) => b && typeof b === 'object' && Number(b.expiresAt) > Date.now()) : [],
+        pauseApplied: typeof d.pauseApplied === 'number' ? d.pauseApplied : 0,   // 5h: início da última pausa já descontada dos tempos
         oblivion: d.oblivion && typeof d.oblivion === 'object' ? d.oblivion : null,   // Relógio de Bolso: estado do portador (idade, energia)
         wateringCan: d.wateringCan && typeof d.wateringCan === 'object'
             ? (() => { const max = Math.max(1, Math.min(99, Number(d.wateringCan.max) || 8)); const w = Number(d.wateringCan.water); return { water: Number.isFinite(w) ? Math.max(0, Math.min(max, w)) : 8, max }; })()
@@ -1961,24 +1962,29 @@ async function initEconomy() {
             if (legacyCos) migrated[legacyCos.cat] = legacyCos.id;
             patch.equippedCosmetics = migrated;
         }
-        if (Object.keys(patch).length) await setDoc(ecoUserRef(), patch, { merge: true });
+        if (Object.keys(patch).length && !obvIsFrozen()) await setDoc(ecoUserRef(), patch, { merge: true });
         economyState = normalizeEconomy({ ...data, ...patch });
         // Livro do Artesão 📖: migração única das páginas já "forjadas"
         if (!Array.isArray(data.knownRecipes) && ECO?.RECIPES) {
-            const seeded = seedKnownRecipesFromState(economyState);
-            economyState = { ...economyState, knownRecipes: seeded };
-            await setDoc(ecoUserRef(), { knownRecipes: seeded }, { merge: true });
+            if (!obvIsFrozen()) {   // com o app congelado (5h), a migração fica para o próximo login
+                const seeded = seedKnownRecipesFromState(economyState);
+                economyState = { ...economyState, knownRecipes: seeded };
+                await setDoc(ecoUserRef(), { knownRecipes: seeded }, { merge: true });
+            }
         }
     } catch (err) {
         console.warn('Economia indisponível (verifique as regras do Firestore):', err?.message);
-        economyState = normalizeEconomy({});
+        try { const snap = await getDoc(ecoUserRef()); economyState = normalizeEconomy(snap.exists() ? snap.data() : {}); }   // a escrita falhou, mas a leitura pode ter dado certo
+        catch { economyState = normalizeEconomy({}); }
     }
+    await obvPauseSettle();   // 5h (Pausa): uma pausa que eu não vivi não conta nos meus tempos
     refreshEconomyUI();
     startEconomyTicker();
 }
 
 async function saveEconomy(patch) {
     if (!currentUser || !economyState) return;
+    if (obvIsFrozen()) return;   // 5h (Pausa): o app está congelado; os tempos são acertados quando a pausa acabar
     economyState = { ...economyState, ...patch };
     try {
         await setDoc(ecoUserRef(), patch, { merge: true });
@@ -2622,7 +2628,7 @@ function refreshEconomyUI() {
 function startEconomyTicker() {
     stopEconomyTicker();
     economyTicker = setInterval(() => {
-        if (!currentUser || !economyState) return;
+        if (!currentUser || !economyState || obvIsFrozen()) return;
         renderEcoBalances();
         const income = $('#construction-income');
         if (income) income.textContent = `${incomeRate()} gold/min · acumulado: ${fmtGold(pendingGain())}`;
@@ -7907,7 +7913,7 @@ const obvAppOpen = () => $('#app-oblivion')?.classList.contains('active') === tr
 let obvRegistryUnsub = null;
 const obvMarkIsOpen = () => false;   // 1h: existe uma marca temporal aberta? (resolvido na etapa 6)
 
-const obvUI = { selected: 12, dragging: false, popupHour: null, popTarget: '', popInv: null, lastTarget: {}, users: null, tick: null, ticking: false, fresh: true, sig: '', eyes: [], shared: [], keys: [], myChannels: [], channels: [], inboxReady: false, inboxTimer: null, openChan: null, openEyes: null, chanEnding: null };
+const obvUI = { selected: 12, dragging: false, popupHour: null, popTarget: '', popInv: null, popData: null, lastTarget: {}, users: null, tick: null, ticking: false, fresh: true, sig: '', eyes: [], shared: [], keys: [], myChannels: [], channels: [], inboxReady: false, inboxTimer: null, openChan: null, openEyes: null, chanEnding: null };
 
 let oblivionQueue = Promise.resolve();
 function oblivionLock(fn) {
@@ -7928,6 +7934,7 @@ function oblivionBootstrap() {
     return oblivionLock(async () => {
         if (!OBV || !currentUser) return;
         obvWatchInbox();
+        obvWatchPause();
         obvWatchRegistry();
         if (obvRegistry === undefined) {   // primeira leitura agora (o resto chega pelo ouvinte)
             try { const snap = await getDoc(obvRegistryRef()); obvRegistry = snap.exists() ? (snap.data() || {}) : null; }
@@ -8076,7 +8083,9 @@ async function oblivionLoadUsers(force = false) {
 /* ---------- as 12 horas: o que cada uma faz ---------- */
 const OBV_HANDLERS = {
     2: obvDoOlhos,
+    5: obvDoPausa,
     7: obvDoPirataria,
+    8: obvDoTeletransporte,
     11: obvDoComunicacao,
     12: obvDoRejuvenescer
 };
@@ -8315,7 +8324,315 @@ async function obvChanEnd(id) {
     catch (err) { showToast(err?.message || 'Não consegui desfazer.', 'error'); }
     finally { obvUI.chanEnding = null; }
 }
-/* Ao perder o Relógio (entrega ou 60 anos): encerra os olhos e desfaz os espaços. */
+/* ---------- 8h: Teletransporte ---------- */
+const AUTHOR_KEYS = ['userId', 'authorName', 'authorAvatar', 'authorCosmetics', 'authorCosmetic'];
+/* Como o autor aparece nos posts e nas mensagens de uma conta. */
+function obvAuthorFields(uid, u = {}) {
+    const map = u.equippedCosmetics && typeof u.equippedCosmetics === 'object' ? u.equippedCosmetics : {};
+    const all = {};
+    for (const cat of EQUIP_SLOT_ORDER) { const c = map[cat] ? ECO?.COSMETIC_BY_ID?.[map[cat]] : null; if (c) all[cat] = cosSummary(c); }
+    return {
+        userId: uid,
+        authorName: String(u.name || 'Usuário').slice(0, 60),
+        authorAvatar: u.avatarUrl || '',
+        authorCosmetics: Object.keys(all).length ? all : null,
+        authorCosmetic: EQUIP_SLOT_ORDER.map((k) => all[k]).find(Boolean) || null
+    };
+}
+/* Move gold e itens de uma conta para outra (8h e 5h). Os dois lados são lidos
+   na mesma transação: se a origem não tiver o que foi pedido, nada se move. */
+async function obvTransfer(fromUid, toUid, gold, picks, maxItems = 0) {
+    if (!fromUid || !toUid || fromUid === toUid) throw new Error('Escolha duas contas diferentes.');
+    const fromRef = doc(db, 'users', fromUid);
+    const toRef = doc(db, 'users', toUid);
+    let moved = null;
+    await runTransaction(db, async (tx) => {
+        const f = (await tx.get(fromRef)).data() || {};
+        const t = (await tx.get(toRef)).data() || {};
+        const plan = OBV.planTransfer({ gold: f.gold, inv: f.inv }, { gold: t.gold, inv: t.inv }, gold, picks, { maxItems });
+        if (!plan.ok) throw new Error(plan.text);
+        tx.set(fromRef, { gold: plan.from.gold, inv: plan.from.inv }, { merge: true });
+        tx.set(toRef, { gold: plan.to.gold, inv: plan.to.inv }, { merge: true });
+        moved = plan;
+    });
+    if (fromUid === currentUser.uid || toUid === currentUser.uid) await reloadEconomyFromServer();
+    return moved;
+}
+/* Depois que mensagens entram ou saem de uma conversa privada, o resumo
+   (dms/{sala}) precisa refletir a última mensagem que sobrou. */
+async function obvDmRefresh(room) {
+    const latest = await getDocs(query(collection(db, room), orderBy('timestamp', 'desc'), limit(1)));
+    const ref = doc(db, 'dms', room);
+    if (latest.empty) { await deleteDoc(ref); return; }
+    const m = latest.docs[0].data() || {};
+    await setDoc(ref, {
+        members: room.replace(/^dm_/, '').split('_').slice(0, 2),
+        lastText: m.text || '',
+        lastSenderId: m.userId || '',
+        lastSenderName: m.authorName || '',
+        updatedAt: m.timestamp || serverTimestamp()
+    }, { merge: true });
+}
+/* Uma mensagem privada muda de autor e de sala: sai da conversa da origem e
+   entra na conversa entre o destino e o outro lado. Se o destino já era o
+   outro lado, não há para onde levar: fica onde está. */
+async function obvMoveDm(fromUid, room, id, destUid, author) {
+    const other = room.replace(/^dm_/, '').split('_').slice(0, 2).find((m) => m !== fromUid);
+    if (!other || other === destUid) return null;
+    const snap = await getDoc(doc(db, room, id));
+    if (!snap.exists() || (snap.data() || {}).userId !== fromUid) return null;   // já não é da origem
+    const pair = [destUid, other].sort();
+    const destRoom = `dm_${pair.join('_')}`;
+    const data = { ...(snap.data() || {}), ...author };
+    await setDoc(doc(db, 'dms', destRoom), { members: pair }, { merge: true });
+    await setDoc(doc(collection(db, destRoom)), data);
+    await deleteDoc(doc(db, room, id));
+    return { from: room, to: destRoom };
+}
+/* O que a conta de origem tem para escolher: gold, baú, posts e mensagens. */
+async function obvLoadOriginData(uid) {
+    obvUI.popData = null;
+    if (!uid) return;
+    try {
+        const [uSnap, posts, globals, groups, roomsSnap] = await Promise.all([
+            getDoc(doc(db, 'users', uid)),
+            obvLatestByUser('posts', uid, OBV.TELEPORT_POSTS_MAX),
+            obvLatestByUser('chats_global', uid, OBV.TELEPORT_MSGS_MAX),
+            obvLatestByUser('chats_groups', uid, OBV.TELEPORT_MSGS_MAX),
+            getDocs(query(collection(db, 'dms'), where('members', 'array-contains', uid), limit(20)))
+        ]);
+        const u = uSnap.exists() ? (uSnap.data() || {}) : {};
+        const dms = await Promise.all(roomsSnap.docs.map((r) => obvLatestByUser(r.id, uid, OBV.TELEPORT_DM_MAX).then((docs) => docs.map((d) => ({ col: r.id, id: d.id, ...(d.data() || {}) })), () => [])));
+        if (obvUI.popTarget !== uid) return;   // a origem mudou enquanto carregava
+        const line = (x, where) => { let txt = ''; try { txt = decrypt(x.text || ''); } catch { txt = ''; } return { where, at: x.timestamp, text: txt }; };
+        obvUI.popData = {
+            gold: Math.max(0, Math.floor(Number(u.gold) || 0)),
+            inv: u.inv && typeof u.inv === 'object' ? u.inv : {},
+            posts: posts.map((d) => { const p = d.data() || {}; return { id: d.id, at: p.timestamp, text: p.text || '' }; }),
+            msgs: [...globals.map((d) => ({ col: 'chats_global', id: d.id, ...line(d.data() || {}, 'global') })), ...groups.map((d) => ({ col: 'chats_groups', id: d.id, ...line(d.data() || {}, 'grupo') })), ...dms.flat().map((x) => ({ col: x.col, id: x.id, ...line(x, 'privada') }))]
+        };
+    } catch (err) {
+        console.warn('Relógio: conta indisponível', err?.message);
+        obvUI.popData = { gold: 0, inv: {}, posts: [], msgs: [], failed: true };
+    }
+}
+async function obvDoTeletransporte(sel) {
+    const origin = sel.userUid || '';
+    const dest = sel.userUid2 || '';
+    const o = (obvUI.users || []).find((u) => u.uid === origin);
+    if (!o) return { ok: false, text: 'Escolha a conta de origem.' };
+    if (!dest) return { ok: false, text: 'Escolha a conta de destino.' };
+    if (dest === origin) return { ok: false, text: 'A origem e o destino precisam ser contas diferentes.' };
+    const gold = Math.floor(Number(sel.gold) || 0);
+    const picks = Array.isArray(sel.picks) ? sel.picks : [];
+    const postIds = [...new Set(sel.posts || [])].slice(0, OBV.TELEPORT_POSTS_MAX);
+    const msgs = (sel.msgs || []).slice(0, OBV.TELEPORT_MSGS_MAX);
+    if (gold <= 0 && !picks.length && !postIds.length && !msgs.length) return { ok: false, text: 'Escolha o que levar: gold, itens, posts ou mensagens.' };
+    const destSnap = await getDoc(doc(db, 'users', dest));
+    if (!destSnap.exists()) return { ok: false, text: 'Não achei a conta de destino.' };
+    const author = obvAuthorFields(dest, destSnap.data() || {});
+    const parts = [];
+    let movedPosts = 0;
+    let movedMsgs = 0;
+    let stayed = 0;
+    let firstErr = null;
+    if (gold > 0 || picks.length) {   // se a origem não tiver o que foi pedido, nada se move
+        const plan = await obvTransfer(origin, dest, gold, picks);
+        if (plan.gold) parts.push(fmtGold(plan.gold));
+        if (plan.items.length) parts.push(`${plan.items.length} ite${plan.items.length > 1 ? 'ns' : 'm'}`);
+    }
+    for (const id of postIds) {
+        try {
+            const s = await getDoc(doc(db, 'posts', id));
+            if (!s.exists() || (s.data() || {}).userId !== origin) continue;   // já não é da origem
+            await updateDoc(doc(db, 'posts', id), author);
+            movedPosts++;
+        } catch (err) { firstErr = firstErr || err; }
+    }
+    if (movedPosts) parts.push(`${movedPosts} post${movedPosts > 1 ? 's' : ''}`);
+    const rooms = new Set();
+    for (const raw of msgs) {
+        const [col, id] = String(raw).split('|');
+        if (!col || !id) continue;
+        try {
+            if (col.startsWith('dm_')) {
+                const r = await obvMoveDm(origin, col, id, dest, author);
+                if (r) { rooms.add(r.from); rooms.add(r.to); movedMsgs++; } else stayed++;
+            } else if (col === 'chats_global' || col === 'chats_groups') {
+                const s = await getDoc(doc(db, col, id));
+                if (!s.exists() || (s.data() || {}).userId !== origin) continue;
+                await updateDoc(doc(db, col, id), author);
+                movedMsgs++;
+            }
+        } catch (err) { firstErr = firstErr || err; }
+    }
+    for (const room of rooms) { try { await obvDmRefresh(room); } catch (err) { firstErr = firstErr || err; } }
+    if (movedMsgs) parts.push(`${movedMsgs} mensage${movedMsgs > 1 ? 'ns' : 'm'}`);
+    if (!parts.length) return { ok: false, text: firstErr ? (firestorePermissionMsg(firstErr) || 'Não consegui mover nada.') : 'Não havia nada para mover.' };
+    const destName = dest === currentUser.uid ? 'você' : (String((destSnap.data() || {}).name || '') || 'outra conta');
+    const tail = stayed ? ` ${stayed} mensagem${stayed > 1 ? 'ns' : ''} privada${stayed > 1 ? 's' : ''} ficou${stayed > 1 ? 'ram' : ''} onde estava.` : '';
+    return { ok: true, text: `🌀 Teletransporte de ${o.name} para ${destName}: ${parts.join(', ')}.${tail}` };
+}
+
+/* ---------- 5h: Pausa ---------- */
+const obvPauseRef = () => doc(db, 'oblivion_pause', 'current');
+const obvPauseLive = (p, now = Date.now()) => !!p && obvMs(p.untilMs) > now;
+function obvIsFrozen() { return !!obvUI.frozen; }   // (declaração de função: precisa existir antes do bloco da economia)
+const obvFmtClock = (ms) => { const s = Math.max(0, Math.ceil(ms / 1000)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
+let obvPauseUnsub = null;
+async function obvDoPausa() {
+    if (obvPauseLive(obvUI.pause)) return { ok: false, text: 'A pausa já está valendo.' };
+    const now = Date.now();
+    const data = { holder: currentUser.uid, holderName: currentUserProfile?.name || '', startedAt: now, untilMs: now + OBV.PAUSE_MS };
+    await setDoc(obvPauseRef(), data);
+    obvUI.pause = data;
+    return { ok: true, text: '⏸️ Pausa: por 5 min o app congela para todo mundo, menos para você. Transfira pelo painel.' };
+}
+/* Todo mundo escuta a pausa: quem não é o portador congela na hora. */
+function obvWatchPause() {
+    if (!OBV || !currentUser || obvPauseUnsub) return;
+    const quiet = (err) => console.info('Relógio: pausa indisponível (regras v6.2.0 publicadas?)', err?.message || '');
+    try { obvPauseUnsub = onSnapshot(obvPauseRef(), (s) => obvOnPause(s.exists() ? (s.data() || {}) : null), quiet); }
+    catch (err) { quiet(err); }
+}
+function obvUnwatchPause() {
+    if (obvPauseUnsub) { try { obvPauseUnsub(); } catch { /* segue */ } obvPauseUnsub = null; }
+    obvOnPause(null, true);
+}
+function obvOnPause(p, silent = false) {
+    const uid = currentUser?.uid;
+    const mine = !!p && p.holder === uid;
+    const live = obvPauseLive(p);
+    obvUI.pause = live ? p : null;
+    const over = $('#obv-freeze');
+    const chip = $('#obv-pause-chip');
+    if (live && !mine) {
+        if (!obvUI.frozen) {
+            obvUI.frozen = { startedAt: obvMs(p.startedAt), untilMs: obvMs(p.untilMs) };
+            stopEconomyTicker();
+            void obvPauseResume(p);   // o que já passou da pausa não conta (em memória; nada é escrito agora)
+            if (over) over.hidden = false;
+            document.body.classList.add('obv-frozen');
+            if (!obvUI.freezeTimer) obvUI.freezeTimer = setInterval(obvPauseTickOnce, 1000);
+        }
+        obvPauseTickOnce();
+        return;
+    }
+    let ended = p && !mine ? p : null;
+    if (obvUI.frozen) {   // a pausa acabou para mim
+        ended = ended || { startedAt: obvUI.frozen.startedAt, untilMs: obvUI.frozen.untilMs, holder: '' };
+        obvUI.frozen = null;
+        if (obvUI.freezeTimer) { clearInterval(obvUI.freezeTimer); obvUI.freezeTimer = null; }
+        if (over) over.hidden = true;
+        document.body.classList.remove('obv-frozen');
+        if (economyState) startEconomyTicker();
+        if (!silent) showToast('O app voltou.', 'info', 4000);
+    }
+    if (chip) chip.hidden = !(live && mine);
+    if (live && mine) obvPauseTickOnce();
+    if (!silent && ended && economyState) void obvPauseResume(ended);   // os meus tempos andaram
+    if (uid && obvIsHolder() && obvAppOpen()) renderOblivionPanels();
+}
+/* Uma vez por segundo: o tempo que falta na tela congelada e no selo do portador. */
+function obvPauseTickOnce() {
+    const p = obvUI.pause;
+    const now = Date.now();
+    if (obvUI.frozen) {
+        const left = obvUI.frozen.untilMs - now;
+        if (left <= 0) { obvOnPause(p); return; }
+        const el = $('#obv-freeze-left');
+        if (el) el.textContent = obvFmtClock(left);
+        return;
+    }
+    if (!obvPauseLive(p, now)) { if (p) obvOnPause(p); return; }   // acabou: esconde o selo e atualiza o painel
+    if (p.holder === currentUser?.uid) {
+        const txt = obvFmtClock(p.untilMs - now);
+        const a = $('#obv-pause-left');
+        if (a) a.textContent = txt;
+        const b = $('#obv-pause-chip-left');
+        if (b) b.textContent = txt;
+    }
+}
+/* A pausa acabou: o que estava contando (trabalho, coleta, plantações, fornalha)
+   continua de onde parou. Vale uma vez por pausa — inclusive para quem só
+   abriu o app depois. */
+async function obvPauseResume(p) {
+    if (!currentUser || !economyState || !p || p.holder === currentUser.uid) return;
+    const from = Math.max(obvMs(p.startedAt), Number(economyState.pauseApplied) || 0);   // o que já foi descontado não conta de novo
+    const untilMs = Math.min(obvMs(p.untilMs), Date.now());
+    if (!(untilMs > from)) return;
+    const s = OBV.shiftTimers(economyState, from, untilMs, { growMs: (plot) => farmGrowMsNow(plot.crop), collectCapMs: COLLECT_CAP_MINUTES * 60000 });
+    await saveEconomy({ lastCollectAt: s.lastCollectAt, staminaAt: s.staminaAt, jobCd: s.jobCd, gatherCd: s.gatherCd, farm: s.farm, oven: s.oven, buffs: s.buffs, pauseApplied: untilMs });
+}
+/* Na carga da conta: se houve uma pausa que eu não vivi (app fechado), ela é
+   descontada dos meus tempos antes de qualquer conta. */
+async function obvPauseSettle() {
+    if (!currentUser || !economyState) return;
+    let p = obvUI.pause;
+    if (!p) {
+        try { const snap = await getDoc(obvPauseRef()); p = snap.exists() ? (snap.data() || {}) : null; }
+        catch { return; }   // regras v6.2.0 ainda não publicadas
+    }
+    if (p && !obvPauseLive(p)) await obvPauseResume(p);
+}
+/* Painel do portador durante a pausa: tirar e colocar gold e itens entre contas. */
+let obvPzFrom = '';
+const obvPzSay = (t, ok = false) => { const el = $('#obv-pz-msg'); if (el) { el.textContent = t; el.hidden = !t; el.className = ok ? 'obv-pop-note' : 'obv-pop-warn'; } };
+async function obvPauseOpen() {
+    const p = obvUI.pause;
+    if (!obvIsHolder() || !obvPauseLive(p) || p.holder !== currentUser.uid) { showToast('A pausa já acabou.', 'info'); return; }
+    await oblivionLoadUsers(true);
+    const opts = [{ uid: currentUser.uid, name: 'Eu' }, ...(obvUI.users || [])];
+    const fill = (id, cur) => { const el = $(id); if (el) el.innerHTML = opts.map((u) => `<option value="${escapeHtml(u.uid)}"${u.uid === cur ? ' selected' : ''}>${escapeHtml(u.name)}</option>`).join(''); };
+    obvPzFrom = opts.some((u) => u.uid === obvPzFrom) ? obvPzFrom : currentUser.uid;
+    fill('#obv-pz-from', obvPzFrom);
+    fill('#obv-pz-to', currentUser.uid);
+    const g = $('#obv-pz-gold');
+    if (g) g.value = '0';
+    obvPzSay('');
+    openModal('obv-pause-modal');
+    await obvPauseLoadFrom();
+}
+async function obvPauseLoadFrom() {
+    const from = $('#obv-pz-from')?.value || '';
+    const box = $('#obv-pz-items');
+    const info = $('#obv-pz-info');
+    obvPzFrom = from;
+    if (box) box.innerHTML = '<p class="obv-line">Carregando o baú…</p>';
+    let u = {};
+    try { const s = await getDoc(doc(db, 'users', from)); u = s.exists() ? (s.data() || {}) : {}; } catch { /* segue */ }
+    if (obvPzFrom !== from) return;   // trocou de conta enquanto carregava
+    const inv = u.inv && typeof u.inv === 'object' ? u.inv : {};
+    const items = ECO ? ECO.ALL_MATERIALS.filter((m) => (inv[m.id] || 0) > 0 && !OBV.isUnique(m.id) && !m.unique) : [];
+    const gold = Math.max(0, Math.floor(Number(u.gold) || 0));
+    if (info) info.textContent = `${from === currentUser.uid ? 'Você' : (u.name || 'Essa conta')} tem ${fmtGold(gold)}.`;
+    const g = $('#obv-pz-gold');
+    if (g) g.max = String(gold);
+    if (box) box.innerHTML = items.length
+        ? items.map((m) => `<label class="obv-pick"><span>${m.emoji} ${escapeHtml(m.name)} <small>(tem ${inv[m.id]})</small></span><input type="number" min="0" max="${inv[m.id]}" value="0" inputmode="numeric" data-obv-pick="${escapeHtml(m.id)}"></label>`).join('')
+        : '<p class="obv-line">Baú vazio (ou só com itens únicos).</p>';
+}
+async function obvPauseTransfer() {
+    const p = obvUI.pause;
+    if (!obvIsHolder() || !obvPauseLive(p) || p.holder !== currentUser.uid) { showToast('A pausa já acabou.', 'info'); return; }
+    const from = $('#obv-pz-from')?.value || '';
+    const to = $('#obv-pz-to')?.value || '';
+    const gold = Math.floor(Number($('#obv-pz-gold')?.value) || 0);
+    const picks = $$('#obv-pz-items [data-obv-pick]').map((el) => ({ id: el.dataset.obvPick, qty: Math.floor(Number(el.value) || 0) })).filter((x) => x.qty > 0);
+    if (from === to) { obvPzSay('Escolha duas contas diferentes.'); return; }
+    try {
+        const plan = await obvTransfer(from, to, gold, picks);
+        const name = (uid) => (uid === currentUser.uid ? 'você' : ((obvUI.users || []).find((u) => u.uid === uid)?.name || 'alguém'));
+        const parts = [];
+        if (plan.gold) parts.push(fmtGold(plan.gold));
+        if (plan.items.length) parts.push(`${plan.items.length} ite${plan.items.length > 1 ? 'ns' : 'm'}`);
+        obvPzSay(`Transferido de ${name(from)} para ${name(to)}: ${parts.join(', ')}.`, true);
+        const g = $('#obv-pz-gold');
+        if (g) g.value = '0';
+        await obvPauseLoadFrom();
+    } catch (err) { obvPzSay(err?.message || 'Não consegui transferir.'); }
+}
+/* Ao perder o Relógio (entrega ou 60 anos): encerra os olhos, desfaz os espaços e encerra a pausa. */
 async function obvCleanupPowers() {
     if (!currentUser) return;
     try {
@@ -8326,6 +8643,7 @@ async function obvCleanupPowers() {
         const keys = await getDocs(query(collection(db, 'oblivion_channel_keys'), where('holder', '==', currentUser.uid)));
         for (const k of keys.docs) await obvChanWipe(k.id);
     } catch (err) { console.warn('Relógio: não consegui desfazer os espaços', err?.message); }
+    try { if (obvIsHolder()) await deleteDoc(obvPauseRef()); } catch (err) { console.warn('Relógio: não consegui encerrar a pausa', err?.message); }
 }
 
 /* ---------- o que chega para quem NÃO é o portador: espaço reservado e olhar compartilhado ---------- */
@@ -8351,6 +8669,8 @@ function obvUnwatchInbox() {
     obvUI.eyes = []; obvUI.shared = []; obvUI.keys = []; obvUI.myChannels = []; obvUI.channels = []; obvUI.inboxReady = false; obvUI.openEyes = null;
     obvChanCloseModal();
     closeModal('obv-eyes-modal');
+    closeModal('obv-pause-modal');
+    obvUnwatchPause();
     obvRenderInbox();
 }
 function obvOnChannels(s) {
@@ -8469,6 +8789,7 @@ async function oblivionTickOnce() {
     if (aged > 0 || s.energy !== before) await oblivionSave(s);
     if (aged > 0) obvAgeAlerts(s, prevAge);
     if (s.age >= OBV.AGE_LIMIT) { await oblivionExpire(); return; }
+    obvPauseTickOnce();
     if (obvAppOpen()) { renderOblivionStatus(); oblivionRenderHands(); }
 }
 function obvAgeAlerts(s, prevAge) {
@@ -8505,6 +8826,7 @@ function renderOblivionStatus(force = false) {
 function obvActiveHTML() {
     const rows = [];
     for (const e of obvEyesMine()) rows.push(`<div class="obv-row"><div class="obv-row-main"><strong>👁️ Olhos em você — ${escapeHtml(e.targetName || 'alguém')}</strong><small>até ${escapeHtml(obvFmtTime(e.untilMs))}${e.companion ? ` · com ${escapeHtml(e.companionName || 'alguém')}` : ' · só você'}</small></div><button class="chip-btn" data-obv-eyes-open="${escapeHtml(e.target)}">Ver</button><button class="chip-btn" data-obv-eyes-end="${escapeHtml(e.target)}">Encerrar</button></div>`);
+    if (obvPauseLive(obvUI.pause) && obvUI.pause.holder === currentUser.uid) rows.push(`<div class="obv-row"><div class="obv-row-main"><strong>⏸️ Pausa</strong><small>o app está congelado para os outros · acaba em <span id="obv-pause-left">${obvFmtClock(obvUI.pause.untilMs - Date.now())}</span></small></div><button class="chip-btn" data-obv-pause-open>Transferir</button></div>`);
     for (const c of obvUI.myChannels || []) rows.push(`<div class="obv-row"><div class="obv-row-main"><strong>💬 Comunicação — ${escapeHtml(c.targetName)}</strong><small>espaço reservado</small></div><button class="chip-btn" data-obv-chan-open="${escapeHtml(c.id)}">Abrir</button><button class="chip-btn" data-obv-chan-end="${escapeHtml(c.id)}">Desfazer</button></div>`);
     return rows.length ? `<h3 class="eco-h3">Ativos agora</h3>${rows.join('')}` : '';
 }
@@ -8578,6 +8900,26 @@ function obvExtraOptions(hour) {
         return `<div class="obv-picks">${items.map((m) => `<label class="obv-pick"><span>${m.emoji} ${escapeHtml(m.name)} <small>(tem ${obvUI.popInv[m.id]})</small></span><input type="number" min="0" max="${obvUI.popInv[m.id]}" value="0" inputmode="numeric" data-obv-pick="${escapeHtml(m.id)}"></label>`).join('')}</div><p class="obv-pop-note" id="obv-pick-count"></p>` + note('Até 3 itens. A quantidade é por sua conta. Ela não fica sabendo.');
     }
     if (hour === 11) return `<label class="obv-label">Primeira mensagem (opcional)<textarea id="obv-first-text" class="obv-textarea" maxlength="${OBV.CHANNEL_TEXT_MAX}" rows="2" placeholder="Escreva…"></textarea></label>` + note('Ela não sabe quem você é. Ao desfazer, tudo é apagado para os dois.');
+    if (hour === 5) {
+        if (obvPauseLive(obvUI.pause)) return '<p class="obv-pop-warn">A pausa já está valendo.</p>';
+        return note('Por 5 min o app congela para todo mundo, menos para você. Enquanto isso, transfira gold e itens entre as contas pelo painel "Ativos agora". Ninguém fica sabendo quem foi.');
+    }
+    if (hour === 8) {
+        if (!obvUI.popTarget) return note('Escolha a conta de origem.');
+        const d = obvUI.popData;
+        if (!d) return note('Carregando a conta…');
+        if (d.failed) return '<p class="obv-pop-warn">Não consegui ler essa conta (regras v6.2.0 publicadas?).</p>';
+        const dests = [{ uid: currentUser.uid, name: 'Eu' }, ...users.filter((u) => u.uid !== obvUI.popTarget)];
+        const items = ECO ? ECO.ALL_MATERIALS.filter((m) => (d.inv[m.id] || 0) > 0 && !OBV.isUnique(m.id) && !m.unique) : [];
+        const list = (title, rows) => `<h4 class="obv-h4">${title}</h4>${rows.length ? `<div class="obv-tp-list">${rows.join('')}</div>` : '<p class="obv-pop-note">Nada por aqui.</p>'}`;
+        const posts = d.posts.map((p) => `<label class="obv-check"><input type="checkbox" data-obv-tp-post="${escapeHtml(p.id)}"><span><b>${escapeHtml(obvWhen(p.at))}</b> — ${escapeHtml(obvCut(p.text, 90))}</span></label>`);
+        const msgs = d.msgs.map((m) => `<label class="obv-check"><input type="checkbox" data-obv-tp-msg="${escapeHtml(`${m.col}|${m.id}`)}"><span><b>${escapeHtml(obvWhen(m.at))}</b> <small>${escapeHtml(m.where)}</small> — ${escapeHtml(obvCut(m.text, 90))}</span></label>`);
+        return `<label class="obv-label">Para onde<select class="obv-select" id="obv-user2">${dests.map((u) => `<option value="${escapeHtml(u.uid)}">${escapeHtml(u.name)}</option>`).join('')}</select></label>`
+            + `<label class="obv-label">Gold <small>(a origem tem ${escapeHtml(fmtGold(d.gold))})</small><input type="number" id="obv-tp-gold" class="obv-number" min="0" max="${d.gold}" value="0" inputmode="numeric"></label>`
+            + (items.length ? `<div class="obv-picks">${items.map((m) => `<label class="obv-pick"><span>${m.emoji} ${escapeHtml(m.name)} <small>(tem ${d.inv[m.id]})</small></span><input type="number" min="0" max="${d.inv[m.id]}" value="0" inputmode="numeric" data-obv-pick="${escapeHtml(m.id)}"></label>`).join('')}</div>` : '<p class="obv-pop-note">Baú vazio (ou só com itens únicos).</p>')
+            + list(`Posts (${posts.length})`, posts) + list(`Mensagens (${msgs.length})`, msgs)
+            + '<p class="obv-pop-note" id="obv-pick-count"></p>' + note('O que for escolhido muda de dono e some da origem. Ela não fica sabendo.');
+    }
     return '';
 }
 function obvReadSelection() {
@@ -8586,7 +8928,10 @@ function obvReadSelection() {
         userUid: v('#obv-user') || '',
         userUid2: v('#obv-user2') || '',
         text: v('#obv-first-text') || '',
-        picks: $$('[data-obv-pick]').map((el) => ({ id: el.dataset.obvPick, qty: Math.floor(Number(el.value) || 0) })).filter((p) => p.qty > 0)
+        picks: $$('[data-obv-pick]').map((el) => ({ id: el.dataset.obvPick, qty: Math.floor(Number(el.value) || 0) })).filter((p) => p.qty > 0),
+        gold: Math.floor(Number(v('#obv-tp-gold')) || 0),
+        posts: $$('[data-obv-tp-post]:checked').map((el) => el.dataset.obvTpPost),
+        msgs: $$('[data-obv-tp-msg]:checked').map((el) => el.dataset.obvTpMsg)
     };
 }
 async function obvLoadTargetInv(uid) {
@@ -8597,6 +8942,21 @@ async function obvLoadTargetInv(uid) {
         const inv = s.exists() ? s.data()?.inv : null;
         obvUI.popInv = inv && typeof inv === 'object' ? inv : {};
     } catch (err) { console.warn('Relógio: baú indisponível', err?.message); obvUI.popInv = {}; }
+}
+function obvBindTeleport() {
+    const ok = $('#obv-pop-ok');
+    const count = $('#obv-pick-count');
+    const update = () => {
+        const gold = Math.floor(Number($('#obv-tp-gold')?.value) || 0);
+        const items = $$('[data-obv-pick]').filter((el) => Math.floor(Number(el.value) || 0) > 0).length;
+        const posts = $$('[data-obv-tp-post]:checked').length;
+        const msgs = $$('[data-obv-tp-msg]:checked').length;
+        const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+        if (count) count.textContent = `${fmtGold(gold)} · ${plural(items, 'item', 'itens')} · ${plural(posts, 'post', 'posts')} · ${plural(msgs, 'mensagem', 'mensagens')}.`;
+        if (ok) ok.disabled = gold <= 0 && !items && !posts && !msgs;
+    };
+    $$('#obv-pop-options input').forEach((el) => el.addEventListener('input', update));
+    update();
 }
 function obvBindPicks() {
     const ok = $('#obv-pop-ok');
@@ -8611,14 +8971,16 @@ function obvBindPicks() {
 }
 async function obvRenderOptions(hour) {
     if (hour === 7) await obvLoadTargetInv(obvUI.popTarget);
+    if (hour === 8) await obvLoadOriginData(obvUI.popTarget);
     const box = $('#obv-pop-options');
-    if (box) box.innerHTML = obvOptionsHTML(hour);
+    if (box) { box.classList.toggle('obv-pop-scroll', hour === 8); box.innerHTML = obvOptionsHTML(hour); }
     const cost = $('#obv-pop-cost');
     if (cost) cost.textContent = obvCostLine(hour);
     const ok = $('#obv-pop-ok');
     if (ok) ok.disabled = !OBV_HANDLERS[hour];
     $('#obv-user')?.addEventListener('change', (e) => { obvUI.popTarget = e.target.value; void obvRenderOptions(hour); });
     if (hour === 7 && obvUI.popTarget && obvUI.popInv) obvBindPicks();
+    if (hour === 8 && obvUI.popTarget && obvUI.popData) obvBindTeleport();
 }
 async function openOblivionPopup(hour) {
     const s = oblivionNow();
@@ -8627,6 +8989,7 @@ async function openOblivionPopup(hour) {
     obvUI.popupHour = hour;
     obvUI.popTarget = obvUI.lastTarget[hour] || '';
     obvUI.popInv = null;
+    obvUI.popData = null;
     await oblivionLoadUsers();
     const title = $('#obv-pop-title');
     if (title) title.textContent = `${hour}h — ${mech.name}`;
@@ -8650,7 +9013,10 @@ document.addEventListener('click', (e) => {
     const chanEndBtn = t.closest?.('[data-obv-chan-end]');
     if (chanEndBtn) { void obvChanEnd(chanEndBtn.dataset.obvChanEnd); return; }
     if (t.closest?.('[data-close-modal="obv-chan-modal"]')) obvChanCloseModal();
+    if (t.closest?.('[data-obv-pause-open]')) { void obvPauseOpen(); return; }
 });
+$('#obv-pz-from')?.addEventListener('change', () => { void obvPauseLoadFrom(); });
+$('#obv-pz-go')?.addEventListener('click', () => { void obvPauseTransfer(); });
 $('#obv-chan-send')?.addEventListener('click', () => { void obvChanSend(); });
 $('#obv-chan-text')?.addEventListener('keydown', (e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); void obvChanSend(); } });
 $('#obv-pop-ok')?.addEventListener('click', () => {

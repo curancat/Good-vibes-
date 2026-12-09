@@ -1,8 +1,11 @@
-/* Probe v14 (v11.0.0 · etapa 2) — RELÓGIO DE BOLSO: a base + 2h, 7h e 11h
+/* Probe v15 (v11.0.0 · etapa 3) — RELÓGIO DE BOLSO: a base + 2h, 5h, 7h, 8h e 11h
    base: forja por código (conferida pelas regras), registro de unicidade, mostrador,
    energia 10 (+10 por hora), idade 20→60 (1 ano por minuto só com o app aberto),
    Rejuvenescer grátis, perda de tudo aos 60 e entrega do Relógio;
-   2h Olhos em você, 7h Pirataria, 11h Comunicação (regras v6.1.0 em miniatura).
+   2h Olhos em você, 7h Pirataria, 11h Comunicação (regras v6.1.0 em miniatura);
+   8h Teletransporte e 5h Pausa (regras v6.2.0 em miniatura: o portador move
+   gold, itens, posts e mensagens entre contas; com a pausa, os outros não
+   escrevem e os tempos deles param).
 
    O código do dono NÃO fica no repositório. Para testar a forja com o código
    certo, o probe lê de OBV_FORGE_CODE, de OBV_FORGE_CODE_FILE ou do arquivo
@@ -30,13 +33,14 @@ const hashInRules = (rules.match(/codeHash == '([0-9a-f]{64})'/) || [])[1] || ''
 // ---------- Firestore de mentira (em memória) ----------
 // Obs.: em código avaliado com eval, só declarações de FUNÇÃO ficam globais
 // (let/const ficam no escopo do eval). Por isso o teste só chama funções.
-// As regras v6.0.0 e v6.1.0 estão aqui em miniatura: leitura e escrita passam
-// pelo mesmo crivo do arquivo firestore.rules (coleções do Relógio, extrato,
-// conversas privadas e presentes).
+// As regras v6.0.0, v6.1.0 e v6.2.0 estão aqui em miniatura: leitura e escrita
+// passam pelo mesmo crivo do arquivo firestore.rules (coleções do Relógio,
+// extrato, conversas privadas, presentes, perfis, posts, chats e a pausa).
 const W = 'arma_relogio_de_bolso';
-const store = { users: {}, gifts: {}, market: {}, arena_matches: {}, oblivion_weapons: {}, posts: {}, chats_global: {}, chats_groups: {}, dms: {}, oblivion_eyes: {}, oblivion_channels: {}, oblivion_channel_keys: {} };
+const store = { users: {}, gifts: {}, market: {}, arena_matches: {}, oblivion_weapons: {}, posts: {}, chats_global: {}, chats_groups: {}, dms: {}, oblivion_eyes: {}, oblivion_channels: {}, oblivion_channel_keys: {}, oblivion_pause: {} };
 let rulesPublished = false;   // regras v6.0.0 publicadas? (sem elas, o registro não existe para o app)
 let rulesV61 = false;         // regras v6.1.0 publicadas? (Olhos em você, Comunicação)
+let rulesV62 = false;         // regras v6.2.0 publicadas? (Teletransporte, Pausa)
 const tms = (ms) => ({ toMillis: () => Date.now() + ms });
 js = js
   .replace(/import \{ initializeApp \}[^;]+;/, `const initializeApp = () => ({});`)
@@ -57,6 +61,10 @@ const deny = () => { throw new Error('Missing or insufficient permissions.'); };
 const S = () => globalThis.__store;
 const UID = () => globalThis.__uid;
 const V61 = () => globalThis.__rulesV61;
+const V62 = () => globalThis.__rulesV62;
+const pauseNow = () => S().oblivion_pause.current;
+const frozen = () => { const p = pauseNow(); return V62() && !!p && p.untilMs > Date.now() && p.holder !== UID(); };
+const FAKE_AUTHOR_KEYS = ['userId', 'authorName', 'authorAvatar', 'authorCosmetics', 'authorCosmetic'];
 const holderNow = () => (S().oblivion_weapons.arma_relogio_de_bolso || {}).holder === UID();
 const eyesOpen = (t) => { const e = S().oblivion_eyes[t]; return !!e && e.untilMs > Date.now(); };
 const eyesCompanion = (t) => { const e = S().oblivion_eyes[t]; return !!e && e.companion === UID(); };
@@ -65,6 +73,7 @@ const only = (obj, allowed) => Object.keys(obj).every((k) => allowed.includes(k)
 /* ---- leitura (regras v6.1.0) ---- */
 const canRead = (col, d, id) => {
   const uid = UID();
+  if (col === 'oblivion_pause') return V62();
   if (col.startsWith('users/') && col.endsWith('/ledger')) { const owner = col.split('/')[1]; return owner === uid || (V61() && (holderNow() || (eyesOpen(owner) && eyesCompanion(owner)))); }
   if (col === 'oblivion_eyes') return V61() && (d.holder === uid || d.companion === uid);
   if (col === 'oblivion_channels') return V61() && (d.target === uid || keyHolder(id));
@@ -81,7 +90,7 @@ const hasFilter = (q, field, value) => q.filters.some((f) => f[0] === field && f
 const queryAllowed = (q) => {
   const uid = UID();
   const col = q.col;
-  const isNew = col === 'oblivion_eyes' || col === 'oblivion_channels' || col === 'oblivion_channel_keys' || col.startsWith('oblivion_channels/');
+  const isNew = col === 'oblivion_eyes' || col === 'oblivion_channels' || col === 'oblivion_channel_keys' || col === 'oblivion_pause' || col.startsWith('oblivion_channels/');
   if (!V61()) {
     if (isNew) return false;
     if (col.startsWith('users/') && col.endsWith('/ledger')) return col.split('/')[1] === uid;
@@ -92,6 +101,7 @@ const queryAllowed = (q) => {
   if (col.startsWith('users/') && col.endsWith('/ledger')) { const owner = col.split('/')[1]; return owner === uid || holderNow() || (eyesOpen(owner) && eyesCompanion(owner)); }
   if (col.startsWith('dm_')) { if (col.includes(uid) || holderNow()) return true; const room = S().dms[col]; return !!room && room.members.some((m) => eyesOpen(m) && eyesCompanion(m)); }
   if (col === 'dms') return holderNow() || q.filters.some((f) => f[0] === 'members' && f[1] === 'array-contains' && f[2] === uid);
+  if (col === 'oblivion_pause') return V62();
   if (col === 'oblivion_eyes') return hasFilter(q, 'holder', uid) || hasFilter(q, 'companion', uid);
   if (col === 'oblivion_channels') return hasFilter(q, 'target', uid);
   if (col === 'oblivion_channel_keys') return hasFilter(q, 'holder', uid);
@@ -186,7 +196,76 @@ const checkKey = (op, ref, patch) => {
   if (op === 'create') { if (cur !== undefined || !holderNow() || patch.holder !== UID() || !only(patch, ['holder'])) deny(); return; }
   if (!cur || cur.holder !== UID() || op !== 'delete') deny();
 };
+/* ---- escrita: Teletransporte e Pausa (v6.2.0) ---- */
+const checkUser = (op, ref, patch) => {
+  const uid = UID();
+  if (op === 'update' && V62() && holderNow() && only(patch, ['gold', 'inv'])) return;   // o portador move gold e itens
+  if (ref.id !== uid) deny();
+  if (V62() && frozen()) deny();
+};
+const checkPost = (op, ref, patch) => {
+  const uid = UID();
+  const cur = S().posts[ref.id];
+  if (op === 'update') {
+    if (V62() && holderNow() && only(patch, FAKE_AUTHOR_KEYS)) return;   // o post muda de autor
+    if (!only(patch, ['likes', 'dislikes', 'enquete', 'reactions'])) deny();
+    if (V62() && frozen()) deny();
+    return;
+  }
+  if (op === 'create') {
+    if (patch.userId !== uid || typeof patch.authorName !== 'string' || typeof patch.text !== 'string' || patch.text.length > 1000) deny();
+    if (V62() && frozen()) deny();
+    return;
+  }
+  if (!cur || cur.userId !== uid) deny();
+  if (V62() && frozen()) deny();
+};
+const checkChat = (op, ref, patch) => {
+  const uid = UID();
+  if (op === 'update') { if (!(V62() && holderNow() && only(patch, FAKE_AUTHOR_KEYS))) deny(); return; }
+  if (op !== 'create') deny();
+  if (patch.userId !== uid || typeof patch.text !== 'string' || patch.text.length > 4000) deny();
+  if (V62() && frozen()) deny();
+};
+const checkDms = (op, ref, patch) => {
+  const uid = UID();
+  const cur = S().dms[ref.id];
+  const m = { ...(cur || {}), ...patch };
+  if (!Array.isArray(m.members) || m.members.length !== 2) deny();
+  const member = m.members.includes(uid);
+  if (op === 'create') { if (cur !== undefined || !(member || (V62() && holderNow()))) deny(); if (member && V62() && frozen()) deny(); return; }
+  if (!cur) deny();
+  if (V62() && holderNow()) return;
+  if (!member || (V62() && frozen())) deny();
+  if (op === 'delete') return;
+  if (JSON.stringify(m.members) !== JSON.stringify(cur.members) || m.lastSenderId !== uid) deny();
+  if (!only(patch, ['members', 'lastText', 'lastSenderId', 'lastSenderName', 'updatedAt'])) deny();
+};
+const checkDm = (op, ref, patch) => {
+  const uid = UID();
+  const room = S().dms[ref.col];
+  if (op === 'update') deny();
+  if (op === 'delete') { if (!(V62() && holderNow())) deny(); return; }
+  if (patch.userId !== uid) {   // o portador leva a mensagem para a conversa do novo autor
+    if (!(V62() && holderNow() && room && room.members.includes(patch.userId))) deny();
+    return;
+  }
+  if (!ref.col.includes(uid) || typeof patch.text !== 'string' || patch.text.length > 4000) deny();
+  if (V62() && frozen()) deny();
+};
+const checkPause = (op, ref, patch) => {
+  if (!V62() || !holderNow() || ref.id !== 'current') deny();
+  if (op === 'delete') return;
+  if (!only(patch, ['holder', 'holderName', 'startedAt', 'untilMs'])) deny();
+  if (patch.holder !== UID() || typeof patch.startedAt !== 'number' || typeof patch.untilMs !== 'number' || !(patch.untilMs > Date.now())) deny();
+};
 const checkWrite = (op, ref, patch) => {
+  if (ref.col === 'users') return checkUser(op, ref, patch);
+  if (ref.col === 'posts') return checkPost(op, ref, patch);
+  if (ref.col === 'chats_global' || ref.col === 'chats_groups') return checkChat(op, ref, patch);
+  if (ref.col === 'dms') return checkDms(op, ref, patch);
+  if (ref.col === 'oblivion_pause') return checkPause(op, ref, patch);
+  if (ref.col.startsWith('dm_')) return checkDm(op, ref, patch);
   if (ref.col === 'oblivion_weapons') return checkWeapons(op, ref, patch);
   if (ref.col === 'gifts') return op === 'create' ? checkGift(patch) : checkGiftUpdate(ref, patch);
   if (ref.col === 'oblivion_eyes') return checkEyes(op, ref, patch);
@@ -247,7 +326,7 @@ const emitAll = () => {
   }
 };
 globalThis.__emitAll = emitAll;
-globalThis.__fake = { getDoc, getDocs };
+globalThis.__fake = { getDoc, getDocs, setDoc, updateDoc, addDoc, deleteDoc };
 const onSnapshot = (q, cb, err) => {
   if (q.col === 'posts') { setTimeout(() => cb(feedSnap()), 0); return () => {}; }
   const l = { q, cb, err };
@@ -284,6 +363,7 @@ Object.defineProperty(window.document, 'visibilityState', { configurable: true, 
 window.Math.random = () => 0.5;   // determinístico
 Object.defineProperty(window, '__rulesPublished', { get: () => rulesPublished });
 Object.defineProperty(window, '__rulesV61', { get: () => rulesV61 });
+Object.defineProperty(window, '__rulesV62', { get: () => rulesV62 });
 
 try {
   window.eval(readFileSync(`${root}/js/economy-data.js`, 'utf8'));
@@ -400,7 +480,36 @@ assert.deepEqual(piracy.over.slice(0, 2), [false, 'qty'], 'Pirataria: mais do qu
 assert.deepEqual(piracy.dup.slice(0, 2), [false, 'dup'], 'Pirataria: o mesmo item duas vezes');
 assert.deepEqual(piracy.own, [true, 'ok', [{ id: 'a', qty: 2 }], { a: 12, z: 1 }], 'Pirataria: soma no que já tenho');
 assert.deepEqual(piracy.eyes, [true, false, false], 'Olhos em você: aberto até untilMs');
-console.log('✓ dados: as 12 horas, custos, energia 10 (+10/h), idade 20→60, Rejuvenescer, código da forja, Piratataria e Olhos em você');
+const transfer = ev(`(() => {
+  const O = window.GV_OBLIVION;
+  const f = { gold: 100, inv: { a: 5, b: 2, c: 1, d: 1, [O.WEAPON_ID]: 1 } };
+  const t = { gold: 7, inv: { a: 1, z: 3 } };
+  const r = (gold, picks, opts) => { const p = O.planTransfer(f, t, gold, picks, opts); return [p.ok, p.code, p.gold, p.items || [], p.from || null, p.to || null]; };
+  return {
+    ok: r(30, [{ id: 'a', qty: 2 }]), all: r(0, [{ id: 'a', qty: 5 }]), none: r(0, []), over: r(101, []), neg: r(-1, []),
+    unique: r(0, [{ id: O.WEAPON_ID, qty: 1 }]), missing: r(0, [{ id: 'zz', qty: 1 }]), tooMany: r(0, [{ id: 'b', qty: 3 }]),
+    dup: r(0, [{ id: 'a', qty: 1 }, { id: 'a', qty: 1 }]), max: r(0, [{ id: 'a', qty: 1 }, { id: 'b', qty: 1 }, { id: 'c', qty: 1 }, { id: 'd', qty: 1 }], { maxItems: 3 }),
+    pause: [O.pauseActive({ holder: 'a', untilMs: 5 }, 4, 'b'), O.pauseActive({ holder: 'a', untilMs: 5 }, 5, 'b'), O.pauseActive({ holder: 'a', untilMs: 5 }, 4, 'a'), O.pauseActive(null, 4, 'b')],
+    shift: O.shiftTimers({ lastCollectAt: 1000, staminaAt: 1000, jobCd: { j: 3000, k: 500 }, gatherCd: { g: 2500 }, farm: { plots: [{ plantedAt: 500, crop: { growSec: 10 } }, { plantedAt: 500, crop: { growSec: 1 } }, null] }, oven: [{ readyAt: 2200 }], buffs: [{ expiresAt: 4000 }, { expiresAt: 900 }] }, 2000, 3000, { growMs: (p) => p.crop.growSec * 1000, collectCapMs: 5000 }),
+    capped: O.shiftTimers({ lastCollectAt: 100 }, 2000, 3000, { collectCapMs: 500 }).lastCollectAt,
+    noSpan: O.shiftTimers({ jobCd: { j: 3000 } }, 3000, 2000).jobCd.j
+  };
+})()`);
+assert.deepEqual(transfer.ok, [true, 'ok', 30, [{ id: 'a', qty: 2 }], { gold: 70, inv: { a: 3, b: 2, c: 1, d: 1, arma_relogio_de_bolso: 1 } }, { gold: 37, inv: { a: 3, z: 3 } }], 'transferência: gold e itens saem de uma conta e entram na outra');
+assert.deepEqual([transfer.all[0], transfer.all[4].inv.a, transfer.all[5].inv.a], [true, undefined, 6], 'transferência: zera o item na origem e soma no destino');
+assert.deepEqual([transfer.none[0], transfer.none[1]], [false, 'empty'], 'transferência vazia não passa');
+assert.deepEqual([transfer.over[0], transfer.over[1]], [false, 'gold'], 'não move mais gold do que a origem tem');
+assert.deepEqual([transfer.neg[0], transfer.neg[1]], [false, 'gold'], 'valor negativo não passa');
+assert.deepEqual([transfer.unique[0], transfer.unique[1]], [false, 'unique'], 'item único não se move');
+assert.deepEqual([transfer.missing[0], transfer.missing[1]], [false, 'missing'], 'item que a origem não tem');
+assert.deepEqual([transfer.tooMany[0], transfer.tooMany[1]], [false, 'qty'], 'mais do que a origem tem');
+assert.deepEqual([transfer.dup[0], transfer.dup[1]], [false, 'dup'], 'o mesmo item duas vezes');
+assert.deepEqual([transfer.max[0], transfer.max[1]], [false, 'max'], 'limite de itens');
+assert.deepEqual(transfer.pause, [true, false, false, false], 'pausa: vale para os outros, até untilMs, nunca para quem pausou');
+assert.deepEqual(transfer.shift, { lastCollectAt: 2000, staminaAt: 2000, jobCd: { j: 4000, k: 500 }, gatherCd: { g: 3500 }, farm: { plots: [{ plantedAt: 1500, crop: { growSec: 10 } }, { plantedAt: 500, crop: { growSec: 1 } }, null] }, oven: [{ readyAt: 3200 }], buffs: [{ expiresAt: 5000 }, { expiresAt: 900 }] }, 'pausa: o que estava contando anda o tempo parado; o que já tinha acabado ou amadurecido fica');
+assert.equal(transfer.capped, 100, 'pausa: renda já no teto não perde tempo');
+assert.equal(transfer.noSpan, 3000, 'pausa: sem intervalo, nada muda');
+console.log('✓ dados: as 12 horas, custos, energia 10 (+10/h), idade 20→60, Rejuvenescer, código da forja, Pirataria, Olhos em você, Teletransporte e Pausa');
 
 // =====================================================================
 // 2) ESTÁTICO: o app e as regras têm o que precisam (e nada da v10)
@@ -414,7 +523,7 @@ assert.ok(!css.includes('#obv-penumbra') && !css.includes('.post-obv-tag') && !c
 assert.ok(js.includes("const APP_VERSION = '11.0.0'"), 'versão do app');
 const gone = ['oblivionApplyPayload', 'obvApplyHit', 'oblivionRegistryMove', 'oblivionReceiveFrom', 'obvOrderFeed', 'obvPenumbraSync', 'obvHitBannerSync', 'obvConsume', 'normalizeObvHit', 'obvShuffle', 'oblivionCheckLosses', 'obvSenderHoldsWeapon', 'obvPayloadKind', 'oblivionHasWeapon', 'obvSalePct', 'obvBalbucioNow', 'obvDoubleJobNow', 'oblivionArmedNow', 'obvClockNow', 'obvVeilAt', 'oblivionMutedNow', 'OBV.scramble', "buffValue('oblivion_luz')", 'FRAGMENTADO_MODES', 'HIT_TTL_MS', 'obvTraces', 'oblivionLoadCards'];
 assert.deepEqual(gone.filter((k) => js.includes(k)), [], 'nenhum resto da v10 no app');
-assert.ok(rules.includes('v6.1.0') && /match \/oblivion_weapons\/\{weaponId\}/.test(rules), 'regras v6.1.0: registro de unicidade');
+assert.ok(rules.includes('v6.2.0') && /match \/oblivion_weapons\/\{weaponId\}/.test(rules), 'regras v6.2.0: registro de unicidade');
 const weaponsRule = rules.slice(rules.indexOf('match /oblivion_weapons/{weaponId}'), rules.indexOf('match /inbox/{notifId}'));
 assert.equal((weaponsRule.match(/codeHash == '([0-9a-f]{64})'/g) || []).length, 2, 'regras: a forja confere o resumo do código (criar e forjar de novo)');
 assert.ok(weaponsRule.includes("resource.data.holder == ''") && weaponsRule.includes("hasOnly(['holder', 'holderName', 'forgedAt', 'codeHash'])"), 'regras: Relógio guardado pode ser forjado de novo; nada além dos 4 campos');
@@ -428,7 +537,19 @@ assert.ok(/match \/oblivion_eyes\/\{targetUid\}/.test(rules) && /match \/oblivio
 assert.ok(rules.includes('isClockHolder()') && rules.includes('eyesOpen(') && rules.includes('isChannelHolder('), 'regras: portador, olhar aberto e quem abriu o espaço');
 assert.ok(html.includes('id="obv-inbox"') && html.includes('id="obv-eyes-modal"') && html.includes('id="obv-chan-modal"'), 'HTML: recados, Olhos em você e espaço reservado');
 assert.ok(css.includes('.obv-card') && css.includes('.obv-msg') && css.includes('.obv-pick'), 'CSS da etapa 2');
-console.log('✓ estático: HTML, CSS, service worker e regras v6.1.0; nenhum resto da v10');
+assert.ok(/match \/oblivion_pause\/\{docId\}/.test(rules) && rules.includes('function frozen()'), 'regras: a pausa e a função que congela');
+const usersRule = rules.slice(rules.indexOf('match /users/{userId}'), rules.indexOf('// ---------- FEED ----------'));
+assert.ok(usersRule.includes("hasOnly(['gold', 'inv'])") && usersRule.includes('!frozen()'), 'regras: o portador move gold e itens; com a pausa, o dono não escreve');
+for (const col of ['posts', 'comments', 'loans', 'jobs', 'gifts', 'market', 'chats_global', 'chats_groups', 'cards', 'arena_matches', 'inbox']) {
+  const a = rules.indexOf(`match /${col}/`);
+  const b = rules.indexOf('match /', a + 10);
+  assert.ok(rules.slice(a, b < 0 ? undefined : b).includes('!frozen()'), `regras: com a pausa, ninguém escreve em ${col}`);
+}
+assert.ok(rules.includes("hasOnly(['userId', 'authorName', 'authorAvatar', 'authorCosmetics', 'authorCosmetic'])"), 'regras: o Teletransporte só muda o autor');
+assert.ok(html.includes('id="obv-freeze"') && html.includes('id="obv-pause-chip"') && html.includes('id="obv-pause-modal"'), 'HTML: tela congelada, selo do portador e transferências');
+assert.ok(css.includes('.obv-freeze') && css.includes('.obv-pause-chip') && css.includes('.obv-tp-list'), 'CSS da etapa 3');
+assert.ok(js.includes('planTransfer') && js.includes('shiftTimers') && js.includes('obvDoTeletransporte') && js.includes('obvDoPausa'), 'app: Teletransporte e Pausa');
+console.log('✓ estático: HTML, CSS, service worker e regras v6.2.0; nenhum resto da v10');
 
 // =====================================================================
 // 3) SEM O REGISTRO: o app não existe
@@ -491,7 +612,7 @@ if (!FORGE_CODE) {
   assert.ok($('#obv-dial') && $('#obv-hand-h') && $('#obv-hand-m') && $('#obv-hand-s') && $('#obv-center'), 'mostrador com 3 ponteiros e centro');
   assert.deepEqual([$('#obv-age').textContent, $('#obv-energy').textContent], ['20', '10'], 'painel: 20 anos, 10 de energia');
   assert.equal($$('#obv-panels .obv-row').length, 12, 'as 12 horas na lista');
-  assert.equal($$('#obv-panels .obv-row-off').length, 8, '2h, 7h, 11h e 12h construídas; 8 horas ainda em breve');
+  assert.equal($$('#obv-panels .obv-row-off').length, 6, '2h, 5h, 7h, 8h, 11h e 12h construídas; 6 horas ainda em breve');
   assert.equal($('#obv-hand-h').getAttribute('transform'), 'rotate(0.0 100 100)', 'ponteiro das horas em 12 (energia cheia)');
   const fire = (type, x, y) => { $('#obv-dial').dispatchEvent(new window.MouseEvent(type, { clientX: x, clientY: y, bubbles: true })); };
   const hand = () => $('#obv-hand-m').getAttribute('transform');
@@ -779,8 +900,269 @@ if (!FORGE_CODE) {
   assert.equal(obv().energy, 2, 'desfazer não devolve energia');
   console.log('✓ 11h Comunicação: espaço reservado, ela responde sem saber quem é, ninguém mais lê, desfazer apaga para os dois');
 
-  // deixa o Relógio como estava para os testes da etapa 1
-  for (const m of ['obv-eyes-modal', 'obv-chan-modal', 'oblivion-popup', 'confirm-modal']) $('#' + m).classList.remove('active');
+  // 5C) ETAPA 3 — 8h (Teletransporte) e 5h (Pausa)
+  rulesV62 = true;   // regras v6.2.0 publicadas
+  await setObv({ energy: 10, energyAt: clock, age: 20 });   // a etapa 2 terminou com 2 de energia
+  await tick();
+  await ev('oblivionLoadUsers(true)');
+  const anaBefore = { gold: me().gold, inv: JSON.parse(JSON.stringify(me().inv)) };
+  const biaLedger = JSON.stringify(store['users/u999/ledger']);
+  store['posts/b1/comments'] = { c1: { userId: 'u999', authorName: 'Bia', text: 'comentário que vai junto', timestamp: tms(-2 * MIN) } };
+  const check = (el) => { el.checked = true; el.dispatchEvent(new window.Event('input', { bubbles: true })); };
+  const pickMsg = (key) => $$('[data-obv-tp-msg]').find((el) => el.dataset.obvTpMsg === key);
+  const pickPost = (id) => $$('[data-obv-tp-post]').find((el) => el.dataset.obvTpPost === id);
+  const pickPz = (id) => $(`#obv-pz-items [data-obv-pick="${id}"]`);
+  const say = (code) => ev(`oblivionUse(8, ${JSON.stringify(code)})`);
+
+  // ---- 8h: Teletransporte ----
+  await openHour(8);
+  assert.equal($('#obv-pop-title').textContent, '8h — Teletransporte', 'aviso do Teletransporte');
+  assert.ok($('#obv-pop-cost').textContent.includes('Custa 5 de energia · você tem 10'), 'custa 5');
+  assert.ok($('#obv-pop-options').textContent.includes('Escolha a conta de origem'), 'antes de escolher, nada de conta');
+  clearToasts();
+  $('#obv-pop-ok').click();
+  await sleep(150);
+  assert.ok(toasts().some((t) => t.includes('Escolha a conta de origem')), 'sem origem, não usa');
+  assert.equal(obv().energy, 10, 'e não gasta');
+  change($('#obv-user'), 'u999');
+  await sleep(400);
+  assert.deepEqual([...$('#obv-user2').options].map((o) => o.value), ['u123', 'u777'], 'destino: eu ou um terceiro, nunca a origem');
+  assert.equal($('#obv-tp-gold').max, '1234', 'gold: no máximo o que a origem tem');
+  assert.deepEqual($$('#obv-pop-options [data-obv-pick]').map((el) => el.dataset.obvPick), MATS, 'baú da origem, sem o item único');
+  assert.equal($$('[data-obv-tp-post]').length, 30, 'os 30 posts mais novos');
+  assert.equal($$('[data-obv-tp-post]')[0].dataset.obvTpPost, 'b1', 'do mais novo para o mais velho');
+  assert.equal($$('[data-obv-tp-msg]').length, 123, 'mensagens: 120 do global, 1 do grupo, 2 privadas');
+  assert.ok(pickMsg('dm_u123_u999|m2') && pickMsg('dm_u777_u999|m1') && pickMsg('chats_groups|gr1'), 'as privadas e a de grupo estão na lista');
+  assert.equal($('#obv-pop-ok').disabled, true, 'sem nada escolhido: confirmar desativado');
+  clearToasts();
+  await say({ userUid: 'u999', userUid2: 'u999', gold: 1, picks: [], posts: [], msgs: [] });
+  assert.ok(toasts().some((t) => t.includes('contas diferentes')), 'origem e destino iguais: não usa');
+  clearToasts();
+  await say({ userUid: 'u999', userUid2: 'u777', gold: 0, picks: [], posts: [], msgs: [] });
+  assert.ok(toasts().some((t) => t.includes('Escolha o que levar')), 'sem nada escolhido: não usa');
+  clearToasts();
+  await say({ userUid: 'u999', userUid2: 'u777', gold: 0, picks: [{ id: W, qty: 1 }], posts: [], msgs: [] });
+  assert.ok(toasts().some((t) => t.includes('Itens únicos não podem ser movidos')), 'item único não se move');
+  clearToasts();
+  await say({ userUid: 'u999', userUid2: 'u777', gold: 5000, picks: [], posts: [], msgs: [] });
+  assert.ok(toasts().some((t) => t.includes('só tem 1234 de gold')), 'não move mais gold do que a origem tem');
+  assert.equal(obv().energy, 10, 'tentativas negadas não gastam');
+  // de Bia para Caio: 200 de gold, 2 itens, 1 post, 4 mensagens
+  change($('#obv-user2'), 'u777');
+  $('#obv-tp-gold').value = '200';
+  $('#obv-tp-gold').dispatchEvent(new window.Event('input', { bubbles: true }));
+  setPick(MATS[0], 2);
+  for (const el of [pickPost('b1'), pickMsg('chats_global|g1'), pickMsg('chats_groups|gr1'), pickMsg('dm_u123_u999|m2'), pickMsg('dm_u777_u999|m1')]) check(el);
+  const resumo = $('#obv-pick-count').textContent;
+  assert.ok(resumo.includes('200 gold') && resumo.includes('1 item') && resumo.includes('1 post') && resumo.includes('4 mensagens'), `resumo do que vai (${resumo})`);
+  assert.equal($('#obv-pop-ok').disabled, false, 'confirmar ativo');
+  clearToasts();
+  $('#obv-pop-ok').click();
+  await sleep(900);
+  assert.deepEqual([store.users.u999.gold, store.users.u777.gold], [1034, 300], 'gold: saiu de Bia, entrou em Caio');
+  assert.deepEqual([store.users.u999.inv[MATS[0]], store.users.u777.inv[MATS[0]]], [3, 2], 'itens: saíram de Bia, entraram em Caio');
+  assert.deepEqual([store.posts.b1.userId, store.posts.b1.authorName, store.posts.b1.text], ['u777', 'Caio', 'post secreto da bia'], 'o post mudou de autor');
+  assert.deepEqual(Object.values(store['posts/b1/comments']).map((c) => c.text), ['comentário que vai junto'], 'o comentário foi junto');
+  assert.deepEqual([store.chats_global.g1.userId, store.chats_global.g1.authorName], ['u777', 'Caio'], 'a mensagem do global mudou de autor');
+  assert.deepEqual([store.chats_groups.gr1.userId, store.chats_groups.gr1.authorName], ['u777', 'Caio'], 'a mensagem do grupo mudou de autor');
+  assert.equal(store.dm_u123_u999.m2, undefined, 'a privada saiu da conversa de Bia com Ana');
+  const moved = Object.values(store.dm_u123_u777 || {});
+  assert.deepEqual(moved.map((m) => [m.userId, m.authorName, m.text]), [['u777', 'Caio', 'enc(outro segredo)']], 'e está na conversa de Caio com Ana, com o mesmo texto');
+  assert.deepEqual([store.dms.dm_u123_u777.members, store.dms.dm_u123_u777.lastSenderId, store.dms.dm_u123_u777.lastText], [['u123', 'u777'], 'u777', 'enc(outro segredo)'], 'o resumo da conversa nova aponta para a mensagem');
+  assert.equal(store.dms.dm_u123_u999, undefined, 'a conversa que ficou vazia não tem mais resumo');
+  assert.ok(store.dm_u777_u999.m1 && store.dms.dm_u777_u999, 'a privada entre Bia e Caio ficou: o destino já estava na conversa');
+  assert.equal(obv().energy, 5, 'custou 5');
+  const tpToast = toasts().find((t) => t.includes('Teletransporte'));
+  assert.ok(tpToast && tpToast.includes('de Bia para Caio') && tpToast.includes('1 mensagem privada ficou'), `avisa o que moveu (${tpToast})`);
+  assert.ok(!$('#oblivion-popup').classList.contains('active'), 'o aviso fechou');
+  assert.equal(JSON.stringify(store['users/u999/ledger']), biaLedger, 'o extrato de Bia não muda');
+  assert.deepEqual(store.gifts, {}, 'ninguém recebe aviso');
+  // regras: só o portador move, e só o que é de movimento
+  assert.equal(await asUser('u555', () => verdict(window.__fake.updateDoc({ col: 'users', id: 'u999' }, { gold: 0 }))), 'negado', 'um estranho não mexe no gold de ninguém');
+  assert.equal(await asUser('u123', () => verdict(window.__fake.updateDoc({ col: 'users', id: 'u999' }, { name: 'x' }))), 'negado', 'o portador só mexe em gold e itens');
+  assert.equal(await asUser('u123', () => verdict(window.__fake.updateDoc({ col: 'posts', id: 'p000' }, { text: 'x' }))), 'negado', 'o portador não reescreve o texto de um post');
+  assert.equal(await asUser('u123', () => verdict(window.__fake.updateDoc({ col: 'posts', id: 'p000' }, { authorName: 'Caio' }))), 'ok', 'mas muda o autor');
+  store.posts.p000.authorName = 'Bia';
+  assert.equal(await asUser('u999', () => verdict(window.__fake.updateDoc({ col: 'chats_global', id: 'g1' }, { userId: 'u999' }))), 'negado', 'Bia não reescreve o autor de uma mensagem');
+  assert.equal(await asUser('u999', () => verdict(window.__fake.deleteDoc({ col: 'dm_u777_u999', id: 'm1' }))), 'negado', 'Bia não apaga mensagem privada');
+  // de Bia para mim
+  await openHour(8);
+  await sleep(400);
+  assert.equal($('#obv-user').value, 'u999', 'lembra a última origem');
+  assert.equal($('#obv-user2').value, 'u123', 'destino padrão: eu');
+  $('#obv-tp-gold').value = '34';
+  $('#obv-tp-gold').dispatchEvent(new window.Event('input', { bubbles: true }));
+  check(pickPost('p599'));
+  clearToasts();
+  $('#obv-pop-ok').click();
+  await sleep(900);
+  assert.equal(store.users.u999.gold, 1000, 'Bia ficou com 1.000');
+  assert.equal(me().gold, anaBefore.gold + 34, 'e eu com 34 a mais');
+  assert.deepEqual([store.posts.p599.userId, store.posts.p599.authorName], ['u123', 'Ana'], 'o post agora é meu');
+  assert.equal(obv().energy, 0, 'custou 5');
+  clearToasts();
+  await say({ userUid: 'u999', userUid2: 'u777', gold: 1, picks: [], posts: [], msgs: [] });
+  assert.ok(toasts().some((t) => t.includes('Faltam 5 de energia')), 'sem energia, não usa');
+  console.log('✓ 8h Teletransporte: gold, itens, posts e mensagens mudam de conta; some da origem; ela não sabe');
+
+  // ---- 5h: Pausa ----
+  await setObv({ energy: 10, energyAt: clock });
+  await tick();
+  await openHour(5);
+  assert.equal($('#obv-pop-title').textContent, '5h — Pausa', 'aviso da Pausa');
+  assert.ok($('#obv-pop-cost').textContent.includes('Custa 6 de energia · você tem 10'), 'custa 6');
+  assert.equal($('#obv-user'), null, 'a Pausa não tem alvo: é todo mundo, menos eu');
+  assert.ok($('#obv-pop-options').textContent.includes('transfira gold e itens'), 'explica o que dá para fazer');
+  clearToasts();
+  $('#obv-pop-ok').click();
+  await sleep(500);
+  const pz = store.oblivion_pause.current;
+  assert.ok(pz, 'pausa registrada');
+  assert.deepEqual(Object.keys(pz).sort(), ['holder', 'holderName', 'startedAt', 'untilMs'], 'com exatamente os campos da regra');
+  assert.deepEqual([pz.holder, pz.holderName], ['u123', 'Ana'], 'do portador');
+  assert.equal(pz.untilMs - pz.startedAt, 5 * MIN, 'vale 5 min');
+  assert.equal(obv().energy, 4, 'custou 6');
+  assert.ok($('#obv-panels').textContent.includes('Pausa') && $('#obv-panels [data-obv-pause-open]'), 'painel: pausa ativa, com Transferir');
+  assert.equal($('#obv-pause-chip').hidden, false, 'selo do portador visível');
+  assert.equal($('#obv-freeze').hidden, true, 'o portador não congela');
+  assert.ok(toasts().some((t) => t.includes('Pausa')), 'avisa');
+  await openHour(5);
+  assert.ok($('#obv-pop-options').textContent.includes('já está valendo'), 'não abre duas pausas');
+  clearToasts();
+  $('#obv-pop-ok').click();
+  await sleep(200);
+  assert.equal(obv().energy, 4, 'e não cobra de novo');
+  $('#oblivion-popup .close-modal').click();
+  await sleep(80);
+  // o portador transfere entre as contas
+  click($('#obv-panels [data-obv-pause-open]'));
+  await sleep(400);
+  assert.ok($('#obv-pause-modal').classList.contains('active'), 'painel de transferência aberto');
+  assert.deepEqual([...$('#obv-pz-from').options].map((o) => o.value), ['u123', 'u999', 'u777'], 'contas: eu e todo mundo');
+  change($('#obv-pz-from'), 'u999');
+  await sleep(300);
+  assert.ok($('#obv-pz-info').textContent.includes('Bia tem') && $('#obv-pz-info').textContent.includes('gold'), 'mostra o gold da origem');
+  assert.deepEqual($$('#obv-pz-items [data-obv-pick]').map((el) => el.dataset.obvPick), MATS, 'baú da origem, sem o item único');
+  change($('#obv-pz-to'), 'u999');
+  $('#obv-pz-go').click();
+  await sleep(300);
+  assert.equal($('#obv-pz-msg').textContent, 'Escolha duas contas diferentes.', 'mesma conta: não transfere');
+  change($('#obv-pz-to'), 'u777');
+  $('#obv-pz-gold').value = '999999';
+  $('#obv-pz-go').click();
+  await sleep(300);
+  assert.ok($('#obv-pz-msg').textContent.includes('só tem 1000 de gold'), 'não tira mais do que a conta tem');
+  $('#obv-pz-gold').value = '100';
+  const pzPick = pickPz(MATS[1]);
+  pzPick.value = '1';
+  pzPick.dispatchEvent(new window.Event('input', { bubbles: true }));
+  $('#obv-pz-go').click();
+  await sleep(500);
+  assert.deepEqual([store.users.u999.gold, store.users.u777.gold], [900, 400], 'gold: de Bia para Caio');
+  assert.deepEqual([store.users.u999.inv[MATS[1]], store.users.u777.inv[MATS[1]]], [1, 1], 'item: de Bia para Caio');
+  assert.ok($('#obv-pz-msg').textContent.includes('Transferido de Bia para Caio'), 'avisa o que transferiu');
+  change($('#obv-pz-from'), 'u123');
+  await sleep(300);
+  $('#obv-pz-gold').value = '50';
+  $('#obv-pz-go').click();
+  await sleep(500);
+  assert.equal(store.users.u777.gold, 450, 'e de mim para Caio');
+  assert.equal(me().gold, anaBefore.gold + 34 - 50, 'saiu do meu gold (34 entraram no Teletransporte, 50 saíram na pausa)');
+  $('#obv-pause-modal .close-modal').click();
+  await sleep(80);
+  // regras: com a pausa, os outros não escrevem; o portador sim
+  assert.equal(await asUser('u999', () => verdict(window.__fake.updateDoc({ col: 'users', id: 'u999' }, { gold: 0 }))), 'negado', 'com a pausa, Bia não escreve na própria conta');
+  assert.equal(await asUser('u999', () => verdict(window.__fake.setDoc({ col: 'posts', id: 'x1' }, { userId: 'u999', authorName: 'Bia', text: 'oi', timestamp: tms(0) }))), 'negado', 'nem posta');
+  assert.equal(await asUser('u999', () => verdict(window.__fake.setDoc({ col: 'chats_global', id: 'x2' }, { userId: 'u999', text: 'enc(oi)' }))), 'negado', 'nem manda mensagem');
+  assert.equal(await asUser('u999', () => verdict(window.__fake.getDoc({ col: 'users', id: 'u999' }))), 'ok', 'mas continua lendo');
+  assert.equal(await asUser('u123', () => verdict(window.__fake.updateDoc({ col: 'users', id: 'u999' }, { gold: 900 }))), 'ok', 'o portador move gold durante a pausa');
+  // Caio, com o app aberto: tela congelada, sem saber quem foi; nada se escreve
+  await logout();
+  const timers = (base) => ({
+    lastCollectAt: base - 60 * MIN, stamina: 50, staminaAt: base - 5000,
+    jobCd: { j1: base + 10 * MIN }, gatherCd: { g1: base + 2 * MIN },
+    farm: { unlocked: 6, plots: [{ crop: { growSec: 600 }, plantedAt: base - 5 * MIN, water: 0 }, null] },
+    oven: [{ dishId: 'prato', quality: 1, readyAt: base + 3 * MIN, totalMs: 600000 }],
+    buffs: [{ id: 'buff', expiresAt: base + 20 * MIN }]
+  });
+  const T = timers(clock);
+  Object.assign(store.users.u777, T);
+  const pzStart = pz.startedAt;
+  await login('u777');
+  assert.equal($('#obv-freeze').hidden, false, 'Caio vê a tela congelada');
+  const freezeText = $('#obv-freeze').textContent;
+  assert.ok(freezeText.includes('congelado') && /\d:\d\d/.test(freezeText), 'com o tempo que falta');
+  assert.ok(!freezeText.includes('Ana') && !freezeText.includes('u123'), 'sem dizer quem foi');
+  assert.equal(ev('obvIsFrozen()'), true, 'o app dele está congelado');
+  const caioGold = store.users.u777.gold;
+  await ev('saveEconomy({ gold: 5 })');
+  assert.equal(store.users.u777.gold, caioGold, 'e não escreve nada');
+  clock += 5 * MIN + 1000;
+  await ev('obvPauseTickOnce()');
+  await sleep(300);
+  assert.equal($('#obv-freeze').hidden, true, 'acabou a pausa: a tela volta');
+  assert.ok(toasts().some((t) => t.includes('O app voltou')), 'avisa que voltou');
+  const c = store.users.u777;
+  assert.equal(c.pauseApplied, pz.untilMs, 'a pausa ficou registrada na conta dele');
+  assert.equal(c.lastCollectAt, T.lastCollectAt + 5 * MIN, 'renda: o tempo parado não contou');
+  assert.equal(c.jobCd.j1, T.jobCd.j1 + 5 * MIN, 'trabalho: continua de onde parou');
+  assert.equal(c.gatherCd.g1, T.gatherCd.g1 + 5 * MIN, 'coleta: idem');
+  assert.equal(c.farm.plots[0].plantedAt, T.farm.plots[0].plantedAt + 5 * MIN, 'plantação: idem');
+  assert.equal(c.oven[0].readyAt, T.oven[0].readyAt + 5 * MIN, 'fornalha: idem');
+  assert.equal(c.buffs[0].expiresAt, T.buffs[0].expiresAt + 5 * MIN, 'efeitos: idem');
+  assert.equal(c.staminaAt, T.staminaAt + 5 * MIN, 'energia: idem');
+  assert.equal(c.gold, caioGold, 'o gold dele não mudou');
+  // quem estava com o app fechado: desconta a pausa quando abre, uma vez só
+  await logout();
+  await login('u123');
+  click(icon());
+  await sleep(250);
+  await setObv({ energy: 10, energyAt: clock });
+  await openHour(5);
+  clearToasts();
+  $('#obv-pop-ok').click();
+  await sleep(500);
+  const pz2 = store.oblivion_pause.current;
+  assert.equal(obv().energy, 4, 'segunda pausa: custou 6');
+  clock += 5 * MIN + 1000;
+  await ev('obvPauseTickOnce()');
+  await sleep(150);
+  assert.equal($('#obv-pause-chip').hidden, true, 'acabou: o selo some');
+  assert.ok(!$('#obv-panels').textContent.includes('⏸️ Pausa'), 'e o painel também');
+  await logout();
+  const T2 = timers(clock);
+  Object.assign(store.users.u777, T2, { pauseApplied: pzStart });
+  await login('u777');
+  await sleep(300);
+  assert.equal(store.users.u777.pauseApplied, pz2.untilMs, 'quem estava com o app fechado desconta a pausa quando abre');
+  assert.equal(store.users.u777.jobCd.j1, T2.jobCd.j1 + 5 * MIN, 'e os tempos continuam de onde pararam');
+  await logout();
+  await login('u777');
+  await sleep(200);
+  assert.equal(store.users.u777.jobCd.j1, T2.jobCd.j1 + 5 * MIN, 'só uma vez');
+  // quem perde o Relógio no meio da pausa: a pausa acaba para todo mundo
+  await logout();
+  await login('u123');
+  click(icon());
+  await sleep(250);
+  await setObv({ energy: 10, energyAt: clock });
+  await openHour(5);
+  $('#obv-pop-ok').click();
+  await sleep(400);
+  assert.ok(store.oblivion_pause.current, 'terceira pausa');
+  await ev('obvCleanupPowers()');
+  await sleep(200);
+  assert.equal(store.oblivion_pause.current, undefined, 'ao perder o Relógio, a pausa é encerrada');
+  console.log('✓ 5h Pausa: 5 min congelando os outros, o portador transfere entre contas, os tempos continuam de onde pararam');
+
+  // deixa tudo como estava para os testes da etapa 1
+  for (const m of ['obv-eyes-modal', 'obv-chan-modal', 'obv-pause-modal', 'oblivion-popup', 'confirm-modal']) $('#' + m).classList.remove('active');
+  $('#obv-pause-chip').hidden = true;
+  $('#obv-freeze').hidden = true;
+  store.users.u123.gold = anaBefore.gold;
+  store.users.u123.inv = anaBefore.inv;
+  Object.assign(store.posts.p599, { userId: 'u999', authorName: 'Bia' });
+  await reload();
   await setObv({ energy: 10, energyAt: clock, age: 20 });
   await tick();
 
@@ -958,4 +1340,4 @@ if (!FORGE_CODE) {
   console.log('✓ o registro decide: quem não é portador não fica com o Relógio no baú');
 }
 
-console.log('✓ probe-v14 (v11.0.0 · etapa 2) passou');
+console.log('✓ probe-v15 (v11.0.0 · etapa 3) passou');

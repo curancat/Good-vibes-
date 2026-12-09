@@ -29,6 +29,9 @@
     const MACHINE_MS = 6 * 60 * 60 * 1000;        // 9h: Mecanismo
     const REPLICA_MS = 60 * 60 * 1000;            // 10h: Réplica
     const PIRACY_MAX = 3;                         // 7h: até 3 itens
+    const TELEPORT_POSTS_MAX = 30;                // 8h: posts listados para escolher
+    const TELEPORT_MSGS_MAX = 120;                // 8h: mensagens por Teletransporte
+    const TELEPORT_DM_MAX = 15;                   // 8h: por conversa privada
     const CHANT_MIN_MS = 5 * 60 * 1000;           // 4h: prazo mínimo
     const CHANT_MAX_MS = 24 * 60 * 60 * 1000;     // 4h: prazo máximo
     const CHANT_MAX_GOLD = 10000000;              // 4h: valor máximo
@@ -226,6 +229,90 @@
         return { ok: true, code: 'ok', text: '', items, inv };
     }
 
+    /* ---------- 8h (Teletransporte) e 5h (Pausa): mover entre contas ---------- */
+    /* Move gold e itens de uma conta para outra.
+       from/to = { gold, inv }; picks = [{ id, qty }].
+       Devolve { ok, code, text, gold, items, from: { gold, inv }, to: { gold, inv } }. */
+    function planTransfer(from, to, gold, picks, opts = {}) {
+        const g = Math.floor(num(gold, 0));
+        const haveGold = Math.max(0, Math.floor(num(from?.gold, 0)));
+        if (!Number.isFinite(g) || g < 0) return { ok: false, code: 'gold', text: 'Valor de gold inválido.' };
+        if (g > haveGold) return { ok: false, code: 'gold', text: `A conta de origem só tem ${haveGold} de gold.` };
+        const items = [];
+        const seen = new Set();
+        for (const p of Array.isArray(picks) ? picks : []) {
+            const id = String(p?.id || '');
+            const qty = Math.floor(num(p?.qty, 0));
+            if (!id || qty <= 0) continue;
+            if (isUnique(id)) return { ok: false, code: 'unique', text: 'Itens únicos não podem ser movidos.' };
+            if (seen.has(id)) return { ok: false, code: 'dup', text: 'Cada item entra uma vez só.' };
+            const have = Math.floor(num(from?.inv?.[id], 0));
+            if (have <= 0) return { ok: false, code: 'missing', text: 'A conta de origem não tem esse item.' };
+            if (qty > have) return { ok: false, code: 'qty', text: `Só dá para mover até ${have}.` };
+            seen.add(id);
+            items.push({ id, qty });
+        }
+        const max = Math.floor(num(opts?.maxItems, 0));
+        if (max > 0 && items.length > max) return { ok: false, code: 'max', text: `No máximo ${max} itens.` };
+        if (g <= 0 && !items.length) return { ok: false, code: 'empty', text: 'Escolha gold ou pelo menos um item.' };
+        const fromInv = { ...(from?.inv && typeof from.inv === 'object' ? from.inv : {}) };
+        const toInv = { ...(to?.inv && typeof to.inv === 'object' ? to.inv : {}) };
+        for (const it of items) {
+            fromInv[it.id] = Math.floor(num(fromInv[it.id], 0)) - it.qty;
+            if (fromInv[it.id] <= 0) delete fromInv[it.id];
+            toInv[it.id] = Math.floor(num(toInv[it.id], 0)) + it.qty;
+        }
+        return {
+            ok: true, code: 'ok', text: '', gold: g, items,
+            from: { gold: haveGold - g, inv: fromInv },
+            to: { gold: Math.max(0, Math.floor(num(to?.gold, 0))) + g, inv: toInv }
+        };
+    }
+
+    /* ---------- 5h: Pausa ---------- */
+    /* A pausa vale para quem não é o portador, enquanto untilMs não passa. */
+    const pauseActive = (doc, now = Date.now(), uid = '') => !!doc && num(doc.untilMs) > num(now) && doc.holder !== uid;
+    /* Os tempos de uma conta parada entre startedAt e untilMs.
+       O que ainda não tinha chegado (pronto em, expira em) anda o período todo;
+       o que já tinha começado (renda, plantação, energia) anda só o que coincidiu.
+       Devolve um estado novo; o original não é alterado. */
+    function shiftTimers(state, startedAt, untilMs, opts = {}) {
+        if (!state || typeof state !== 'object') return state;
+        const a = Math.round(num(startedAt, 0));
+        const b = Math.round(num(untilMs, 0));
+        if (!(b > a)) return state;
+        const span = b - a;
+        const pending = (v) => (num(v) > a ? num(v) + span : num(v));   // ainda não chegou
+        const running = (v, capMs = Infinity) => {                      // já começou
+            const t = num(v);
+            if (!(t < b)) return t;
+            const until = Number.isFinite(capMs) ? Math.min(t + Math.max(0, num(capMs, 0)), b) : b;
+            return t + Math.max(0, until - Math.max(a, t));
+        };
+        const out = { ...state };
+        if (typeof state.lastCollectAt === 'number') out.lastCollectAt = running(state.lastCollectAt, num(opts.collectCapMs, Infinity));
+        if (typeof state.staminaAt === 'number') out.staminaAt = running(state.staminaAt);
+        for (const k of ['jobCd', 'gatherCd']) {
+            if (!state[k] || typeof state[k] !== 'object') continue;
+            out[k] = { ...state[k] };
+            for (const id of Object.keys(out[k])) out[k][id] = pending(out[k][id]);
+        }
+        if (state.farm && Array.isArray(state.farm.plots)) {
+            const growMs = typeof opts.growMs === 'function' ? opts.growMs : () => 0;
+            out.farm = {
+                ...state.farm,
+                plots: state.farm.plots.map((p) => {
+                    if (!p || typeof p.plantedAt !== 'number') return p;
+                    if (!(p.plantedAt + Math.max(0, num(growMs(p), 0)) > a)) return p;   // já estava no ponto
+                    return { ...p, plantedAt: p.plantedAt + (b - Math.max(a, p.plantedAt)) };
+                })
+            };
+        }
+        if (Array.isArray(state.oven)) out.oven = state.oven.map((o) => (o && typeof o.readyAt === 'number' ? { ...o, readyAt: pending(o.readyAt) } : o));
+        if (Array.isArray(state.buffs)) out.buffs = state.buffs.map((x) => (x && typeof x.expiresAt === 'number' ? { ...x, expiresAt: pending(x.expiresAt) } : x));
+        return out;
+    }
+
     /* ---------- código da forja ---------- */
     /* O código digitado vira só letras e números, em minúsculas. */
     const normForgeCode = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9]/g, '');
@@ -277,11 +364,11 @@
         VERSION: '11.0.0', STATE_VERSION, WEAPON_ID,
         ENERGY_MAX, ENERGY_REGEN_MS,
         AGE_START, AGE_LIMIT, AGE_MS, AGE_WARN, AGE_DANGER, REJUVENATE_YEARS,
-        EYES_MS, PAUSE_MS, MACHINE_MS, REPLICA_MS, PIRACY_MAX,
+        EYES_MS, PAUSE_MS, MACHINE_MS, REPLICA_MS, PIRACY_MAX, TELEPORT_POSTS_MAX, TELEPORT_MSGS_MAX, TELEPORT_DM_MAX,
         CHANT_MIN_MS, CHANT_MAX_MS, CHANT_MAX_GOLD, CHANNEL_TEXT_MAX, POST_TEXT_MAX,
         MACHINE_MAX_STEPS, MACHINE_MIN_EVERY_MS, LENDABLE_HOURS, UNIQUE_ITEMS,
         MECHANISMS, MECHANISM_BY_HOUR, MECHANISM_BY_ID,
-        isLendable, isUnique, fmtLeft, eyesOpen, planPiracy,
+        isLendable, isUnique, fmtLeft, eyesOpen, planPiracy, planTransfer, pauseActive, shiftTimers,
         freshState, normalizeState,
         energyNow, refreshEnergy, costOf, canUse, spend,
         ageTick, reopenClock, rejuvenate, isYoung, yearsLeft,

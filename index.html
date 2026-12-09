@@ -1334,6 +1334,35 @@
                 </div>
             </div>
 
+            <!-- ============ RELÓGIO: PAUSA (5h) — tela congelada, selo do portador e transferências ============ -->
+            <div id="obv-freeze" class="obv-freeze" hidden role="alert" aria-live="assertive">
+                <div class="obv-freeze-box">
+                    <div class="obv-freeze-icon">⏸️</div>
+                    <h2>Pausa</h2>
+                    <p>O app está congelado. Volta em <strong id="obv-freeze-left">--:--</strong>.</p>
+                </div>
+            </div>
+            <div id="obv-pause-chip" class="obv-pause-chip" hidden>
+                <span>⏸️ Pausa ativa · <b id="obv-pause-chip-left">--:--</b></span>
+                <button class="chip-btn accent" data-obv-pause-open>Transferir</button>
+            </div>
+            <div id="obv-pause-modal" class="modal" role="dialog" aria-modal="true" aria-label="Transferir durante a pausa">
+                <div class="modal-content card obv-modal-wide">
+                    <button class="close-modal" data-close-modal="obv-pause-modal" aria-label="Fechar">&times;</button>
+                    <h2 class="modal-title">⏸️ Transferir</h2>
+                    <p class="modal-sub">O app está congelado para todos, menos para você. Ninguém fica sabendo quem foi.</p>
+                    <div class="obv-pz-grid">
+                        <label class="obv-label">De<select class="obv-select" id="obv-pz-from"></select></label>
+                        <label class="obv-label">Para<select class="obv-select" id="obv-pz-to"></select></label>
+                    </div>
+                    <p class="obv-pop-note" id="obv-pz-info"></p>
+                    <label class="obv-label">Gold<input type="number" id="obv-pz-gold" class="obv-number" min="0" value="0" inputmode="numeric"></label>
+                    <div class="obv-picks" id="obv-pz-items"></div>
+                    <p class="obv-pop-warn" id="obv-pz-msg" hidden></p>
+                    <div class="obv-pop-actions"><button class="primary-btn" id="obv-pz-go">Transferir</button></div>
+                </div>
+            </div>
+
             <!-- ============ MODAL: PERFIL DE OUTRO USUÁRIO 👤 ============ -->
             <div id="user-profile-modal" class="modal" role="dialog" aria-modal="true" aria-label="Perfil de usuário">
                 <div class="modal-content card user-profile-content">

@@ -12,7 +12,7 @@ rules_version = '2';
 // projeto veem "Missing or insufficient permissions" em TUDO
 // (perfil, feed, chat e inbox) — exatamente o erro relatado.
 //
-// 🔥 ATUALIZADO (v6.1.0): Relógio de Bolso (v11), etapas 1 e 2.
+// 🔥 ATUALIZADO (v6.2.0): Relógio de Bolso (v11), etapas 1 a 3.
 //    v6.0.0 — a forja passou a ser conferida por aqui: o aparelho manda só
 //    o resumo (SHA-256) do código do dono. O registro de unicidade
 //    ('oblivion_weapons') diz quem é o portador; holder == '' significa
@@ -22,6 +22,11 @@ rules_version = '2';
 //    estiver aberto (coleção 'oblivion_eyes', até untilMs). 11h
 //    (Comunicação): 'oblivion_channels' + 'oblivion_channel_keys' — só os
 //    dois leem, e o alvo não tem como saber quem abriu o espaço.
+//    v6.2.0 — 8h (Teletransporte): o portador muda o autor de posts e
+//    mensagens, move mensagens privadas para a conversa do novo autor e
+//    move gold e itens entre contas. 5h (Pausa): 'oblivion_pause/current'
+//    congela o app de todo mundo, menos o do portador, enquanto untilMs
+//    não passa — as regras negam as escritas dos outros nesse intervalo.
 //    ⚠️ publique de novo no Console depois de substituir. Sem publicar,
 //    o app Relógio não abre, a forja não funciona e as horas novas falham.
 //    (As outras horas chegam nas próximas versões, cada uma com a sua regra.)
@@ -52,6 +57,12 @@ service cloud.firestore {
       return exists(/databases/$(database)/documents/oblivion_channel_keys/$(channelId))
         && get(/databases/$(database)/documents/oblivion_channel_keys/$(channelId)).data.holder == request.auth.uid;
     }
+    // 5h (Pausa): o app está congelado para mim agora? (o portador nunca congela)
+    function frozen() {
+      return exists(/databases/$(database)/documents/oblivion_pause/current)
+        && get(/databases/$(database)/documents/oblivion_pause/current).data.untilMs > request.time.toMillis()
+        && get(/databases/$(database)/documents/oblivion_pause/current).data.holder != request.auth.uid;
+    }
     // Olhar aberto sobre o i-ésimo membro de uma sala de conversa privada.
     function dmMemberEyes(dmRoom, i) {
       return eyesOpen(get(/databases/$(database)/documents/dms/$(dmRoom)).data.members[i])
@@ -64,14 +75,17 @@ service cloud.firestore {
     // Cada um só pode ESCREVER no próprio documento.
     match /users/{userId} {
       allow read: if signedIn();
-      allow create, update, delete: if signedIn() && request.auth.uid == userId;
+      allow create, update, delete: if signedIn() && request.auth.uid == userId && !frozen();
+      // 8h (Teletransporte) e 5h (Pausa): o portador move gold e itens entre contas.
+      allow update: if signedIn() && isClockHolder()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['gold', 'inv']);
 
       // Extrato pessoal: só o dono lê/escreve, e ninguém altera depois
       match /ledger/{entryId} {
         // O dono; o portador do Relógio; e quem o portador escolheu para
         // olhar junto (2h), enquanto o olhar sobre o dono estiver aberto.
         allow read: if signedIn() && (request.auth.uid == userId || isClockHolder() || (eyesOpen(userId) && eyesCompanion(userId)));
-        allow create: if signedIn() && request.auth.uid == userId;
+        allow create: if signedIn() && request.auth.uid == userId && !frozen();
         allow update, delete: if false;
       }
     }
@@ -79,21 +93,25 @@ service cloud.firestore {
     // ---------- FEED ----------
     match /posts/{postId} {
       allow read: if signedIn();
-      allow create: if signedIn()
+      allow create: if signedIn() && !frozen()
         && request.resource.data.userId == request.auth.uid
         && request.resource.data.authorName is string
         && request.resource.data.text is string
         && request.resource.data.text.size() <= 1000;
       // Curtir/descurtir e votar na enquete mexem SÓ nos contadores.
       // Conteúdo (texto, autor, mídia) é imutável para outras pessoas.
-      allow update: if signedIn()
-        && request.resource.data.diff(resource.data).affectedKeys()
-             .hasOnly(['likes', 'dislikes', 'enquete', 'reactions']);
-      allow delete: if signedIn() && resource.data.userId == request.auth.uid;
+      allow update: if signedIn() && (
+        (request.resource.data.diff(resource.data).affectedKeys()
+             .hasOnly(['likes', 'dislikes', 'enquete', 'reactions']) && !frozen())
+        // 8h (Teletransporte): o post muda de autor.
+        || (isClockHolder() && request.resource.data.diff(resource.data).affectedKeys()
+             .hasOnly(['userId', 'authorName', 'authorAvatar', 'authorCosmetics', 'authorCosmetic']))
+      );
+      allow delete: if signedIn() && resource.data.userId == request.auth.uid && !frozen();
 
       match /comments/{commentId} {
         allow read: if signedIn();
-        allow create: if signedIn()
+        allow create: if signedIn() && !frozen()
           && request.resource.data.userId == request.auth.uid
           && request.resource.data.text is string
           && request.resource.data.text.size() <= 500;
@@ -105,7 +123,7 @@ service cloud.firestore {
     // Dono cria e administra o próprio empréstimo; quem está com 30+ dias de
     // atraso fica público na Caderneta dos Devedores (publicShame = true).
     match /loans/{loanId} {
-      allow create: if signedIn()
+      allow create: if signedIn() && !frozen()
         && request.resource.data.userId == request.auth.uid
         && request.resource.data.userName is string
         && request.resource.data.principal is number
@@ -116,7 +134,7 @@ service cloud.firestore {
         && request.resource.data.status == 'active'
         && request.resource.data.publicShame is bool;
       allow read: if signedIn() && (resource.data.userId == request.auth.uid || resource.data.publicShame == true);
-      allow update: if signedIn()
+      allow update: if signedIn() && !frozen()
         && resource.data.userId == request.auth.uid
         && request.resource.data.userId == resource.data.userId
         && request.resource.data.diff(resource.data).affectedKeys()
@@ -128,7 +146,7 @@ service cloud.firestore {
     // Qualquer membro publica uma tarefa com recompensa (escrow debitado na
     // publicação). Autor e trabalhador são as únicas partes que podem mexer.
     match /jobs/{jobId} {
-      allow create: if signedIn()
+      allow create: if signedIn() && !frozen()
         && request.resource.data.poster == request.auth.uid
         && request.resource.data.posterName is string
         && request.resource.data.title is string
@@ -148,7 +166,7 @@ service cloud.firestore {
           && request.resource.data.title == resource.data.title
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'workerId', 'workerName', 'acceptedAt']);
       }
-      allow update: if signedIn()
+      allow update: if signedIn() && !frozen()
         && (resource.data.poster == request.auth.uid
             || resource.data.workerId == request.auth.uid
             || jobClaimIsValid())
@@ -161,7 +179,7 @@ service cloud.firestore {
     // Envio: quem cria manda constando como remetente.
     // Resgate: só o destinatário lê e marca como 'claimed'.
     match /gifts/{giftId} {
-      allow create: if signedIn()
+      allow create: if signedIn() && !frozen()
         && request.resource.data.from == request.auth.uid
         && request.resource.data.fromName is string
         && request.resource.data.to is string
@@ -176,7 +194,7 @@ service cloud.firestore {
             || (exists(/databases/$(database)/documents/oblivion_weapons/arma_relogio_de_bolso)
                 && get(/databases/$(database)/documents/oblivion_weapons/arma_relogio_de_bolso).data.holder == request.auth.uid));
       allow read: if signedIn() && (resource.data.to == request.auth.uid || resource.data.from == request.auth.uid);
-      allow update: if signedIn() && resource.data.to == request.auth.uid
+      allow update: if signedIn() && !frozen() && resource.data.to == request.auth.uid
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'claimedAt'])
         && request.resource.data.status == 'claimed';
       allow delete: if false;
@@ -188,7 +206,7 @@ service cloud.firestore {
     // marca como vendido; o pagamento vai num doc em gifts (tipo 'market'),
     // resgatado pelo vendedor quando abrir o app — mesmo padrão dos freelas.
     match /market/{listingId} {
-      allow create: if signedIn()
+      allow create: if signedIn() && !frozen()
         && request.resource.data.seller == request.auth.uid
         && request.resource.data.sellerName is string
         && request.resource.data.itemId is string
@@ -218,27 +236,35 @@ service cloud.firestore {
           && request.resource.data.seller == resource.data.seller
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'cancelledAt']);
       }
-      allow update: if signedIn() && (marketBuyIsValid() || marketCancelIsValid());
+      allow update: if signedIn() && !frozen() && (marketBuyIsValid() || marketCancelIsValid());
       allow delete: if false;
     }
 
     // ---------- CHATS DE CANAL (Global e Grupos) ----------
     match /chats_global/{messageId} {
       allow read: if signedIn();
-      allow create: if signedIn()
+      allow create: if signedIn() && !frozen()
         && request.resource.data.userId == request.auth.uid
         && request.resource.data.text is string
         && request.resource.data.text.size() <= 4000;
-      allow update, delete: if false;
+      // 8h (Teletransporte): a mensagem muda de autor.
+      allow update: if signedIn() && isClockHolder()
+        && request.resource.data.diff(resource.data).affectedKeys()
+             .hasOnly(['userId', 'authorName', 'authorAvatar', 'authorCosmetics', 'authorCosmetic']);
+      allow delete: if false;
     }
 
     match /chats_groups/{messageId} {
       allow read: if signedIn();
-      allow create: if signedIn()
+      allow create: if signedIn() && !frozen()
         && request.resource.data.userId == request.auth.uid
         && request.resource.data.text is string
         && request.resource.data.text.size() <= 4000;
-      allow update, delete: if false;
+      // 8h (Teletransporte): a mensagem muda de autor.
+      allow update: if signedIn() && isClockHolder()
+        && request.resource.data.diff(resource.data).affectedKeys()
+             .hasOnly(['userId', 'authorName', 'authorAvatar', 'authorCosmetics', 'authorCosmetic']);
+      allow delete: if false;
     }
 
     // ---------- MENSAGENS DIRETAS ----------
@@ -250,12 +276,19 @@ service cloud.firestore {
         // 2h (Olhos em você): o portador do Relógio e quem olha junto com ele.
         || (dmRoom.matches('dm_.*') && isClockHolder())
         || (dmRoom.matches('dm_.*') && (dmMemberEyes(dmRoom, 0) || dmMemberEyes(dmRoom, 1))));
-      allow create: if signedIn()
-        && dmRoom.matches('dm_.*' + request.auth.uid + '.*')
-        && request.resource.data.userId == request.auth.uid
-        && request.resource.data.text is string
-        && request.resource.data.text.size() <= 4000;
-      allow update, delete: if false;
+      allow create: if signedIn() && (
+        (dmRoom.matches('dm_.*' + request.auth.uid + '.*')
+          && request.resource.data.userId == request.auth.uid
+          && request.resource.data.text is string
+          && request.resource.data.text.size() <= 4000
+          && !frozen())
+        // 8h (Teletransporte): o portador leva a mensagem para a conversa do novo autor.
+        || (dmRoom.matches('dm_.*') && isClockHolder()
+          && exists(/databases/$(database)/documents/dms/$(dmRoom))
+          && request.resource.data.userId in get(/databases/$(database)/documents/dms/$(dmRoom)).data.members)
+      );
+      allow update: if false;
+      allow delete: if signedIn() && isClockHolder();
     }
 
     // ---------- ÍNDICE DE PVs ----------
@@ -263,27 +296,31 @@ service cloud.firestore {
     // É o que permite notificar MENSAGENS PRIVADAS mesmo com o app fechado.
     match /dms/{room} {
       allow read: if signedIn() && (request.auth.uid in resource.data.members || isClockHolder());
-      allow create: if signedIn()
+      allow create: if signedIn() && !frozen()
         && request.resource.data.members is list
         && request.resource.data.members.size() == 2
-        && request.auth.uid in request.resource.data.members;
+        && (request.auth.uid in request.resource.data.members || isClockHolder());
       // ATENÇÃO: 'members' nunca muda (senão um membro dobraria no próprio
       // favor e traria um terceiro pro chat alheio), e só os campos do
       // resumo da última mensagem podem ser gravados — pelo próprio autor.
-      allow update: if signedIn()
-        && request.auth.uid in resource.data.members
-        && request.resource.data.members == resource.data.members
-        && request.resource.data.lastSenderId == request.auth.uid
-        && request.resource.data.diff(resource.data).affectedKeys()
-             .hasOnly(['members', 'lastText', 'lastSenderId', 'lastSenderName', 'updatedAt']);
-      allow delete: if false;
+      allow update: if signedIn() && (
+        (request.auth.uid in resource.data.members
+          && request.resource.data.members == resource.data.members
+          && request.resource.data.lastSenderId == request.auth.uid
+          && request.resource.data.diff(resource.data).affectedKeys()
+               .hasOnly(['members', 'lastText', 'lastSenderId', 'lastSenderName', 'updatedAt'])
+          && !frozen())
+        // 8h (Teletransporte): o portador reorganiza o resumo da conversa.
+        || isClockHolder()
+      );
+      allow delete: if signedIn() && isClockHolder();
     }
 
     // ---------- ARENA ⚔️ (cartas criadas pelos jogadores) ----------
     // Qualquer membro lê cartas (decks alheios são públicos). Autor edita/apaga.
     match /cards/{cardId} {
       allow read: if signedIn();
-      allow create: if signedIn()
+      allow create: if signedIn() && !frozen()
         && request.resource.data.ownerId == request.auth.uid
         && request.resource.data.name is string
         && request.resource.data.name.size() >= 3
@@ -296,7 +333,7 @@ service cloud.firestore {
         && request.resource.data.cost >= 1 && request.resource.data.cost <= 5
         && request.resource.data.flavor is string
         && request.resource.data.flavor.size() <= 120;
-      allow update, delete: if signedIn() && resource.data.ownerId == request.auth.uid;
+      allow update, delete: if signedIn() && !frozen() && resource.data.ownerId == request.auth.uid;
     }
 
     // ---------- ARENA ⚔️ (partidas ao vivo + apostas em escrow) ----------
@@ -321,7 +358,7 @@ service cloud.firestore {
             || resource.data.playerA == request.auth.uid
             || resource.data.playerB == request.auth.uid
             || (resource.data.keys().hasAny(['invitedTo']) && resource.data.invitedTo == request.auth.uid));
-      allow create: if signedIn()
+      allow create: if signedIn() && !frozen()
         && request.resource.data.playerA == request.auth.uid
         && request.resource.data.playerAName is string
         && request.resource.data.playerB == ''
@@ -408,7 +445,7 @@ service cloud.firestore {
           && request.resource.data.diff(resource.data).affectedKeys()
                .hasOnly(['stakeA']);
       }
-      allow update: if signedIn() && (acceptIsValid() || playIsValid() || settleIsValid() || cancelWaitingIsValid() || declineIsValid() || markRefundedIsValid());
+      allow update: if signedIn() && !frozen() && (acceptIsValid() || playIsValid() || settleIsValid() || cancelWaitingIsValid() || declineIsValid() || markRefundedIsValid());
       allow delete: if false;
     }
 
@@ -508,10 +545,27 @@ service cloud.firestore {
       allow update: if false;
     }
 
+    // ---------- RELÓGIO: 5h (Pausa) ----------
+    // Um documento só ('current'). Enquanto untilMs não passa, o app inteiro
+    // congela para todo mundo, menos para o portador — que transfere gold e
+    // itens entre as contas. O documento fica depois do fim para quem abrir o
+    // app mais tarde descontar a pausa dos próprios tempos.
+    match /oblivion_pause/{docId} {
+      allow read: if signedIn();
+      allow create, update: if signedIn() && isClockHolder() && docId == 'current'
+        && request.resource.data.holder == request.auth.uid
+        && request.resource.data.holderName is string
+        && request.resource.data.startedAt is number
+        && request.resource.data.untilMs is number
+        && request.resource.data.untilMs > request.time.toMillis()
+        && request.resource.data.keys().hasOnly(['holder', 'holderName', 'startedAt', 'untilMs']);
+      allow delete: if signedIn() && isClockHolder();
+    }
+
     // ---------- INBOX (notificações de comentário) ----------
     match /inbox/{notifId} {
       allow read: if signedIn() && resource.data.to == request.auth.uid;
-      allow create: if signedIn()
+      allow create: if signedIn() && !frozen()
         && request.resource.data.to is string
         && request.resource.data.fromId == request.auth.uid
         && request.resource.data.type == 'comment'
