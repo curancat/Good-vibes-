@@ -678,7 +678,7 @@ service cloud.firestore {
       allow create: if signedIn()
         && request.resource.data.holder == request.auth.uid
         && request.resource.data.holderName is string
-        && request.resource.data.codeHash == 'd80c7dd22908d21354497406ad8e3e07f4dad633cfc4c83c7eb471bbd2a47aa7'
+        && request.resource.data.codeHash == 'b7bdeff67458b3775e10d92103a5ee186c17086e1495f45e64dc8dec5904eab0'
         && request.resource.data.keys().hasOnly(['holder', 'holderName', 'forgedAt', 'codeHash']);
 
       allow update: if signedIn() && (
@@ -686,7 +686,7 @@ service cloud.firestore {
         (resource.data.holder == ''
           && request.resource.data.holder == request.auth.uid
           && request.resource.data.holderName is string
-          && request.resource.data.codeHash == 'd80c7dd22908d21354497406ad8e3e07f4dad633cfc4c83c7eb471bbd2a47aa7'
+          && request.resource.data.codeHash == 'b7bdeff67458b3775e10d92103a5ee186c17086e1495f45e64dc8dec5904eab0'
           && request.resource.data.keys().hasOnly(['holder', 'holderName', 'forgedAt', 'codeHash']))
         // Portador entrega o Relógio (presente) ou o guarda (aos 60 anos).
         || (resource.data.holder == request.auth.uid
