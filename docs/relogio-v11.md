@@ -1,7 +1,7 @@
 # Relógio de Bolso — desenho da v11.0.0
 
 > Resultado da entrevista hora por hora. Este desenho **substitui todos os mecanismos da v10.0.0**.
-> Nada foi construído ainda: o app continua na v10.0.0 até a aprovação.
+> **As sete etapas foram construídas** (v11.0.0): as doze horas funcionam no app.
 
 ## 1. Base
 
@@ -116,7 +116,7 @@ Ficam: o item único, a forja com código, o registro de unicidade e o mostrador
 
 ## 6. Ordem de construção
 
-Cada etapa termina com testes automáticos e um commit.
+Cada etapa termina com testes automáticos e um commit. As sete estão concluídas.
 
 1. **Base:** dados, mostrador, energia, idade, forja e regras do banco.
 2. **Leitura e movimento simples:** 2h, 11h e 7h.

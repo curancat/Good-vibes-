@@ -1550,12 +1550,12 @@ async function recordDmActivity(roomHash, encryptedText, senderName) {
     }, { merge: true });
 }
 
-async function sendChatMessageText(messageText) {
+async function sendChatMessageText(messageText, room = currentChatRoom) {
     // O texto vai encriptado pro Firestore; ciphertext passa de 4000 chars fácil,
     // então a mensagem em si precisa caber bem antes disso (máx. 800).
     let text = messageText.trim().slice(0, 800);
     if (!text || !currentUser) return false;
-    const collectionName = currentChatRoom.startsWith('dm_') ? currentChatRoom : `chats_${currentChatRoom}`;
+    const collectionName = room.startsWith('dm_') ? room : `chats_${room}`;
     const encrypted = encrypt(text);
     await obvAddDoc(collection(db, collectionName), {
         userId: currentUser.uid,
@@ -2775,17 +2775,19 @@ async function buildStructure(id) {
     vibrate([12, 40, 12, 40, 12]);
     showToast(`🏗️ ${b.name} construída! +${b.rate} gold/min`, 'success', 4000);
 }
-async function collectIncome() {
+async function collectIncome(silent = false) {
     if (!economyState) return;
     const gross = pendingGain();
-    if (gross <= 0) { showToast('Nada para coletar ainda — deixa a renda trabalhar 🏦', 'info'); return; }
+    if (gross <= 0) { if (!silent) showToast('Nada para coletar ainda — deixa a renda trabalhar 🏦', 'info'); return; }
     const gain = await collectGain(gross, 'Renda das construções');
     addLedger('renda', 'Renda das construções', gain);
     await saveEconomy({ gold: economyState.gold + gain, lastCollectAt: Date.now() });
-    vibrate([10, 30, 10]);
-    showToast(`🏦 +${fmtGold(gain)} de renda!`, 'success', 3500);
+    if (!silent) {   // 9h: a máquina faz o mesmo, sem aviso na tela
+        vibrate([10, 30, 10]);
+        showToast(`🏦 +${fmtGold(gain)} de renda!`, 'success', 3500);
+    }
 }
-async function doJob(id) {
+async function doJob(id, silent = false) {
     const job = ECO.JOBS.find((j) => j.id === id);
     if (!job || !economyState) return;
     if ((economyState.jobCd[id] || 0) > Date.now()) return;
@@ -2813,8 +2815,10 @@ async function doJob(id) {
     const w = refillWateringCan(2);   // 🚰 trabalho repõe o regador (+2)
     patch.wateringCan = w.wateringCan;
     await saveEconomy(patch);
-    vibrate([10, 30, 10]);
-    showToast(`💼 ${job.name}: +${fmtGold(pay)}${doubled ? ' (Dobrou!)' : ''}${bonusTxt}${w.added > 0 ? ` · 💧+${w.added}` : ' · 💧 cheio'}`, 'success', 3500);
+    if (!silent) {   // 9h: a máquina faz o mesmo, sem aviso na tela
+        vibrate([10, 30, 10]);
+        showToast(`💼 ${job.name}: +${fmtGold(pay)}${doubled ? ' (Dobrou!)' : ''}${bonusTxt}${w.added > 0 ? ` · 💧+${w.added}` : ' · 💧 cheio'}`, 'success', 3500);
+    }
 }
 /* ============ MINIGAME DE COLETA ⛏️ (toque rápido / força de braço) ============ */
 const MASH_DURATION_MS = 5000;
@@ -3017,7 +3021,7 @@ const pruneBuffs = (list) => (Array.isArray(list) ? list : []).filter((b) => b &
 const staminaCap = () => STAMINA_MAX + Math.round(buffValue('stamina_max'));
 const regenMsNow = regenMsNowInner;   // v7.1.0: mesma conta do regenStamina (antes: /2 fixo)
 
-async function eatDish(dishId, quality) {
+async function eatDish(dishId, quality, silent = false) {
     const dish = KIN?.KITCHEN_DISH_BY_ID?.[dishId];
     if (!dish || !economyState) return;
     quality = Math.max(1, Math.min(3, Number(quality) || 1));
@@ -3044,8 +3048,10 @@ async function eatDish(dishId, quality) {
         patch.staminaAt = now;
     }
     await saveEconomy(patch);
-    vibrate([8, 30, 8]);
-    showToast(`${eff.emoji} ${dish.name} ${starStr(quality)} — ${eff.desc}${eff.durMin ? ` por ${eff.durMin}min` : ''}${alreadyAtCap ? ' · já no teto: só estende o tempo' : ''}!`, 'success', 4500);
+    if (!silent) {   // 9h: a máquina faz o mesmo, sem aviso na tela
+        vibrate([8, 30, 8]);
+        showToast(`${eff.emoji} ${dish.name} ${starStr(quality)} — ${eff.desc}${eff.durMin ? ` por ${eff.durMin}min` : ''}${alreadyAtCap ? ' · já no teto: só estende o tempo' : ''}!`, 'success', 4500);
+    }
 }
 
 /* ---------- Render: Fazenda ---------- */
@@ -3142,7 +3148,7 @@ async function farmHarvest(idx) {
     vibrate([10, 40, 10]);
     showToast(`🧺 ${qty}× ${crop.name} ${starStr(quality)}!`, 'success', 3500);
 }
-async function farmHarvestAll() {
+async function farmHarvestAll(silent = false) {
     if (!economyState || !KIN) return;
     const f = farmStateOf();
     const now = Date.now();
@@ -3161,10 +3167,12 @@ async function farmHarvestAll() {
         lines.push(`${crop.emoji}×${qty} ${starStr(quality)}`);
         return null;
     });
-    if (!any) { showToast('Nada maduro ainda — deixa a horta trabalhar 🌱', 'info'); return; }
+    if (!any) { if (!silent) showToast('Nada maduro ainda — deixa a horta trabalhar 🌱', 'info'); return; }
     await saveEconomy({ farm: f, food });
-    vibrate([10, 30, 10, 30, 10]);
-    showToast(`🧺 Colheita: ${lines.slice(0, 4).join(' · ')}${lines.length > 4 ? '…' : ''}`, 'success', 4000);
+    if (!silent) {   // 9h: a máquina faz o mesmo, sem aviso na tela
+        vibrate([10, 30, 10, 30, 10]);
+        showToast(`🧺 Colheita: ${lines.slice(0, 4).join(' · ')}${lines.length > 4 ? '…' : ''}`, 'success', 4000);
+    }
 }
 async function farmExpand() {
     if (!economyState) return;
@@ -8030,7 +8038,7 @@ const obvAppOpen = () => $('#app-oblivion')?.classList.contains('active') === tr
 
 let obvRegistryUnsub = null;
 
-const obvUI = { selected: 12, dragging: false, popupHour: null, popTarget: '', popInv: null, popData: null, lastTarget: {}, users: null, tick: null, ticking: false, fresh: true, sig: '', eyes: [], shared: [], keys: [], myChannels: [], channels: [], inboxReady: false, inboxTimer: null, openChan: null, openEyes: null, chanEnding: null, marks: [], myMark: null, replica: null, popupSource: 'holder', illusions: {}, myIllusion: null, myIllusions: [], blackmails: [], myBlackmail: null, leaking: false, illusionDismissed: false, leakRetryAt: {}, sweptAt: 0, impostor: null, impostorKey: null, impostorSeen: new Set() };
+const obvUI = { selected: 12, dragging: false, popupHour: null, popTarget: '', popInv: null, popData: null, lastTarget: {}, users: null, tick: null, ticking: false, fresh: true, sig: '', eyes: [], shared: [], keys: [], myChannels: [], channels: [], inboxReady: false, inboxTimer: null, openChan: null, openEyes: null, chanEnding: null, marks: [], myMark: null, replica: null, popupSource: 'holder', illusions: {}, myIllusion: null, myIllusions: [], blackmails: [], myBlackmail: null, leaking: false, illusionDismissed: false, leakRetryAt: {}, sweptAt: 0, impostor: null, impostorKey: null, impostorSeen: new Set(), machines: null, mcDraft: null };
 
 let oblivionQueue = Promise.resolve();
 function oblivionLock(fn) {
@@ -8207,6 +8215,7 @@ const OBV_HANDLERS = {
     6: obvDoIlusao,
     7: obvDoPirataria,
     8: obvDoTeletransporte,
+    9: obvDoMecanismo,
     10: obvDoReplica,
     11: obvDoComunicacao,
     12: obvDoRejuvenescer
@@ -8777,6 +8786,350 @@ async function obvPauseTransfer() {
         await obvPauseLoadFrom();
     } catch (err) { obvPzSay(err?.message || 'Não consegui transferir.'); }
 }
+/* ---------- 9h: Mecanismo ---------- */
+const obvMachineRef = (uid = currentUser?.uid) => doc(db, 'oblivion_machines', uid);
+const obvMachineLive = (m, now = Date.now()) => !!m && obvMs(m.untilMs) > now;
+const obvMachinesOf = (d = obvUI.machines) => (Array.isArray(d?.machines) ? d.machines : []).filter((m) => m && Array.isArray(m.steps));
+const obvMachinesLive = (now = Date.now()) => obvMachinesOf().filter((m) => obvMachineLive(m, now));
+const obvMachineHasHour = () => obvIsHolder() || obvUI.myMark?.hour === 9;
+const obvMachineEveryMin = (m) => Math.max(1, Math.round((Number(m?.everyMs) || 0) / 60000));
+const obvMachineEveryMs = (m) => Math.max(OBV.MACHINE_MIN_EVERY_MS, Number(m?.everyMs) || OBV.MACHINE_MIN_EVERY_MS);
+const OBV_MACHINE_ACTIONS = {
+    trabalhar: { label: 'Trabalhar', arg: 'job' },
+    coletar: { label: 'Coletar a renda' },
+    colher: { label: 'Colher a horta' },
+    plantar: { label: 'Plantar', arg: 'crop' },
+    regar: { label: 'Regar a horta' },
+    forno: { label: 'Tirar do forno' },
+    comer: { label: 'Comer um prato', arg: 'dish' },
+    publicar: { label: 'Publicar um post', arg: 'text' },
+    mensagem: { label: 'Mandar mensagem no chat', arg: 'text' },
+    curtir: { label: 'Curtir o post mais recente' }
+};
+const obvMachineDefaultArg = (action) => {
+    if (action === 'trabalhar') return ECO?.JOBS?.[0]?.id || '';
+    if (action === 'plantar') return KIN?.FARM_CROPS?.[0]?.id || '';
+    if (action === 'comer') return Object.entries(economyState?.dishes || {}).find(([, n]) => n > 0)?.[0] || '';
+    return '';
+};
+let obvMachineSeq = 0;
+let obvMachineBusy = false;
+let obvMachineHold = { id: '', until: 0 };   // um ciclo que não consegui gravar não se repete antes da hora
+let obvMachineGoneAt = 0;
+let obvMachineGen = 0;   // sobe quando as máquinas são desfeitas por fora (marca temporal, Relógio entregue): um ciclo que já estava rodando não acontece
+
+/* Montar: o que ainda pode ser emprestado — os baús de todo mundo e o meu, menos o que as máquinas vivas já pegaram e o que o rascunho escolheu. */
+function obvMachineDraft() {
+    if (!obvUI.mcDraft) obvUI.mcDraft = { steps: [], everyMin: 5, name: '', owner: '', item: '' };
+    return obvUI.mcDraft;
+}
+function obvMachinePool() {
+    const taken = {};
+    const count = (uid, item) => { const k = `${uid}|${item}`; taken[k] = (taken[k] || 0) + 1; };
+    for (const m of obvMachinesLive()) for (const st of m.steps) count(st.from, st.item);
+    for (const st of obvMachineDraft().steps) count(st.from, st.item);
+    const mats = (ECO?.ALL_MATERIALS || []).filter((m) => !OBV.isUnique(m.id) && !m.unique);
+    const owners = [{ uid: currentUser?.uid, name: 'Meu baú', inv: economyState?.inv || {} }, ...(obvUI.users || []).map((u) => ({ uid: u.uid, name: u.name, inv: u.doc?.inv || {} }))];
+    return owners.map((o) => ({
+        uid: o.uid,
+        name: o.name,
+        items: mats.map((m) => ({ id: m.id, name: m.name, emoji: m.emoji || '', qty: Math.floor(Number(o.inv?.[m.id]) || 0) - (taken[`${o.uid}|${m.id}`] || 0) })).filter((x) => x.qty > 0)
+    })).filter((o) => o.uid && o.items.length);
+}
+function obvMachineArgHTML(i, st) {
+    const kind = OBV_MACHINE_ACTIONS[st.action]?.arg;
+    const opt = (v, label, cur) => `<option value="${escapeHtml(String(v))}"${String(v) === String(cur) ? ' selected' : ''}>${escapeHtml(label)}</option>`;
+    if (kind === 'job') return `<select class="obv-select" data-obv-mc-arg="${i}">${(ECO?.JOBS || []).map((j) => opt(j.id, `${j.emoji || ''} ${j.name}`.trim(), st.arg)).join('')}</select>`;
+    if (kind === 'crop') return `<select class="obv-select" data-obv-mc-arg="${i}">${(KIN?.FARM_CROPS || []).map((c) => opt(c.id, `${c.emoji || ''} ${c.name}`.trim(), st.arg)).join('')}</select>`;
+    if (kind === 'dish') {
+        const dishes = Object.entries(economyState?.dishes || {}).filter(([, n]) => n > 0);
+        if (!dishes.length) return '<span class="obv-pop-warn">Nenhum prato pronto na cozinha.</span>';
+        return `<select class="obv-select" data-obv-mc-arg="${i}">${dishes.map(([k, n]) => { const { id, q } = parseFoodKey(k); return opt(k, `${KIN?.KITCHEN_DISH_BY_ID?.[id]?.name || id} ${starStr(q)} (×${n})`, st.arg); }).join('')}</select>`;
+    }
+    if (kind === 'text') return `<input type="text" class="obv-text" data-obv-mc-arg="${i}" maxlength="500" value="${escapeHtml(st.arg || '')}" placeholder="${st.action === 'publicar' ? 'O que a máquina vai postar…' : 'O que a máquina vai dizer no chat…'}">`;
+    return '';
+}
+function obvMachineBuilderHTML() {
+    const d = obvMachineDraft();
+    const pool = obvMachinePool();
+    const owner = pool.find((o) => o.uid === d.owner) || pool[0] || null;
+    if (owner) d.owner = owner.uid;
+    const item = owner?.items.find((x) => x.id === d.item) || owner?.items[0] || null;
+    if (item) d.item = item.id;
+    const max = OBV.MACHINE_MAX_STEPS;
+    const live = obvMachinesLive().length;
+    const esc = escapeHtml;
+    const rows = d.steps.map((st, i) => `<div class="obv-pick obv-mc-step"><span>${i + 1}. ${esc(st.emoji || '')} ${esc(st.name || st.item)} <small>(de ${esc(st.fromName || 'alguém')})</small></span><select class="obv-select" data-obv-mc-action="${i}">${Object.entries(OBV_MACHINE_ACTIONS).map(([id, a]) => `<option value="${id}"${id === st.action ? ' selected' : ''}>${esc(a.label)}</option>`).join('')}</select>${obvMachineArgHTML(i, st)}<button class="chip-btn" data-obv-mc-del="${i}" aria-label="Tirar este item">✕</button></div>`).join('');
+    return `<p class="obv-pop-note">Os itens não saem dos baús: cada item emprestado dá uma ação à máquina (até ${max}). Ela age em seu nome, neste aparelho, e só trabalha com o app aberto. Em 6 h ela se desfaz e os itens ficam onde estão.</p>`
+        + (live ? `<p class="obv-pop-warn">Você já tem ${live} de ${OBV.MACHINE_MAX} máquinas funcionando.</p>` : '')
+        + '<h4 class="obv-h4">Itens emprestados</h4>'
+        + (pool.length
+            ? `<label class="obv-label">De quem<select class="obv-select" id="obv-mc-owner">${pool.map((o) => `<option value="${esc(o.uid)}"${o.uid === owner?.uid ? ' selected' : ''}>${esc(o.name)}</option>`).join('')}</select></label>`
+                + `<label class="obv-label">Item<select class="obv-select" id="obv-mc-item">${(owner?.items || []).map((x) => `<option value="${esc(x.id)}"${x.id === item?.id ? ' selected' : ''}>${esc(x.emoji || '')} ${esc(x.name)} (${x.qty} para emprestar)</option>`).join('')}</select></label>`
+                + `<div class="obv-actions"><button class="chip-btn" id="obv-mc-add"${d.steps.length >= max ? ' disabled' : ''}>Adicionar ao programa</button></div>`
+            : '<p class="obv-pop-warn">Não há itens para emprestar nos baús (fora os itens únicos).</p>')
+        + `<h4 class="obv-h4">Programa (${d.steps.length} de ${max})</h4><div class="obv-picks obv-mc-steps">${rows || '<p class="obv-pop-note">Nenhum item ainda: escolha um baú e um item e adicione.</p>'}</div>`
+        + `<label class="obv-label">Repetir a cada (minutos, no mínimo 1)<input type="number" id="obv-mc-every" class="obv-number" min="1" max="360" value="${Math.max(1, Math.floor(Number(d.everyMin) || 5))}" inputmode="numeric"></label>`
+        + `<label class="obv-label">Nome da máquina (opcional)<input type="text" id="obv-mc-name" class="obv-text" maxlength="30" value="${esc(d.name || '')}" placeholder="Ex.: Colheita automática"></label>`
+        + '<p class="obv-pop-note" id="obv-mc-count"></p>';
+}
+function obvBindMachine() {
+    const d = obvMachineDraft();
+    const box = $('#obv-pop-options');
+    const ok = $('#obv-pop-ok');
+    const count = $('#obv-mc-count');
+    const refresh = () => {
+        if (ok) ok.disabled = d.steps.length === 0 || d.steps.length > OBV.MACHINE_MAX_STEPS || obvMachinesLive().length >= OBV.MACHINE_MAX;
+        if (count) count.textContent = d.steps.length ? `${d.steps.length} ${d.steps.length === 1 ? 'ação programada' : 'ações programadas'}.` : '';
+    };
+    $('#obv-mc-owner')?.addEventListener('change', (e) => { d.owner = e.target.value; d.item = ''; void obvRenderOptions(9); });
+    $('#obv-mc-item')?.addEventListener('change', (e) => { d.item = e.target.value; });
+    $('#obv-mc-add')?.addEventListener('click', () => {
+        const pool = obvMachinePool();
+        const owner = pool.find((o) => o.uid === d.owner) || pool[0];
+        const item = owner?.items.find((x) => x.id === d.item) || owner?.items[0];
+        if (!item || d.steps.length >= OBV.MACHINE_MAX_STEPS) { refresh(); return; }
+        d.steps.push({ item: item.id, name: item.name, emoji: item.emoji, from: owner.uid, fromName: owner.uid === currentUser?.uid ? 'você' : owner.name, action: 'trabalhar', arg: obvMachineDefaultArg('trabalhar') });
+        void obvRenderOptions(9);
+    });
+    box?.querySelectorAll('[data-obv-mc-action]').forEach((el) => el.addEventListener('change', () => {
+        const st = d.steps[Number(el.dataset.obvMcAction)];
+        if (!st) return;
+        st.action = el.value;
+        st.arg = obvMachineDefaultArg(st.action);
+        void obvRenderOptions(9);
+    }));
+    box?.querySelectorAll('[data-obv-mc-arg]').forEach((el) => { const on = () => { const st = d.steps[Number(el.dataset.obvMcArg)]; if (st) st.arg = el.value; }; el.addEventListener('input', on); el.addEventListener('change', on); });
+    box?.querySelectorAll('[data-obv-mc-del]').forEach((el) => el.addEventListener('click', () => { d.steps.splice(Number(el.dataset.obvMcDel), 1); void obvRenderOptions(9); }));
+    $('#obv-mc-every')?.addEventListener('input', (e) => { d.everyMin = Math.floor(Number(e.target.value) || 0); });
+    $('#obv-mc-name')?.addEventListener('input', (e) => { d.name = e.target.value; });
+    refresh();
+}
+async function obvDoMecanismo(sel) {
+    if (!obvMachineHasHour()) return { ok: false, text: 'A 9h só funciona com o Relógio ou com a 9h emprestada.' };
+    const now = Date.now();
+    const steps = (sel.mcSteps || []).slice(0, OBV.MACHINE_MAX_STEPS).filter((st) => st && OBV_MACHINE_ACTIONS[st.action] && st.item && st.from && !OBV.isUnique(st.item));
+    if (!steps.length) return { ok: false, text: 'Escolha pelo menos um item para a máquina.' };
+    let cur = obvUI.machines;   // o documento como está no banco agora: outro aparelho pode ter montado uma máquina que este ainda não ouviu
+    try { const snap = await getDoc(obvMachineRef()); cur = snap.exists() ? (snap.data() || {}) : null; } catch { /* sem leitura: fica o que o app já ouviu */ }
+    const live = obvMachinesOf(cur).filter((m) => obvMachineLive(m, now));
+    if (live.length >= OBV.MACHINE_MAX) return { ok: false, text: `Você já tem ${OBV.MACHINE_MAX} máquinas funcionando.` };
+    const taken = {};
+    for (const m of live) for (const st of m.steps) { const k = `${st.from}|${st.item}`; taken[k] = (taken[k] || 0) + 1; }
+    const lenders = await obvMachineLenders(steps);   // os itens continuam nos baús: confere que cada um ainda está lá
+    for (const st of steps) {
+        const k = `${st.from}|${st.item}`;
+        taken[k] = (taken[k] || 0) + 1;
+        const lender = lenders[st.from] || { name: 'alguém', inv: {} };
+        if ((Math.floor(Number(lender.inv[st.item]) || 0)) < taken[k]) return { ok: false, text: `Não há ${ECO?.MATERIAL_BY_ID?.[st.item]?.name || st.item} suficiente no baú de ${lender.name} para emprestar.` };
+        st.fromName = st.from === currentUser.uid ? 'você' : lender.name;
+        st.name = ECO?.MATERIAL_BY_ID?.[st.item]?.name || st.name || st.item;
+    }
+    const everyMs = Math.max(OBV.MACHINE_MIN_EVERY_MS, (Math.floor(Number(sel.mcEveryMin)) || 5) * 60000);
+    const machine = {
+        id: `m${now.toString(36)}${(++obvMachineSeq).toString(36)}`,
+        name: String(sel.mcName || '').trim().slice(0, 30),
+        builtAt: now,
+        untilMs: now + OBV.MACHINE_MS,
+        everyMs,
+        nextAt: now + everyMs,
+        runs: 0,
+        last: '',
+        liked: [],
+        steps: steps.map((st) => ({ item: st.item, name: st.name, from: st.from, fromName: st.fromName, action: st.action, arg: String(st.arg || '').slice(0, 500) }))
+    };
+    const data = { holder: currentUser.uid, holderName: currentUserProfile?.name || '', startedAt: now, untilMs: now + OBV.MACHINE_MS, machines: [...live, machine] };
+    await obvSetDoc(obvMachineRef(), data);
+    obvUI.machines = data;
+    obvUI.mcDraft = null;
+    const n = steps.length;
+    return { ok: true, text: `⚙️ Máquina montada: ${n} ${n === 1 ? 'ação' : 'ações'} a cada ${Math.round(everyMs / 60000)} min, por 6 h. Os itens continuam nos baús.` };
+}
+/* Os baús de quem emprestou, como estão agora (o meu vem da memória). */
+async function obvMachineLenders(steps) {
+    const out = {};
+    if (currentUser) out[currentUser.uid] = { name: 'você', inv: economyState?.inv || {} };
+    const uids = [...new Set((steps || []).map((st) => st.from).filter((u) => u && u !== currentUser?.uid))];
+    await Promise.all(uids.map(async (uid) => {
+        try {
+            const s = await getDoc(doc(db, 'users', uid));
+            const d = s.exists() ? (s.data() || {}) : {};
+            out[uid] = { name: d.name || 'alguém', inv: d.inv && typeof d.inv === 'object' ? d.inv : {} };
+        } catch { out[uid] = { name: 'alguém', inv: {} }; }
+    }));
+    return out;
+}
+/* Uma ação da máquina, em nome de quem a montou. Devolve um resumo curto. */
+async function obvMachineAct(st, liked) {
+    switch (st.action) {
+        case 'trabalhar': {
+            const job = ECO?.JOBS?.find((j) => j.id === st.arg);
+            if (!job) return 'trabalho: escolha o serviço';
+            if ((economyState.jobCd?.[job.id] || 0) > Date.now()) return `${job.name}: esperando o intervalo`;
+            const before = economyState.gold;
+            await doJob(job.id, true);
+            return `${job.name}: +${fmtGold(Math.max(0, economyState.gold - before))}`;
+        }
+        case 'coletar': {
+            if (pendingGain() <= 0) return 'renda: nada para coletar';
+            const before = economyState.gold;
+            await collectIncome(true);
+            return `renda: +${fmtGold(Math.max(0, economyState.gold - before))}`;
+        }
+        case 'colher': {
+            const f = farmStateOf();
+            const ripe = f.plots.slice(0, f.unlocked).filter((p) => p && KIN?.FARM_CROP_BY_ID?.[p.crop] && Date.now() >= p.plantedAt + farmGrowMsNow(KIN.FARM_CROP_BY_ID[p.crop])).length;
+            if (!ripe) return 'colheita: nada maduro';
+            await farmHarvestAll(true);
+            return `colheita: ${ripe} ${ripe === 1 ? 'canteiro' : 'canteiros'}`;
+        }
+        case 'plantar': {
+            const crop = KIN?.FARM_CROP_BY_ID?.[st.arg];
+            if (!crop) return 'plantio: escolha a cultura';
+            const f = farmStateOf();
+            let n = 0;
+            for (let i = 0; i < f.unlocked; i++) if (!f.plots[i]) { f.plots[i] = { crop: crop.id, plantedAt: Date.now(), water: 0 }; n++; }
+            if (!n) return 'plantio: sem canteiro vazio';
+            await saveEconomy({ farm: f });
+            return `plantio: ${n} ${n === 1 ? 'canteiro' : 'canteiros'} de ${crop.name}`;
+        }
+        case 'regar': {
+            const f = farmStateOf();
+            let can = wateringCanOf();
+            let n = 0;
+            for (let i = 0; i < f.unlocked; i++) {
+                const p = f.plots[i];
+                const crop = p ? KIN?.FARM_CROP_BY_ID?.[p.crop] : null;
+                if (!crop || Date.now() >= p.plantedAt + farmGrowMsNow(crop) || (Number(p.water) || 0) >= FARM_MAX_WATER) continue;
+                if (can.water <= 0) break;
+                f.plots[i] = { ...p, water: (Number(p.water) || 0) + 1 };
+                can = { ...can, water: can.water - 1 };
+                n++;
+            }
+            if (!n) return wateringCanOf().water <= 0 ? 'rega: regador vazio' : 'rega: nada para regar';
+            await saveEconomy({ farm: f, wateringCan: can });
+            return `rega: ${n} ${n === 1 ? 'canteiro' : 'canteiros'}`;
+        }
+        case 'forno': {
+            const n = await ovenCollect(true, true);
+            return n ? `forno: ${n} ${n === 1 ? 'prato' : 'pratos'}` : 'forno: nada pronto';
+        }
+        case 'comer': {
+            const { id, q } = parseFoodKey(st.arg);
+            const dish = KIN?.KITCHEN_DISH_BY_ID?.[id];
+            if (!dish) return 'cozinha: escolha o prato';
+            if (dishCount(id, q) <= 0) return `${dish.name}: não tem mais`;
+            await eatDish(id, q, true);
+            return `comeu ${dish.name}`;
+        }
+        case 'publicar': {
+            const text = String(st.arg || '').trim().slice(0, OBV.POST_TEXT_MAX);
+            if (!text) return 'post: sem texto';
+            await obvAddDoc(collection(db, 'posts'), {
+                userId: currentUser.uid,
+                authorName: obvImpostorAs()?.name || currentUserProfile.name || 'Usuário',
+                authorAvatar: obvImpostorAs()?.avatarUrl || currentUserProfile.avatarUrl || '',
+                authorCosmetics: equippedCosmeticsSummary(),
+                authorCosmetic: cosWritePrimary(),
+                text,
+                isNsfw: false,
+                mediaUrl: '',
+                timestamp: serverTimestamp(),
+                likes: 0,
+                dislikes: 0
+            });
+            return 'publicou um post';
+        }
+        case 'mensagem': {
+            const text = String(st.arg || '').trim().slice(0, 800);
+            if (!text) return 'chat: sem texto';
+            await sendChatMessageText(text, 'global');
+            return 'mandou mensagem no chat';
+        }
+        case 'curtir': {
+            const snap = await getDocs(query(collection(db, 'posts'), orderBy('timestamp', 'desc'), limit(20)));
+            const p = snap.docs.find((d) => { const x = d.data() || {}; return x.userId && x.userId !== currentUser.uid && !liked.includes(d.id); });
+            if (!p) return 'curtida: nada novo no feed';
+            await obvUpdateDoc(p.ref, { likes: increment(1) });
+            liked.push(p.id);
+            return `curtiu o post de ${(p.data() || {}).authorName || 'alguém'}`;
+        }
+        default: return 'ação desconhecida';
+    }
+}
+/* Um ciclo: cada passo usa um item emprestado (que continua no baú) e faz a sua ação. */
+async function obvMachineRun(m, live, now, gen = obvMachineGen) {
+    const lenders = await obvMachineLenders(m.steps);
+    const used = {};
+    const out = [];
+    const liked = Array.isArray(m.liked) ? m.liked.slice(-30) : [];
+    for (const st of m.steps) {
+        if (gen !== obvMachineGen) return;   // as máquinas se desfizeram enquanto o ciclo rodava: ele não acontece
+        const k = `${st.from}|${st.item}`;
+        used[k] = (used[k] || 0) + 1;
+        const inv = lenders[st.from]?.inv || {};
+        if ((Math.floor(Number(inv[st.item]) || 0)) < used[k]) { out.push(`${st.name || st.item}: o item não está mais no baú`); continue; }
+        try { out.push(await obvMachineAct(st, liked)); }
+        catch (err) { out.push(`${OBV_MACHINE_ACTIONS[st.action]?.label || st.action}: falhou (${obvCut(err?.message || 'erro', 60)})`); }
+    }
+    if (gen !== obvMachineGen) return;
+    const everyMs = obvMachineEveryMs(m);
+    const next = { ...m, runs: (Number(m.runs) || 0) + 1, nextAt: now + everyMs, last: out.join(' · ').slice(0, 300), liked };
+    const list = live.map((x) => (x.id === m.id ? next : x));
+    obvMachineHold = { id: m.id, until: now + everyMs };
+    obvUI.machines = { ...(obvUI.machines || {}), machines: list };
+    try { await obvUpdateDoc(obvMachineRef(), { machines: list }); }   // update, não set: um documento apagado por fora não renasce
+    catch (err) {
+        if (/permission|insufficient|not-found|no document/i.test(`${err?.code || ''} ${err?.message || ''}`)) {   // a 9h acabou, o documento venceu ou não existe mais: a máquina para
+            obvMachineHold = { id: '', until: 0 };
+            console.warn('Relógio: a máquina parou', err?.message);
+            await obvMachineDissolve(false, 0);
+            return;
+        }
+        console.warn('Relógio: não consegui gravar o ciclo da máquina', err?.message);
+    }
+    showToast(`⚙️ ${m.name ? `${m.name}: ` : ''}ciclo ${next.runs} — ${next.last || 'nada a fazer'}`, 'info', 4500);
+    if (obvAppOpen()) renderOblivionPanels();
+}
+/* As máquinas se desfazem: o documento some e os itens ficam nos baús. */
+async function obvMachineDissolve(ended, now = Date.now()) {
+    if (now < obvMachineGoneAt) return;
+    try { await obvDeleteDoc(obvMachineRef()); }
+    catch (err) { obvMachineGoneAt = now + 30000; console.warn('Relógio: não consegui desmontar as máquinas', err?.message); return; }
+    obvUI.machines = null;
+    showToast(ended ? '⚙️ As máquinas se desfizeram. Os itens continuam nos baús.' : '⚙️ Sem a 9h, as máquinas se desfizeram.', 'info', 5000);
+    if (obvAppOpen()) renderOblivionPanels();
+}
+/* Uma vez por segundo, com o app aberto: a máquina que chegou a hora trabalha. */
+async function obvMachineTick() {
+    if (obvMachineBusy || !currentUser || !economyState || obvIsFrozen()) return;
+    const d = obvUI.machines;
+    if (!d) return;
+    const now = Date.now();
+    const gen = obvMachineGen;
+    const all = obvMachinesOf(d);
+    const live = all.filter((m) => obvMachineLive(m, now));
+    if (!live.length || !obvMachineHasHour()) { await obvMachineDissolve(!live.length, now); return; }
+    if (live.length !== all.length && now >= obvMachineGoneAt) {   // tira do documento as que já acabaram
+        obvMachineGoneAt = now + 30000;
+        try { await obvUpdateDoc(obvMachineRef(), { machines: live }); obvUI.machines = { ...d, machines: live }; }
+        catch (err) { if (/not-found|no document/i.test(`${err?.code || ''} ${err?.message || ''}`)) obvUI.machines = null; else console.warn('Relógio: não consegui limpar as máquinas', err?.message); }
+        return;
+    }
+    const due = live.filter((m) => obvMs(m.nextAt) <= now && !(obvMachineHold.id === m.id && now < obvMachineHold.until)).sort((a, b) => obvMs(a.nextAt) - obvMs(b.nextAt))[0];
+    if (!due) return;
+    obvMachineBusy = true;
+    try { await obvMachineRun(due, live, now, gen); }
+    catch (err) { console.warn('Relógio: a máquina falhou', err?.message); }
+    finally { obvMachineBusy = false; }
+}
+function obvMachinePanelTick() {
+    const now = Date.now();
+    const list = obvMachinesOf();
+    for (const el of $$('[data-obv-mc-next]')) { const m = list.find((x) => x.id === el.dataset.obvMcNext); if (m) el.textContent = obvFmtClock(obvMs(m.nextAt) - now); }
+    for (const el of $$('[data-obv-mc-left]')) { const m = list.find((x) => x.id === el.dataset.obvMcLeft); if (m) el.textContent = obvFmtClock(obvMs(m.untilMs) - now); }
+}
+
 /* ---------- 3h: Repassar (marca) e 10h: Réplica ---------- */
 const obvMarkRef = (uid) => doc(db, 'oblivion_marks', uid);
 const obvReplicaRef = (uid) => doc(db, 'oblivion_replica', uid);
@@ -8808,6 +9161,7 @@ async function obvMarkEnd(target) {
     if (!ok) return;
     try {
         try { await obvDeleteDoc(obvReplicaRef(target)); } catch { /* sem Réplica emprestada */ }   // a Réplica de quem usou a 10h emprestada
+        try { await obvDeleteDoc(obvMachineRef(target)); } catch { /* sem máquinas */ }   // as máquinas de quem usou a 9h emprestada
         await obvDeleteDoc(obvMarkRef(target)); showToast('🤝 Marca desfeita.', 'info');
     }
     catch (err) { showToast(err?.message || 'Não consegui desfazer.', 'error'); }
@@ -9120,7 +9474,7 @@ async function obvImpostorSetAs(uid) {
 }
 /* O diário da marca: cada documento que mudou, com o estado em que estava. */
 const OBV_IMPOSTOR_COLLS = ['users', 'posts', 'loans', 'jobs', 'gifts', 'market', 'chats_global', 'chats_groups', 'dms', 'cards', 'arena_matches', 'inbox',
-    'oblivion_eyes', 'oblivion_channels', 'oblivion_channel_keys', 'oblivion_pause', 'oblivion_marks', 'oblivion_replica', 'oblivion_blackmail', 'oblivion_blackmail_keys', 'oblivion_illusion', 'oblivion_illusion_private'];
+    'oblivion_eyes', 'oblivion_channels', 'oblivion_channel_keys', 'oblivion_pause', 'oblivion_marks', 'oblivion_replica', 'oblivion_blackmail', 'oblivion_blackmail_keys', 'oblivion_illusion', 'oblivion_illusion_private', 'oblivion_machines'];
 const OBV_IMPOSTOR_SUBS = { users: ['ledger'], posts: ['comments'], oblivion_channels: ['messages'] };
 /* As salas de conversa com anotações: cada uma tem um marcador em current/dm/{sala}. */
 async function obvImpostorRooms() {
@@ -9158,6 +9512,7 @@ async function obvImpostorRestore(e, holder) {
 }
 /* Devolve cada documento do diário ao que era. Devolve quantos não voltaram. */
 async function obvImpostorRollback(markId) {
+    obvMachineGen++; obvUI.machines = null;   // 9h: as máquinas voltam ao que eram; um ciclo que já estava rodando não acontece
     const holder = currentUser.uid;
     const fresh = new Set();   // contas criadas durante a marca: não são apagadas
     const jobs = [];
@@ -9309,7 +9664,7 @@ function obvIllusionShow() {
     root.hidden = false;
 }
 function obvIllusionHide() { const root = $('#obv-illusion-app'); if (root) root.hidden = true; }
-/* Ao perder o Relógio (entrega ou 60 anos): encerra os olhos, desfaz os espaços e a pausa, tira as marcas, a Réplica, os ultimatos e as ilusões. */
+/* Ao perder o Relógio (entrega ou 60 anos): encerra os olhos, desfaz os espaços e a pausa, tira as marcas, a Réplica, os ultimatos, as ilusões e as máquinas. */
 async function obvCleanupPowers() {
     if (!currentUser) return;
     try {   // 1h: sem o Relógio, a marca não tem quem a consuma: é cancelada (o que mudou fica)
@@ -9347,6 +9702,8 @@ async function obvCleanupPowers() {
         const ils = await getDocs(query(collection(db, 'oblivion_illusion_private'), where('holder', '==', currentUser.uid)));
         for (const d of ils.docs) await obvIllusionWipe(d.id);
     } catch (err) { console.warn('Relógio: não consegui desfazer as ilusões', err?.message); }
+    obvMachineGen++;   // 9h: um ciclo que já estava rodando não acontece
+    try { await obvDeleteDoc(obvMachineRef()); obvUI.machines = null; } catch (err) { console.warn('Relógio: não consegui desmontar as máquinas', err?.message); }   // 9h
 }
 
 /* ---------- o que chega para quem NÃO é o portador: espaço reservado e olhar compartilhado ---------- */
@@ -9374,6 +9731,7 @@ function obvWatchInbox() {
     watch(query(collection(db, 'oblivion_blackmail_keys'), where('holder', '==', uid)), (s) => obvOnBlackmailKeys(s, quiet), 'chaves dos ultimatos');
     watch(obvBlackmailRef(uid), (s) => { obvUI.myBlackmail = s.exists() ? { id: s.id, ...(s.data() || {}) } : null; obvRenderInbox(); }, 'meu ultimato');
     watch(obvReplicaRef(uid), (s) => { obvUI.replica = s.exists() ? (s.data() || {}) : null; obvRenderInbox(); if (obvAppOpen()) renderOblivionPanels(); }, 'réplica');
+    watch(obvMachineRef(uid), (s) => { obvUI.machines = s.exists() ? (s.data() || {}) : null; obvRenderInbox(); if (obvAppOpen()) renderOblivionPanels(); }, 'máquinas');   // 9h
     watch(obvImpostorRef(), (s) => {   // 1h: a marca temporal (vale para todas as contas)
         const m = s.exists() ? (s.data() || {}) : null;
         if ((m?.id || '') !== (obvUI.impostor?.id || '')) obvUI.impostorSeen = new Set();
@@ -9386,7 +9744,7 @@ function obvWatchInbox() {
     obvUI.inboxTimer = setInterval(() => {   // o que já venceu some da tela
         if (obvEyesShared().length !== (obvUI.shared || []).length) obvRenderInbox();
         if (obvAppOpen() && ((obvUI.eyes || []).length || (obvUI.blackmails || []).length || (obvUI.myIllusions || []).length)) renderOblivionPanels();
-        if (obvUI.myBlackmail || (obvUI.blackmails || []).length || (obvUI.myIllusions || []).length) obvRenderInbox();
+        if (obvUI.myBlackmail || (obvUI.blackmails || []).length || (obvUI.myIllusions || []).length || obvMachinesLive().length) obvRenderInbox();
         void obvBlackmailSweep();   // 4h: o prazo passou sem pagamento?
     }, 30000);
 }
@@ -9399,6 +9757,7 @@ function obvUnwatchInbox() {
     obvUI.users = null; obvUI.lastTarget = {}; obvUI.popTarget = ''; obvUI.popInv = null; obvUI.popData = null;   // a lista de pessoas é de quem está na conta
     obvUI.illusions = {}; obvUI.myIllusion = null; obvUI.myIllusions = []; obvUI.blackmails = []; obvUI.myBlackmail = null; obvUI.leaking = false; obvUI.illusionDismissed = false;
     obvUI.leakRetryAt = {}; obvUI.sweptAt = 0; obvUI.impostor = null; obvUI.impostorKey = null; obvUI.impostorSeen = new Set();
+    obvUI.machines = null; obvUI.mcDraft = null;
     for (const u of obvBmUnsubs.values()) { try { u(); } catch { /* segue */ } }
     obvBmUnsubs.clear();
     obvIllusionHide();
@@ -9433,6 +9792,7 @@ function obvRenderInbox() {
         const have = OBV.energyNow(obvMarkState(mk)).energy;
         cards.push(`<div class="obv-card"><div class="obv-card-main"><strong>⏱️ Poder emprestado — ${mk.hour}h ${escapeHtml(mech?.name || '')}</strong><small>Alguém com o Relógio de Bolso deixou esta hora com você. Energia: ${have} de ${OBV.ENERGY_MAX} — é a sua, e volta 1 a cada 6 min.</small></div><button class="chip-btn accent" data-obv-mark-use>Usar</button></div>`);
     }
+    if (!obvIsHolder()) for (const m of obvMachinesLive()) cards.push(`<div class="obv-card"><div class="obv-card-main"><strong>⚙️ Sua máquina${m.name ? ` — ${escapeHtml(m.name)}` : ''}</strong><small>${m.steps.length} ${m.steps.length === 1 ? 'ação' : 'ações'} a cada ${obvMachineEveryMin(m)} min · próxima ${escapeHtml(obvFmtTime(obvMs(m.nextAt)))} · acaba ${escapeHtml(obvFmtTime(obvMs(m.untilMs)))}.${m.last ? ` Último ciclo: ${escapeHtml(obvCut(m.last, 160))}` : ''}</small></div></div>`);   // 9h: quem montou com a hora emprestada
     const copy = obvUI.replica?.copy;
     if (copy && OBV.MECHANISM_BY_HOUR[copy.hour]) cards.push(`<div class="obv-card"><div class="obv-card-main"><strong>🛡️ Réplica — cópia guardada</strong><small>${copy.hour}h ${escapeHtml(OBV.MECHANISM_BY_HOUR[copy.hour].name)}${copy.fromName ? ` (de ${escapeHtml(copy.fromName)})` : ''}. Um uso, de graça.</small></div><button class="chip-btn accent" data-obv-copy-use>Usar</button></div>`);
     const bm = obvUI.myBlackmail;
@@ -9546,6 +9906,7 @@ function startOblivionTick() {
 async function oblivionTickOnce() {
     if (!OBV || !currentUser || document.visibilityState !== 'visible') return;   // app fechado: o tempo congela
     void obvBlackmailSweep();   // 4h: o prazo passou sem pagamento? (vale para qualquer conta, não só para o portador)
+    void obvMachineTick();   // 9h: as máquinas de quem tem a 9h (o portador ou quem a recebeu emprestada) trabalham com o app aberto
     const s = oblivionNow();
     if (!s) return;
     const now = Date.now();
@@ -9564,6 +9925,7 @@ async function oblivionTickOnce() {
     if (aged > 0) obvAgeAlerts(s, prevAge);
     if (s.age >= OBV.AGE_LIMIT) { await oblivionExpire(); return; }
     obvPauseTickOnce();
+    if (obvAppOpen()) obvMachinePanelTick();   // 9h: quanto falta para a próxima volta e para o fim
     const rl = obvReplicaLive(obvUI.replica);
     if (obvUI.replicaWasLive && !rl && obvAppOpen()) renderOblivionPanels();   // a Réplica acabou
     obvUI.replicaWasLive = rl;
@@ -9606,6 +9968,7 @@ function obvActiveHTML() {
     for (const m of obvUI.marks || []) rows.push(`<div class="obv-row"><div class="obv-row-main"><strong>🤝 Repassar — ${m.hour}h para ${escapeHtml(m.targetName || 'alguém')}</strong><small>energia dela: ${OBV.energyNow(obvMarkState(m)).energy} de ${OBV.ENERGY_MAX}</small></div><button class="chip-btn" data-obv-mark-end="${escapeHtml(m.target)}">Desfazer</button></div>`);
     const imp = obvImpostorMine();
     if (imp) rows.push(`<div class="obv-row"><div class="obv-row-main"><strong>⏱️ Impostor — ${escapeHtml(imp.targetName || 'alguém')}</strong><small>${imp.status === 'closing' ? 'voltando no tempo…' : `marca aberta em ${escapeHtml(obvFmtTime(imp.openedAt))}`}</small></div><button class="chip-btn" data-obv-imp-end>${imp.status === 'closing' ? 'Retomar' : 'Consumir'}</button></div>`);
+    for (const m of obvMachinesLive()) rows.push(`<div class="obv-row"><div class="obv-row-main"><strong>⚙️ Máquina${m.name ? ` — ${escapeHtml(m.name)}` : ''}</strong><small>${m.steps.length} ${m.steps.length === 1 ? 'ação' : 'ações'} · a cada ${obvMachineEveryMin(m)} min · próxima em <span data-obv-mc-next="${escapeHtml(m.id)}">${obvFmtClock(obvMs(m.nextAt) - Date.now())}</span> · acaba em <span data-obv-mc-left="${escapeHtml(m.id)}">${obvFmtClock(obvMs(m.untilMs) - Date.now())}</span></small>${m.last ? `<small>último ciclo: ${escapeHtml(obvCut(m.last, 160))}</small>` : ''}</div></div>`);   // 9h
     const rp = obvUI.replica;
     if (rp && rp.holder === currentUser.uid) {
         const copy = rp.copy && OBV.MECHANISM_BY_HOUR[rp.copy.hour] ? rp.copy : null;
@@ -9686,6 +10049,7 @@ function obvOptionsHTML(hour) {
 function obvExtraOptions(hour) {
     const note = (t) => `<p class="obv-pop-note">${escapeHtml(t)}</p>`;
     const users = obvUI.users || [];
+    if (hour === 9) return obvMachineBuilderHTML();
     if (hour === 1) return note('Abre uma marca temporal na pessoa escolhida: o app inteiro volta a este momento quando você consumir a marca — inclusive o que outras pessoas fizeram. Enquanto a marca estiver aberta, você não pode se rejuvenecer. Ela escolhe de quem vai se passar enquanto isso.');
     if (hour === 2) {
         return `<label class="obv-label">Quem vai olhar com você<select class="obv-select" id="obv-user2"><option value="">Ninguém — só eu</option>${users.map((u) => `<option value="${escapeHtml(u.uid)}">${escapeHtml(u.name)}</option>`).join('')}</select></label>` + note('Por 2 h. A pessoa não fica sabendo. Você pode encerrar antes.');
@@ -9762,7 +10126,10 @@ function obvReadSelection() {
         picks: $$('[data-obv-pick]').map((el) => ({ id: el.dataset.obvPick, qty: Math.floor(Number(el.value) || 0) })).filter((p) => p.qty > 0),
         gold: Math.floor(Number(v('#obv-tp-gold')) || 0),
         posts: $$('[data-obv-tp-post]:checked').map((el) => el.dataset.obvTpPost),
-        msgs: $$('[data-obv-tp-msg]:checked').map((el) => el.dataset.obvTpMsg)
+        msgs: $$('[data-obv-tp-msg]:checked').map((el) => el.dataset.obvTpMsg),
+        mcSteps: obvMachineDraft().steps.map((st) => ({ item: st.item, name: st.name || '', emoji: st.emoji || '', from: st.from, fromName: st.fromName || '', action: st.action, arg: String(st.arg || '') })),   // 9h
+        mcEveryMin: Math.floor(Number(v('#obv-mc-every')) || 0),
+        mcName: v('#obv-mc-name') || ''
     };
 }
 async function obvLoadTargetInv(uid) {
@@ -9804,11 +10171,12 @@ async function obvRenderOptions(hour) {
     if (hour === 7) await obvLoadTargetInv(obvUI.popTarget);
     if (hour === 8) await obvLoadOriginData(obvUI.popTarget);
     const box = $('#obv-pop-options');
-    if (box) { box.classList.toggle('obv-pop-scroll', hour === 8 || hour === 6); box.innerHTML = obvOptionsHTML(hour); }
+    if (box) { box.classList.toggle('obv-pop-scroll', hour === 8 || hour === 6 || hour === 9); box.innerHTML = obvOptionsHTML(hour); }
     const cost = $('#obv-pop-cost');
     if (cost) cost.textContent = obvCostLine(hour, obvUI.popupSource);
     const ok = $('#obv-pop-ok');
     if (ok) ok.disabled = !OBV_HANDLERS[hour];
+    if (hour === 9) obvBindMachine();
     $('#obv-user')?.addEventListener('change', (e) => { obvUI.popTarget = e.target.value; void obvRenderOptions(hour); });
     if (hour === 7 && obvUI.popTarget && obvUI.popInv) obvBindPicks();
     if (hour === 8 && obvUI.popTarget && obvUI.popData) obvBindTeleport();
@@ -9824,6 +10192,7 @@ async function openOblivionPopup(hour, source = 'holder') {
     obvUI.popTarget = obvUI.lastTarget[hour] || '';
     obvUI.popInv = null;
     obvUI.popData = null;
+    if (hour === 9) { obvUI.mcDraft = null; await oblivionLoadUsers(true); }   // 9h: os baús de todo mundo, como estão agora
     await oblivionLoadUsers();
     const title = $('#obv-pop-title');
     if (title) title.textContent = `${hour}h — ${mech.name}${source === 'mark' ? ' (emprestada)' : (source === 'copy' ? ' (cópia grátis)' : '')}`;

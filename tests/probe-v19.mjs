@@ -1,4 +1,4 @@
-/* Probe v18 (v11.0.0 · etapa 6) — RELÓGIO DE BOLSO: a base + 1h, 2h, 3h, 4h, 5h, 6h, 7h, 8h, 10h e 11h
+/* Probe v19 (v11.0.0 · etapa 7) — RELÓGIO DE BOLSO: a base + as doze horas
    base: forja por código (conferida pelas regras), registro de unicidade, mostrador,
    energia 10 (+10 por hora), idade 20→60 (1 ano por minuto só com o app aberto),
    Rejuvenescer grátis, perda de tudo aos 60 e entrega do Relógio;
@@ -18,6 +18,10 @@
    oblivion_impostor_log só aceita o estado real do documento; a pessoa marcada
    se passa por outra; ao consumir, o portador devolve tudo ao que era — menos
    o Relógio em si e as contas novas — e, sem o Relógio, a marca é cancelada).
+
+   9h Mecanismo (regras v6.6.0 em miniatura: só quem tem a 9h monta, no máximo
+   3 máquinas por pessoa e por 6 h; os itens emprestados não saem dos baús; a
+   máquina age em nome de quem montou, no aparelho dele, e se desfaz sem a 9h).
 
    O código do dono NÃO fica no repositório. Para testar a forja com o código
    certo, o probe lê de OBV_FORGE_CODE, de OBV_FORGE_CODE_FILE ou do arquivo
@@ -45,17 +49,18 @@ const hashInRules = (rules.match(/codeHash == '([0-9a-f]{64})'/) || [])[1] || ''
 // ---------- Firestore de mentira (em memória) ----------
 // Obs.: em código avaliado com eval, só declarações de FUNÇÃO ficam globais
 // (let/const ficam no escopo do eval). Por isso o teste só chama funções.
-// As regras v6.0.0, v6.1.0, v6.2.0, v6.3.0, v6.4.0 e v6.5.0 estão aqui em miniatura: leitura e escrita
+// As regras v6.0.0, v6.1.0, v6.2.0, v6.3.0, v6.4.0, v6.5.0 e v6.6.0 estão aqui em miniatura: leitura e escrita
 // passam pelo mesmo crivo do arquivo firestore.rules (coleções do Relógio,
 // extrato, conversas privadas, presentes, perfis, posts, chats e a pausa).
 const W = 'arma_relogio_de_bolso';
-const store = { users: {}, gifts: {}, market: {}, arena_matches: {}, oblivion_weapons: {}, posts: {}, chats_global: {}, chats_groups: {}, dms: {}, oblivion_eyes: {}, oblivion_channels: {}, oblivion_channel_keys: {}, oblivion_pause: {}, oblivion_marks: {}, oblivion_replica: {}, oblivion_blackmail: {}, oblivion_blackmail_keys: {}, oblivion_illusion: {}, oblivion_illusion_private: {} , oblivion_impostor: {}, oblivion_impostor_keys: {} };
+const store = { users: {}, gifts: {}, market: {}, arena_matches: {}, oblivion_weapons: {}, posts: {}, chats_global: {}, chats_groups: {}, dms: {}, oblivion_eyes: {}, oblivion_channels: {}, oblivion_channel_keys: {}, oblivion_pause: {}, oblivion_marks: {}, oblivion_replica: {}, oblivion_blackmail: {}, oblivion_blackmail_keys: {}, oblivion_illusion: {}, oblivion_illusion_private: {} , oblivion_impostor: {}, oblivion_impostor_keys: {}, oblivion_machines: {} };
 let rulesPublished = false;   // regras v6.0.0 publicadas? (sem elas, o registro não existe para o app)
 let rulesV61 = false;         // regras v6.1.0 publicadas? (Olhos em você, Comunicação)
 let rulesV62 = false;         // regras v6.2.0 publicadas? (Teletransporte, Pausa)
 let rulesV63 = false;         // regras v6.3.0 publicadas? (Repassar, Réplica)
 let rulesV64 = false;         // regras v6.4.0 publicadas? (Chantagem, Ilusão)
 let rulesV65 = false;         // regras v6.5.0 publicadas? (Impostor)
+let rulesV66 = false;         // regras v6.6.0 publicadas? (Mecanismo)
 const tms = (ms) => ({ toMillis: () => Date.now() + ms });
 js = js
   .replace(/import \{ initializeApp \}[^;]+;/, `const initializeApp = () => ({});`)
@@ -80,6 +85,7 @@ const V62 = () => globalThis.__rulesV62;
 const V63 = () => globalThis.__rulesV63;
 const V64 = () => globalThis.__rulesV64;
 const V65 = () => globalThis.__rulesV65;
+const V66 = () => globalThis.__rulesV66;
 const pauseNow = () => S().oblivion_pause.current;
 const frozen = () => { const p = pauseNow(); return V62() && !!p && p.untilMs > Date.now() && p.holder !== UID(); };
 const FAKE_AUTHOR_KEYS = ['userId', 'authorName', 'authorAvatar', 'authorCosmetics', 'authorCosmetic'];
@@ -172,9 +178,22 @@ const checkImpostorLog = (op, ref, patch) => {
   } else live = (S()[segs.slice(2, -1).join('/')] || {})[segs[segs.length - 1]];
   if (live !== undefined ? !same(live, patch.before) : patch.before != null) deny();
 };
+/* ---- v6.6.0: Mecanismo (9h) ---- */
+const MC_KEYS = ['holder', 'holderName', 'startedAt', 'untilMs', 'machines'];
+const validMachines = (d) => typeof d.holderName === 'string' && typeof d.startedAt === 'number' && typeof d.untilMs === 'number'
+  && d.untilMs > Date.now() && d.untilMs <= Date.now() + 6 * 60 * 60 * 1000 + 5 * 60 * 1000
+  && Array.isArray(d.machines) && d.machines.length <= 3 && only(d, MC_KEYS);
+const checkMachine = (op, ref, patch) => {
+  if (!V66()) deny();
+  const uid = UID();
+  if (op === 'delete') { if (!(ref.id === uid || holderNow())) deny(); return; }
+  const d = op === 'update' ? { ...(S()[ref.col]?.[ref.id] || {}), ...patch } : patch;   // as regras veem o documento inteiro
+  if (ref.id !== uid || !hasHour(9) || d.holder !== uid || !validMachines(d)) deny();
+};
 /* ---- leitura (regras v6.1.0) ---- */
 const canRead = (col, d, id) => {
   const uid = UID();
+  if (col === 'oblivion_machines') return V66() && (id === uid || holderNow());
   if (col === 'oblivion_impostor') return V65();
   if (col === 'oblivion_impostor_keys') return V65() && d.holder === uid;
   if (col.startsWith('oblivion_impostor_log/')) return V65() && isImpostorHolder();
@@ -205,7 +224,7 @@ const queryAllowed = (q) => {
   if (col === 'oblivion_impostor_keys') return V65() && hasFilter(q, 'holder', uid);
   if (col.startsWith('oblivion_impostor_log/')) return V65() && isImpostorHolder();
   const filters = q.filters || [];
-  const isNew = col === 'oblivion_eyes' || col === 'oblivion_channels' || col === 'oblivion_channel_keys' || col === 'oblivion_pause' || col === 'oblivion_marks' || col === 'oblivion_replica' || col === 'oblivion_blackmail' || col === 'oblivion_blackmail_keys' || col === 'oblivion_illusion' || col === 'oblivion_illusion_private' || col.startsWith('oblivion_channels/');
+  const isNew = col === 'oblivion_eyes' || col === 'oblivion_channels' || col === 'oblivion_channel_keys' || col === 'oblivion_pause' || col === 'oblivion_marks' || col === 'oblivion_replica' || col === 'oblivion_blackmail' || col === 'oblivion_blackmail_keys' || col === 'oblivion_illusion' || col === 'oblivion_illusion_private' || col === 'oblivion_machines' || col.startsWith('oblivion_channels/');
   if (!V61()) {
     if (isNew) return false;
     if (col.startsWith('users/') && col.endsWith('/ledger')) return col.split('/')[1] === uid;
@@ -495,6 +514,7 @@ const checkIllusionPriv = (op, ref, patch) => {
   if (!listOk(patch.messages, 5, [['from', 40], ['text', 300]]) || !only(patch, ILLPRIV_KEYS)) deny();
 };
 const checkWrite = (op, ref, patch) => {
+  if (ref.col === 'oblivion_machines') return checkMachine(op, ref, patch);
   if (ref.col === 'oblivion_impostor') return checkImpostor(op, ref, patch);
   if (ref.col === 'oblivion_impostor_keys') return checkImpostorKey(op, ref, patch);
   if (ref.col.startsWith('oblivion_impostor_log/')) return checkImpostorLog(op, ref, patch);
@@ -534,7 +554,8 @@ const addDoc = async (colRef, data) => {
 const setDoc = async (ref, patch, opts) => {
   const m = S()[ref.col] = S()[ref.col] || {};
   const op = exists(ref) ? 'update' : 'create';
-  if (!restoreOk(op, ref, patch, { ...(m[ref.id] || {}), ...patch })) checkWrite(op, ref, patch);
+  const merged = { ...(m[ref.id] || {}), ...patch };
+  if (!restoreOk(op, ref, patch, merged)) checkWrite(op, ref, ref.col === 'oblivion_machines' ? merged : patch);   // as regras veem o documento inteiro
   if (ref.col.startsWith('oblivion_impostor_log/')) m[ref.id] = { before: clone(patch.before), at: patch.at, markId: patch.markId };
   else { const p = withTs(patch); m[ref.id] = ref.col.startsWith('oblivion_blackmail') || ref.col.startsWith('oblivion_illusion') || !(opts && opts.merge) ? { ...p } : { ...(m[ref.id] || {}), ...p }; }
   touch();
@@ -616,12 +637,13 @@ Object.defineProperty(window, '__rulesV62', { get: () => rulesV62 });
 Object.defineProperty(window, '__rulesV63', { get: () => rulesV63 });
 Object.defineProperty(window, '__rulesV64', { get: () => rulesV64 });
 Object.defineProperty(window, '__rulesV65', { get: () => rulesV65 });
+Object.defineProperty(window, '__rulesV66', { get: () => rulesV66 });
 
 try {
   window.eval(readFileSync(`${root}/js/economy-data.js`, 'utf8'));
   window.eval(readFileSync(`${root}/js/oblivion-data.js`, 'utf8'));
   window.eval(readFileSync(`${root}/js/kitchen-data.js`, 'utf8'));
-  window.eval(js + '\n;window.__eco = () => economyState;');   // o teste lê o estado em memória por aqui (let/const do app não são globais)
+  window.eval(js + '\n;window.__eco = () => economyState; window.__obvUI = () => obvUI;');   // o teste lê o estado em memória por aqui (let/const do app não são globais)
   console.log('✓ app.js executou sem lançar exceção');
 } catch (e) { console.error('✗ app.js lançou:', e); process.exit(1); }
 
@@ -661,6 +683,7 @@ const data = ev(`(() => {
   out.undo = Object.fromEntries(O.MECHANISMS.map((m) => [m.hour, m.undo]));
   out.lendable = O.LENDABLE_HOURS;
   out.close = O.IMPOSTOR_CLOSE_MS;
+  out.machine = [O.MACHINE_MS, O.MACHINE_MAX_STEPS, O.MACHINE_MIN_EVERY_MS, O.MACHINE_MAX];
   out.consts = [O.ENERGY_MAX, O.ENERGY_REGEN_MS, O.AGE_START, O.AGE_LIMIT, O.AGE_MS, O.AGE_WARN, O.AGE_DANGER, O.REJUVENATE_YEARS, O.EYES_MS, O.PAUSE_MS, O.MACHINE_MS, O.REPLICA_MS, O.PIRACY_MAX];
   out.unique = [O.isUnique(O.WEAPON_ID), O.isUnique('madeira')];
   const f = O.freshState('u1', 'Ana', 1000);
@@ -701,6 +724,7 @@ assert.deepEqual(data.undo, { 1: 'holder', 2: 'holder', 3: 'holder', 4: 'holder'
 assert.deepEqual(data.lendable, [2, 4, 6, 7, 8, 9, 10, 11], 'as horas que o Repassar pode emprestar');
 assert.deepEqual(data.consts, [10, 360000, 20, 60, 60000, 50, 58, 8, 2 * 3600000, 300000, 6 * 3600000, 3600000, 3], 'energia 10 (+1 a cada 6 min); idade 20→60; durações');
 assert.deepEqual(data.unique, [true, false], 'só o Relógio é item único');
+assert.deepEqual(data.machine, [6 * 3600000, 12, 60000, 3], '9h: 6 h, até 12 passos, no mínimo a cada 1 min, até 3 máquinas');
 assert.deepEqual(data.fresh, { v: 2, age: 20, energy: 10, holder: 'u1', name: 'Ana' }, 'relógio novo: 20 anos, 10 de energia');
 assert.deepEqual(data.normV10, ev(`window.GV_OBLIVION.freshState('u2', 'Bia', 500)`), 'estado da v10 vira relógio novo (20 anos)');
 assert.deepEqual(data.norm, [60, 10, 500, 500, 0, 'u2', 'Bia'], 'normalização: limites e datas no passado');
@@ -867,7 +891,7 @@ assert.ok(/match \/oblivion_impostor_log\/current\/\{coll\}\/\{docId\}/.test(rul
 assert.ok(rules.includes('function isImpostorHolder(') && rules.includes('function impOpen(') && rules.includes('function impClosing(') && rules.includes('function impNoteOk('), 'regras: portador da marca, marca aberta, consumo e anotação');
 assert.ok(rules.includes('function canRestore(') && rules.includes('function canRestoreDelete(') && rules.includes('function canRestoreUser(') && rules.includes("hasOnly(['oblivion'])"), 'regras: devolve ao que era, apaga o criado e não mexe no Relógio');
 assert.ok(rules.includes('request.resource.data.closingAt <= request.time.toMillis() + 35 * 60 * 1000'), 'regras: o prazo de voltar não passa de 35 min');
-for (const col of ['posts', 'loans', 'jobs', 'gifts', 'market', 'chats_global', 'chats_groups', 'dms', 'cards', 'arena_matches', 'inbox', 'oblivion_eyes', 'oblivion_channels', 'oblivion_channel_keys', 'oblivion_pause', 'oblivion_marks', 'oblivion_replica', 'oblivion_blackmail', 'oblivion_blackmail_keys', 'oblivion_illusion', 'oblivion_illusion_private']) {
+for (const col of ['posts', 'loans', 'jobs', 'gifts', 'market', 'chats_global', 'chats_groups', 'dms', 'cards', 'arena_matches', 'inbox', 'oblivion_eyes', 'oblivion_channels', 'oblivion_channel_keys', 'oblivion_pause', 'oblivion_marks', 'oblivion_replica', 'oblivion_blackmail', 'oblivion_blackmail_keys', 'oblivion_illusion', 'oblivion_illusion_private', 'oblivion_machines']) {
   assert.ok(rules.includes(`canRestore('${col}',`) && rules.includes(`canRestoreDelete('${col}',`), `regras: a 1h devolve e apaga ${col}`);
 }
 assert.ok(rules.includes('canRestoreUser(userId)') && !rules.includes("canRestoreDelete('users', userId)"), 'regras: a conta volta ao que era, mas conta nova não é apagada');
@@ -878,7 +902,14 @@ assert.ok(js.includes("doc(db, 'oblivion_impostor_log', 'current', 'dm', segs[0]
 // v6.5.1: 5h × 4h — o prazo do ultimato congela durante a Pausa
 assert.ok(rules.includes('v6.5.1') && rules.includes('function pauseDoc()') && rules.includes("request.resource.data.pauseAt == get(pauseDoc()).data.startedAt") && rules.includes('get(pauseDoc()).data.holder != targetUid'), 'regras v6.5.1: o prazo do ultimato congela na Pausa');
 assert.ok(js.includes('function obvBlackmailFreeze(') && js.includes('async function obvBlackmailFreezeNow(') && js.includes('obvLastPauseFreeze'), 'app: o prazo do ultimato congela na Pausa');
-console.log('✓ estático: HTML, CSS, service worker e regras v6.5.0; nenhum resto da v10');
+// etapa 7: 9h (Mecanismo)
+assert.ok(rules.includes('v6.6.0') && /match \/oblivion_machines\/\{uid\}/.test(rules) && rules.includes('request.auth.uid == uid && hasHour(9)') && rules.includes('request.resource.data.machines.size() <= 3'), 'regras v6.6.0: as máquinas da 9h');
+assert.ok(rules.includes("request.resource.data.keys().hasOnly(['holder', 'holderName', 'startedAt', 'untilMs', 'machines'])") && rules.includes('request.resource.data.untilMs <= request.time.toMillis() + 6 * 60 * 60 * 1000 + 5 * 60 * 1000'), 'regras: o documento das máquinas só tem o programa, e por no máximo 6 h');
+assert.ok(rules.includes('request.auth.uid == uid || isClockHolder()'), 'regras: o dono e o portador leem e desmontam as máquinas');
+assert.ok(js.includes('obvDoMecanismo') && js.includes('obvMachineTick') && js.includes('obvMachineDissolve') && js.includes('OBV_MACHINE_ACTIONS') && js.includes("doc(db, 'oblivion_machines', uid)"), 'app: Mecanismo');
+assert.ok(js.includes('obvMachineGen') && js.includes('obvUpdateDoc(obvMachineRef(), { machines: list })') && js.includes('await getDoc(obvMachineRef()); cur = snap.exists()'), 'app: um ciclo não recria um documento apagado, para quando as máquinas se desfazem, e montar confere o documento no banco');
+assert.ok(css.includes('.obv-mc-step'), 'CSS da etapa 7');
+console.log('✓ estático: HTML, CSS, service worker e regras v6.6.0; nenhum resto da v10');
 
 // =====================================================================
 // 3) SEM O REGISTRO: o app não existe
@@ -941,7 +972,7 @@ if (!FORGE_CODE) {
   assert.ok($('#obv-dial') && $('#obv-hand-h') && $('#obv-hand-m') && $('#obv-hand-s') && $('#obv-center'), 'mostrador com 3 ponteiros e centro');
   assert.deepEqual([$('#obv-age').textContent, $('#obv-energy').textContent], ['20', '10'], 'painel: 20 anos, 10 de energia');
   assert.equal($$('#obv-panels .obv-row').length, 12, 'as 12 horas na lista');
-  assert.equal($$('#obv-panels .obv-row-off').length, 1, '1h, 2h, 3h, 4h, 5h, 6h, 7h, 8h, 10h, 11h e 12h construídas; 9h ainda em breve');
+  assert.equal($$('#obv-panels .obv-row-off').length, 0, 'as doze horas construídas');
   assert.equal($('#obv-hand-h').getAttribute('transform'), 'rotate(0.0 100 100)', 'ponteiro das horas em 12 (energia cheia)');
   const fire = (type, x, y) => { $('#obv-dial').dispatchEvent(new window.MouseEvent(type, { clientX: x, clientY: y, bubbles: true })); };
   const hand = () => $('#obv-hand-m').getAttribute('transform');
@@ -955,7 +986,7 @@ if (!FORGE_CODE) {
   assert.ok($('#oblivion-popup').classList.contains('active'), 'soltar abre o aviso da hora');
   assert.equal($('#obv-pop-title').textContent, '9h — Mecanismo', 'aviso do Mecanismo');
   assert.ok($('#obv-pop-cost').textContent.includes('Custa 5 de energia · você tem 10'), 'aviso mostra o custo');
-  assert.equal($('#obv-pop-ok').disabled, true, 'hora ainda não construída: confirmar desativado');
+  assert.equal($('#obv-pop-ok').disabled, true, 'sem item emprestado, confirmar fica desativado');
   $('#obv-pop-ok').click();
   await sleep(100);
   assert.equal(obv().energy, 10, 'nada foi gasto');
@@ -965,8 +996,8 @@ if (!FORGE_CODE) {
   assert.ok(!$('#oblivion-popup').classList.contains('active'), 'aviso fechado no X');
   clearToasts();
   await ev('oblivionUse(9, {})');
-  assert.equal(obv().energy, 10, 'hora não construída não gasta energia');
-  assert.ok(toasts().some((t) => t.includes('ainda não foi construída')), 'avisa que a hora ainda não foi construída');
+  assert.equal(obv().energy, 10, 'sem item, a máquina não é montada e nada é gasto');
+  assert.ok(toasts().some((t) => t.includes('Escolha pelo menos um item')), 'avisa que falta um item');
   click($('#obv-panels [data-obv-use="12"]'));
   await sleep(200);
   assert.equal($('#obv-pop-title').textContent, '12h — Rejuvenescer', 'aviso do Rejuvenescer');
@@ -1511,7 +1542,7 @@ if (!FORGE_CODE) {
   await openHour(3);
   assert.equal($('#obv-pop-title').textContent, '3h — Repassar', 'aviso do Repassar');
   assert.ok($('#obv-pop-cost').textContent.includes('Custa 4 de energia · você tem 10'), 'custa 4');
-  assert.deepEqual([...$('#obv-hour').options].map((o) => o.value), ['', '2', '4', '6', '7', '8', '10', '11'], 'só as horas repassáveis que já existem (a 5h não se repassa)');
+  assert.deepEqual([...$('#obv-hour').options].map((o) => o.value), ['', '2', '4', '6', '7', '8', '9', '10', '11'], 'as horas repassáveis (a 1h, a 3h, a 5h e a 12h não se repassam)');
   clearToasts();
   $('#obv-pop-ok').click();
   await sleep(150);
@@ -2744,6 +2775,327 @@ if (!FORGE_CODE) {
   await until(() => bmBia() === undefined, 8000);
   assert.equal(leakCount(), leaks0 + 4, 'quatro posts de vazamento no feed');
   console.log('✓ 5h × 4h: o prazo do ultimato congela durante a Pausa; o vazamento só sai no prazo congelado');
+
+  // =====================================================================
+  // 13) ETAPA 7 — 9h (Mecanismo): as máquinas
+  // =====================================================================
+  rulesV66 = true;   // regras v6.6.0 publicadas
+  const mc = (uid) => store.oblivion_machines[uid];
+  const MC_MATS = window.GV_ECO.ALL_MATERIALS.filter((m) => !m.unique && m.id !== W).slice(0, 4).map((m) => m.id);
+  const mcMat = (i) => window.GV_ECO.MATERIAL_BY_ID[MC_MATS[i]];
+  const mcInv = (uid) => Object.fromEntries(Object.entries(store.users[uid].inv || {}).filter(([k, n]) => k !== W && n > 0));
+  await logout();
+  // os baús de todo mundo, como estão agora
+  const mcChests = { u777: { [MC_MATS[0]]: 3, [MC_MATS[1]]: 1 }, u999: { [MC_MATS[0]]: 2, [MC_MATS[2]]: 4 }, u555: { [MC_MATS[1]]: 5 } };
+  for (const [uid, inv] of Object.entries(mcChests)) store.users[uid].inv = { ...inv, ...(uid === 'u777' ? { [W]: 1 } : {}) };
+  for (const uid of Object.keys(store.users)) if (!Object.prototype.hasOwnProperty.call(mcChests, uid)) store.users[uid].inv = {};   // mais ninguém com itens no baú
+  const mcPlots = Array.from({ length: 24 }, (_, i) => (i === 0 ? { crop: 'tomate', plantedAt: clock - 10 * MIN, water: 4 } : (i === 1 ? { crop: 'alface', plantedAt: clock - 10 * MIN, water: 1 } : null)));
+  Object.assign(store.users.u777, { gold: 1000, jobCd: {}, farm: { unlocked: 6, plots: mcPlots }, wateringCan: { water: 2, max: 8 }, lastCollectAt: clock - 10 * MIN, buildings: { [window.GV_ECO.BUILDINGS[0].id]: 1 }, oven: [], dishes: {}, food: {}, buffs: [] });
+  await login('u777');   // Caio está com o Relógio (recebeu de Bia na etapa 6)
+  click(icon());
+  await sleep(250);
+  await ev('oblivionLoadUsers(true)');
+  const mcEnergy = async () => { store.users.u777.oblivion = { ...store.users.u777.oblivion, energy: 10, energyAt: clock, age: 20 }; await reload(); await tick(); };
+  await mcEnergy();
+  assert.equal(reg().holder, 'u777', 'Caio está com o Relógio');
+  assert.equal($('#obv-panels [data-obv-use="9"]').disabled, false, '9h construída');
+  assert.equal($('#obv-panels [data-obv-use="9"]').textContent, 'Usar', 'sem "em breve"');
+
+  // ---- as regras v6.6.0 em miniatura ----
+  const mcDoc = (over = {}) => ({ holder: 'u777', holderName: 'Caio', startedAt: clock, untilMs: clock + 6 * 60 * 60 * 1000, machines: [], ...over });
+  rulesV66 = false;
+  assert.equal(await asUser('u777', () => verdict(fake.setDoc(P('oblivion_machines', 'u777'), mcDoc()))), 'negado', 'sem as regras v6.6.0 publicadas, ninguém monta máquina');
+  rulesV66 = true;
+  assert.equal(await asUser('u999', () => verdict(fake.setDoc(P('oblivion_machines', 'u777'), mcDoc()))), 'negado', 'outra pessoa não monta máquina na conta do portador');
+  assert.equal(await asUser('u999', () => verdict(fake.setDoc(P('oblivion_machines', 'u999'), mcDoc({ holder: 'u999', holderName: 'Bia' })))), 'negado', 'sem a 9h, ninguém monta');
+  assert.equal(await asUser('u777', () => verdict(fake.setDoc(P('oblivion_machines', 'u777'), mcDoc({ holder: 'u999' })))), 'negado', 'a máquina é de quem monta');
+  assert.equal(await asUser('u777', () => verdict(fake.setDoc(P('oblivion_machines', 'u777'), mcDoc({ untilMs: clock + 6 * 60 * 60 * 1000 + 6 * MIN })))), 'negado', 'por mais de 6 h: negado');
+  assert.equal(await asUser('u777', () => verdict(fake.setDoc(P('oblivion_machines', 'u777'), mcDoc({ untilMs: clock - 1 })))), 'negado', 'prazo vencido: negado');
+  assert.equal(await asUser('u777', () => verdict(fake.setDoc(P('oblivion_machines', 'u777'), mcDoc({ machines: [{}, {}, {}, {}] })))), 'negado', 'mais de 3 máquinas: negado');
+  assert.equal(await asUser('u777', () => verdict(fake.setDoc(P('oblivion_machines', 'u777'), mcDoc({ machines: 'x' })))), 'negado', 'o programa tem de ser uma lista');
+  assert.equal(await asUser('u777', () => verdict(fake.setDoc(P('oblivion_machines', 'u777'), mcDoc({ extra: 1 })))), 'negado', 'nada além do programa');
+  assert.equal(await asUser('u777', () => verdict(fake.setDoc(P('oblivion_machines', 'u777'), mcDoc()))), 'ok', 'o portador monta');
+  assert.equal(await asUser('u999', () => verdict(fake.getDoc(P('oblivion_machines', 'u777')))), 'negado', 'outra pessoa não lê as máquinas do portador');
+  assert.equal(await asUser('u777', () => verdict(fake.getDoc(P('oblivion_machines', 'u777')))), 'ok', 'o dono lê');
+  assert.equal(await asUser('u555', () => verdict(fake.updateDoc(P('oblivion_machines', 'u777'), { machines: [] }))), 'negado', 'outra pessoa não mexe');
+  assert.equal(await asUser('u999', () => verdict(fake.deleteDoc(P('oblivion_machines', 'u777')))), 'negado', 'outra pessoa não desmonta');
+  assert.equal(await asUser('u777', () => verdict(fake.deleteDoc(P('oblivion_machines', 'u777')))), 'ok', 'o dono desmonta');
+  assert.equal(mc('u777'), undefined, 'e o documento sumiu');
+  // quem recebeu a 9h emprestada também monta; congelado pela Pausa, não; com outra hora, não
+  const mcDavi = (over = {}) => ({ holder: 'u555', holderName: 'Davi', startedAt: clock, untilMs: clock + 6 * 60 * 60 * 1000, machines: [], ...over });
+  store.oblivion_marks.u555 = { target: 'u555', targetName: 'Davi', holder: 'u777', holderName: 'Caio', hour: 9, energy: 10, energyAt: clock };
+  assert.equal(await asUser('u555', () => verdict(fake.setDoc(P('oblivion_machines', 'u555'), mcDavi()))), 'ok', 'com a 9h emprestada, a pessoa marcada monta');
+  assert.equal(await asUser('u777', () => verdict(fake.setDoc(P('oblivion_machines', 'u555'), mcDavi({ holder: 'u777' })))), 'negado', 'o portador não monta na conta dela');
+  await asUser('u777', () => fake.setDoc(P('oblivion_pause', 'current'), { holder: 'u777', holderName: 'Caio', startedAt: clock, untilMs: clock + 5 * MIN }));
+  assert.equal(await asUser('u555', () => verdict(fake.updateDoc(P('oblivion_machines', 'u555'), { machines: [] }))), 'negado', 'congelado pela Pausa, não mexe na máquina');
+  await asUser('u777', () => fake.deleteDoc(P('oblivion_pause', 'current')));
+  store.oblivion_marks.u555.hour = 2;
+  assert.equal(await asUser('u555', () => verdict(fake.updateDoc(P('oblivion_machines', 'u555'), { machines: [] }))), 'negado', 'com outra hora emprestada, a 9h não funciona');
+  assert.equal(await asUser('u777', () => verdict(fake.deleteDoc(P('oblivion_machines', 'u555')))), 'ok', 'o portador desmonta a máquina de quem usou a 9h emprestada');
+  delete store.oblivion_marks.u555;
+  assert.equal(mc('u555'), undefined, 'e o documento sumiu');
+  await sleep(200);
+  console.log('✓ regras v6.6.0: só quem tem a 9h monta (no máximo 3 máquinas, por 6 h); cada um lê e desmonta as suas; o portador desmonta as de quem a recebeu emprestada');
+
+  // ---- pelo app: Caio monta uma máquina com itens dos baús de todo mundo ----
+  await mcEnergy();
+  await openHour(9);
+  assert.equal($('#obv-pop-title').textContent, '9h — Mecanismo', 'aviso do Mecanismo');
+  assert.ok($('#obv-pop-cost').textContent.includes('Custa 5 de energia'), 'custa 5');
+  assert.ok($('#obv-pop-options').textContent.includes('Os itens não saem dos baús'), 'o aviso explica o empréstimo');
+  assert.equal($('#obv-pop-ok').disabled, true, 'sem item, não confirma');
+  const mcOwners = () => [...$('#obv-mc-owner').options].map((o) => o.value).sort();
+  assert.deepEqual(mcOwners(), ['u555', 'u777', 'u999'], 'os baús com itens: o meu, o de Bia e o de Davi');
+  const mcAdd = async (owner, item) => { change($('#obv-mc-owner'), owner); await sleep(150); change($('#obv-mc-item'), item); await sleep(60); click($('#obv-mc-add')); await sleep(150); };
+  await mcAdd('u777', MC_MATS[0]);
+  await mcAdd('u777', MC_MATS[0]);
+  await mcAdd('u999', MC_MATS[0]);
+  await mcAdd('u999', MC_MATS[2]);
+  await mcAdd('u555', MC_MATS[1]);
+  await mcAdd('u555', MC_MATS[1]);
+  assert.equal($$('#obv-pop-options [data-obv-mc-action]').length, 6, 'seis itens, seis ações');
+  assert.equal($('#obv-pop-ok').disabled, false, 'com itens, confirma');
+  assert.ok($('#obv-pop-options').textContent.includes('(6 de 12)'), 'o programa mostra quantos passos cabem');
+  // cada item só pode ser emprestado enquanto está no baú: Caio tinha 3, pegou 2, o terceiro é o último
+  change($('#obv-mc-owner'), 'u777');
+  await sleep(150);
+  assert.ok([...$('#obv-mc-item').options].some((o) => o.value === MC_MATS[0] && o.textContent.includes('(1 para emprestar)')), 'sobra 1 para emprestar');
+  await mcAdd('u777', MC_MATS[0]);
+  assert.equal($$('#obv-pop-options [data-obv-mc-action]').length, 7, 'o terceiro entrou');
+  change($('#obv-mc-owner'), 'u777');
+  await sleep(150);
+  assert.ok(![...$('#obv-mc-item').options].some((o) => o.value === MC_MATS[0]), 'acabou: o item não está mais para emprestar');
+  click($$('#obv-pop-options [data-obv-mc-del]')[6]);
+  await sleep(150);
+  assert.equal($$('#obv-pop-options [data-obv-mc-action]').length, 6, 'e dá para tirar do programa');
+  const mcSet = async (i, action, arg) => {
+    change($$('#obv-pop-options [data-obv-mc-action]')[i], action);
+    await sleep(150);
+    if (arg === undefined) return;
+    const el = $(`#obv-pop-options [data-obv-mc-arg="${i}"]`);
+    if (el.tagName === 'SELECT') change(el, arg); else { el.value = arg; el.dispatchEvent(new window.Event('input', { bubbles: true })); }
+    await sleep(60);
+  };
+  await mcSet(0, 'trabalhar', 'freelancer');
+  await mcSet(1, 'plantar', 'tomate');
+  await mcSet(2, 'regar');
+  await mcSet(3, 'colher');
+  await mcSet(4, 'publicar', 'post da máquina');
+  await mcSet(5, 'curtir');
+  $('#obv-mc-every').value = '2';
+  $('#obv-mc-every').dispatchEvent(new window.Event('input', { bubbles: true }));
+  $('#obv-mc-name').value = 'Fazenda';
+  $('#obv-mc-name').dispatchEvent(new window.Event('input', { bubbles: true }));
+  clearToasts();
+  $('#obv-pop-ok').click();
+  await until(() => mc('u777')?.machines?.length === 1, 5000);
+  const m0 = mc('u777').machines[0];
+  assert.equal(store.users.u777.oblivion.energy, 5, 'custou 5 de energia');
+  assert.deepEqual([m0.name, m0.everyMs, m0.runs, m0.untilMs - m0.builtAt], ['Fazenda', 2 * MIN, 0, 6 * 60 * 60 * 1000], 'a máquina: nome, intervalo, 6 h');
+  assert.deepEqual(m0.steps.map((s) => [s.action, s.item, s.from]), [['trabalhar', MC_MATS[0], 'u777'], ['plantar', MC_MATS[0], 'u777'], ['regar', MC_MATS[0], 'u999'], ['colher', MC_MATS[2], 'u999'], ['publicar', MC_MATS[1], 'u555'], ['curtir', MC_MATS[1], 'u555']], 'o programa, na ordem');
+  assert.deepEqual(m0.steps.map((s) => s.fromName), ['você', 'você', 'Bia', 'Bia', 'Davi', 'Davi'], 'e de quem é cada item');
+  assert.ok(toasts().some((t) => t.includes('Máquina montada: 6 ações')), 'avisa');
+  for (const uid of ['u777', 'u999', 'u555']) assert.deepEqual(mcInv(uid), mcChests[uid], `os itens continuam no baú de ${uid}`);
+  await sleep(150);
+  assert.ok($('#obv-panels').textContent.includes('Máquina — Fazenda'), 'painel: a máquina ativa');
+  assert.ok($('#obv-panels').textContent.includes('6 ações · a cada 2 min'), 'painel: o resumo');
+
+  // ---- a máquina trabalha: um ciclo a cada 2 min, no aparelho de quem montou ----
+  const mcPosts = () => Object.values(store.posts).filter((p) => p.text === 'post da máquina').length;
+  const mcRuns = () => mc('u777')?.machines?.[0]?.runs;
+  clock += MIN;
+  await tick();
+  await sleep(250);
+  assert.equal(mcRuns(), 0, 'antes da hora, a máquina não trabalha');
+  const mcGold0 = store.users.u777.gold;
+  const mcPosts0 = mcPosts();
+  clock += MIN + 1000;
+  await tick();
+  await until(() => mcRuns() === 1, 5000);
+  const c1 = mc('u777').machines[0];
+  assert.equal(store.users.u777.gold, mcGold0 + 78, 'trabalhou: +78 (Freelancer, com o sorteio determinístico)');
+  assert.ok(c1.last.includes('Freelancer: +78') && c1.last.includes('plantio: 4 canteiros de Tomate') && c1.last.includes('rega: 4 canteiros') && c1.last.includes('colheita: 2 canteiros') && c1.last.includes('publicou um post') && c1.last.includes('curtiu o post de'), 'o resumo do ciclo: ' + c1.last);
+  assert.equal(mcPosts(), mcPosts0 + 1, 'um post da máquina no feed');
+  assert.ok(Object.values(store.posts).some((p) => p.text === 'post da máquina' && p.userId === 'u777' && p.authorName === 'Caio'), 'o post sai em nome de quem montou');
+  assert.equal(store.users.u777.farm.plots.filter(Boolean).length, 4, 'quatro canteiros plantados');
+  assert.equal(store.users.u777.farm.plots.filter((p) => p && p.water > 0).length, 4, 'quatro regados (o regador tinha 2, e o trabalho repôs 2)');
+  assert.ok(Object.keys(store.users.u777.food || {}).length >= 2, 'a colheita foi para a despensa');
+  assert.equal(c1.liked.length, 1, 'e um post curtido');
+  assert.ok(Object.values(store.posts).some((p) => p.likes === 1 && p.userId !== 'u777'), 'a curtida entrou');
+  assert.ok(toasts().some((t) => t.includes('Fazenda: ciclo 1')), 'avisa o ciclo');
+  assert.equal(c1.nextAt - clock, 2 * MIN, 'o próximo ciclo fica marcado para daqui a 2 min');
+  // segundo ciclo: o que não tem o que fazer espera
+  clock += 2 * MIN;
+  await tick();
+  await until(() => mcRuns() === 2, 5000);
+  const c2 = mc('u777').machines[0];
+  assert.ok(c2.last.includes('Freelancer: esperando o intervalo') && c2.last.includes('plantio: 2 canteiros de Tomate') && c2.last.includes('rega: regador vazio') && c2.last.includes('colheita: 4 canteiros'), 'o que não tinha o que fazer esperou: ' + c2.last);
+  assert.equal(mcPosts(), mcPosts0 + 2, 'e o post sai de novo');
+  assert.equal(store.users.u777.gold, mcGold0 + 78, 'sem trabalho no intervalo, o gold não muda');
+  assert.equal(c2.liked.length, 2, 'e a curtida vai para outro post');
+  // com o app escondido, a máquina não trabalha
+  vis = 'hidden';
+  clock += 2 * MIN;
+  await tick();
+  await sleep(250);
+  assert.equal(mcRuns(), 2, 'com a aba escondida, a máquina não trabalha');
+  vis = 'visible';
+  await tick();
+  await until(() => mcRuns() === 3, 5000);
+  assert.equal(mcRuns(), 3, 'e volta a trabalhar quando a aba aparece');
+  // o item saiu do baú de quem emprestou: o passo não acontece
+  store.users.u999.inv[MC_MATS[0]] = 0;
+  clock += 2 * MIN;
+  await tick();
+  await until(() => mcRuns() === 4, 5000);
+  assert.ok(mc('u777').machines[0].last.includes(`${mcMat(0).name}: o item não está mais no baú`), 'sem o item, o passo é pulado: ' + mc('u777').machines[0].last);
+  console.log('✓ 9h: a máquina age em nome de quem montou, com itens que continuam nos baús; para se o item sair do baú');
+
+  // ---- até 3 máquinas por pessoa ----
+  const mcStep = (item, from, fromName, action, arg = '') => ({ item, name: window.GV_ECO.MATERIAL_BY_ID[item].name, emoji: '', from, fromName, action, arg });
+  await mcEnergy();
+  ev('window.__obvUI().machines = null');   // como se este aparelho ainda não tivesse ouvido o documento
+  await use(9, { mcSteps: [mcStep(MC_MATS[0], 'u777', 'você', 'coletar')], mcEveryMin: 5, mcName: 'Renda' });
+  await until(() => mc('u777')?.machines?.length === 2, 5000);
+  assert.deepEqual(mc('u777').machines.map((m) => m.name), ['Fazenda', 'Renda'], 'montar não apaga a máquina que este aparelho ainda não tinha ouvido');
+  await mcEnergy();
+  await use(9, { mcSteps: [mcStep(MC_MATS[1], 'u777', 'você', 'mensagem', 'oi da máquina')], mcEveryMin: 5, mcName: 'Recado' });
+  await until(() => mc('u777')?.machines?.length === 3, 5000);
+  await mcEnergy();
+  clearToasts();
+  await use(9, { mcSteps: [mcStep(MC_MATS[2], 'u999', 'Bia', 'colher')], mcEveryMin: 5, mcName: 'Quarta' });
+  await until(() => toasts().some((t) => t.includes('já tem 3 máquinas funcionando')), 5000);
+  assert.equal(mc('u777').machines.length, 3, 'no máximo 3 máquinas');
+  assert.equal(store.users.u777.oblivion.energy, 10, 'e a quarta não gastou energia');
+  // as outras duas também trabalham (renda e mensagem no chat)
+  const mcGold1 = store.users.u777.gold;
+  const mcByName = (n) => mc('u777').machines.find((m) => m.name === n);
+  const mcRunsA = mcByName('Fazenda').runs;
+  clock += 5 * MIN;
+  for (let i = 0; i < 4; i++) { await tick(); await sleep(250); }   // uma máquina por vez
+  assert.ok(mc('u777').machines.every((m) => m.runs >= 1), 'as três trabalharam');
+  assert.ok(mcByName('Renda').last.includes('renda: +'), 'a máquina da renda coletou: ' + mcByName('Renda').last);
+  assert.ok(store.users.u777.gold > mcGold1, 'e o gold entrou');
+  assert.ok(Object.values(store.chats_global).some((m) => m.text === 'enc(oi da máquina)' && m.userId === 'u777'), 'a máquina do recado mandou mensagem no chat');
+  assert.equal(mcByName('Fazenda').runs, mcRunsA + 1, 'cada máquina conta os seus ciclos');
+
+  // ---- com o app fechado, a máquina não perde a vez: ao abrir, faz um ciclo (não todos os que ficaram para trás) ----
+  await logout();
+  clock += 10 * MIN;
+  await login('u777');
+  await sleep(400);
+  const mcRunsBefore = mc('u777').machines.map((m) => m.runs);
+  await tick();
+  await sleep(200);
+  await tick();
+  await sleep(200);
+  await tick();
+  await sleep(200);
+  assert.deepEqual(mc('u777').machines.map((m) => m.runs), mcRunsBefore.map((n) => n + 1), 'um ciclo por máquina, não a fila inteira');
+  click(icon());
+  await sleep(250);
+
+  // ---- em 6 h as máquinas se desfazem e os itens continuam nos baús ----
+  const mcInvBefore = { u777: mcInv('u777'), u999: mcInv('u999'), u555: mcInv('u555') };
+  clearToasts();
+  clock += 6 * 60 * 60 * 1000;
+  await tick();
+  await until(() => mc('u777') === undefined, 5000);
+  assert.ok(toasts().some((t) => t.includes('As máquinas se desfizeram')), 'avisa que as máquinas se desfizeram');
+  assert.deepEqual({ u777: mcInv('u777'), u999: mcInv('u999'), u555: mcInv('u555') }, mcInvBefore, 'e os itens continuam nos baús');
+  await sleep(150);
+  assert.ok(!$('#obv-panels').textContent.includes('Máquina —'), 'painel: sem máquina ativa');
+  console.log('✓ 9h: até 3 máquinas; com o app fechado, um ciclo por máquina ao abrir; em 6 h se desfazem e os itens ficam nos baús');
+
+  // ---- entregar o Relógio com uma máquina funcionando: ela se desfaz ----
+  await mcEnergy();
+  await use(9, { mcSteps: [mcStep(MC_MATS[2], 'u999', 'Bia', 'colher')], mcEveryMin: 5, mcName: 'Última' });
+  await until(() => mc('u777')?.machines?.length === 1, 5000);
+  click($('#obv-gift-btn'));
+  await sleep(200);
+  $('#obv-gift-user').value = 'u999';
+  click($('#obv-gift-go'));
+  await sleep(150);
+  assert.ok($('#confirm-modal').classList.contains('active'), 'pede confirmação da entrega');
+  $('#confirm-ok-btn').click();
+  await until(() => reg().holder === 'u999' && mc('u777') === undefined, 10000);
+  assert.equal(mc('u777'), undefined, 'sem o Relógio, a máquina se desfaz');
+
+  // ---- quem recebeu a 9h emprestada monta as suas; desfazer a marca desfaz as máquinas ----
+  await logout();
+  await login('u999');   // Bia é a portadora
+  click(icon());
+  await sleep(250);
+  await ev('oblivionLoadUsers(true)');
+  const mcEnergyBia = async () => { store.users.u999.oblivion = { ...store.users.u999.oblivion, energy: 10, energyAt: clock, age: 20 }; await reload(); await tick(); };
+  await mcEnergyBia();
+  await use(3, { userUid: 'u555', hour: 9 });
+  await until(() => store.oblivion_marks.u555?.hour === 9, 5000);
+  await logout();
+  await login('u555');
+  await until(() => $('#obv-inbox [data-obv-mark-use]'), 5000);
+  assert.ok($('#obv-inbox').textContent.includes('9h Mecanismo'), 'Davi vê a 9h emprestada');
+  await use(9, { mcSteps: [mcStep(MC_MATS[1], 'u555', 'você', 'publicar', 'post do emprestado')], mcEveryMin: 1, mcName: 'Do Davi' }, 'mark');
+  await until(() => mc('u555')?.machines?.length === 1, 5000);
+  assert.equal(store.oblivion_marks.u555.energy, 5, 'a energia emprestada de Davi caiu 5');
+  clock += MIN + 1000;
+  await tick();
+  await until(() => mc('u555')?.machines?.[0]?.runs === 1, 5000);
+  assert.ok(Object.values(store.posts).some((p) => p.text === 'post do emprestado' && p.userId === 'u555'), 'a máquina de Davi publica em nome dele');
+  await sleep(200);
+  assert.ok($('#obv-inbox').textContent.includes('Sua máquina — Do Davi'), 'e ele vê a máquina no recado');
+  await logout();
+  await login('u999');
+  click(icon());
+  await sleep(250);
+  await until(() => $('#obv-panels [data-obv-mark-end="u555"]'), 5000);
+  click($('#obv-panels [data-obv-mark-end="u555"]'));
+  await sleep(200);
+  $('#confirm-ok-btn').click();
+  await until(() => store.oblivion_marks.u555 === undefined && mc('u555') === undefined, 8000);
+  assert.equal(mc('u555'), undefined, 'desfeita a marca, a máquina de Davi se desfaz');
+  console.log('✓ 9h: sem o Relógio, ou desfeita a marca, as máquinas se desfazem; quem recebeu a 9h emprestada monta as suas');
+
+  // ---- 1h × 9h: a máquina montada durante a marca volta com o app ----
+  await mcEnergyBia();
+  await ev('oblivionLoadUsers(true)');
+  await openHour(1);
+  change($('#obv-user'), 'u777');
+  await sleep(150);
+  $('#obv-pop-ok').click();
+  await until(() => store.oblivion_impostor.current?.status === 'open' && $('#obv-panels [data-obv-imp-end]'), 5000);
+  await mcEnergyBia();
+  await use(9, { mcSteps: [mcStep(MC_MATS[2], 'u999', 'você', 'publicar', 'post na marca')], mcEveryMin: 1, mcName: 'Na marca' });
+  await until(() => mc('u999')?.machines?.length === 1, 5000);
+  assert.equal(logOf('oblivion_machines', 'u999')?.before, null, 'o diário anotou a máquina que não existia');
+  // um ciclo que já estava rodando quando a marca começa a voltar não acontece
+  const mcMarkId = store.oblivion_impostor.current.id;
+  const mcMarkPosts = () => Object.values(store.posts).filter((p) => p.text === 'post na marca').length;
+  clock += MIN + 1000;
+  clearToasts();
+  const mcLogBefore = logLeft();
+  const mcInFlight = ev('obvMachineTick()');
+  const mcBack = ev(`obvImpostorRollback(${JSON.stringify(mcMarkId)})`);
+  await Promise.all([mcInFlight, mcBack]);
+  assert.equal(logLeft(), mcLogBefore, 'o ciclo que estava rodando não anotou nada no diário');
+  assert.ok(!toasts().some((t) => t.includes('ciclo')), 'nem avisou um ciclo');
+  assert.equal(mcMarkPosts(), 0, 'o ciclo que estava rodando não publicou nada');
+  assert.equal(mc('u999'), undefined, 'e a máquina não voltou');
+  clearToasts();
+  click($('#obv-panels [data-obv-imp-end]'));
+  await sleep(200);
+  $('#confirm-ok-btn').click();
+  await until(() => store.oblivion_impostor.current === undefined && logLeft() === 0, 10000);
+  assert.equal(mc('u999'), undefined, 'consumida a marca, a máquina criada no intervalo sumiu');
+  // mesmo com um estado velho na memória (o aparelho não ouviu o documento sumir), a máquina não renasce
+  ev(`window.__obvUI().machines = ${JSON.stringify({ holder: 'u999', holderName: 'Bia', startedAt: clock, untilMs: clock + 6 * 3600000, machines: [{ id: 'mvelha', name: 'Na marca', builtAt: clock, untilMs: clock + 6 * 3600000, everyMs: 60000, nextAt: clock - 1000, runs: 0, last: '', liked: [], steps: [mcStep(MC_MATS[2], 'u999', 'você', 'colher')] }] })}`);
+  await ev('obvMachineTick()');
+  await sleep(250);
+  assert.equal(mc('u999'), undefined, 'com um estado velho na memória, a máquina não renasce');
+  click(icon());
+  await sleep(250);
+  assert.ok(!$('#obv-panels').textContent.includes('Na marca'), 'painel: sem máquina');
+  console.log('✓ 1h × 9h: a máquina criada durante a marca temporal some quando o app volta; um ciclo que já rodava não acontece e um estado velho não a faz renascer');
 }
 
-console.log('✓ probe-v18 (v11.0.0 · etapas 1 a 6; prazo congelado na Pausa) passou');
+console.log('✓ probe-v19 (v11.0.0 · etapas 1 a 7) passou');

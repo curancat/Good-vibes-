@@ -2485,3 +2485,10 @@ body.obv-frozen { overflow: hidden; }
 .upm-gold { font-size: 13px; color: #fbbf24; }
 .upm-chips { display: flex; flex-wrap: wrap; gap: 5px; }
 .upm-chip { padding: 3px 8px; border-radius: 999px; border: 1px solid rgba(125,211,252,.25); background: rgba(15,23,42,.5); font-size: 11px; }
+
+/* v11 etapa 7: Mecanismo (9h) */
+.obv-mc-steps { max-height: 30vh; }
+.obv-mc-step { flex-wrap: wrap; }
+.obv-mc-step > span:first-child { flex: 1 1 100%; }
+.obv-mc-step .obv-select, .obv-mc-step .obv-text { flex: 1 1 180px; width: auto; min-width: 0; text-align: left; }
+.obv-mc-step .obv-pop-warn { flex: 1 1 100%; margin: 0; }

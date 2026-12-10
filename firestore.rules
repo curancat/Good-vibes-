@@ -12,7 +12,7 @@ rules_version = '2';
 // projeto veem "Missing or insufficient permissions" em TUDO
 // (perfil, feed, chat e inbox) — exatamente o erro relatado.
 //
-// 🔥 ATUALIZADO (v6.5.1): Relógio de Bolso (v11), etapas 1 a 6.
+// 🔥 ATUALIZADO (v6.6.0): Relógio de Bolso (v11), etapas 1 a 7.
 //    v6.0.0 — a forja passou a ser conferida por aqui: o aparelho manda só
 //    o resumo (SHA-256) do código do dono. O registro de unicidade
 //    ('oblivion_weapons') diz quem é o portador; holder == '' significa
@@ -54,9 +54,13 @@ rules_version = '2';
 //    v6.5.1 — 5h × 4h: o prazo do ultimato congela enquanto a pessoa está
 //    congelada pela Pausa. O app de quem mandou empurra o prazo pelo tempo de
 //    pausa que ela perdeu (no máximo a duração da pausa, uma vez por pausa).
+//    v6.6.0 — 9h (Mecanismo): 'oblivion_machines' guarda, por pessoa, as máquinas
+//    que ela montou com itens emprestados dos baús (os itens não saem de lá) e o
+//    registro do último ciclo. Só quem tem a 9h escreve (no máximo 3 máquinas, por
+//    no máximo 6 h); a máquina age em nome dela, no aparelho dela.
 //    ⚠️ publique de novo no Console depois de substituir. Sem publicar,
 //    o app Relógio não abre, a forja não funciona e as horas novas falham.
-//    (As outras horas chegam nas próximas versões, cada uma com a sua regra.)
+//    As doze horas estão construídas: esta é a última versão das regras da v11.
 // ============================================================
 
 service cloud.firestore {
@@ -1113,6 +1117,31 @@ service cloud.firestore {
           ? (docId.matches('^dm_[A-Za-z0-9_]+$') && sub == 'messages' && impNoteOk(docId + '/' + subId))
           : impNoteOk(coll + '/' + docId + '/' + sub + '/' + subId));
       allow update: if false;
+    }
+
+    // ---------- RELÓGIO: 9h (Mecanismo) ----------
+    // As máquinas de uma pessoa: o programa que ela montou com itens emprestados
+    // dos baús (os itens não saem de lá) e o registro do último ciclo. A máquina
+    // age em nome dela, no aparelho dela; este documento não dá poder sobre ninguém.
+    match /oblivion_machines/{uid} {
+      // 1h (Impostor): o portador devolve o documento ao que era quando a marca abriu.
+      allow create, update: if signedIn() && canRestore('oblivion_machines', uid);
+      allow delete: if signedIn() && canRestoreDelete('oblivion_machines', uid);
+      allow read: if signedIn() && (request.auth.uid == uid || isClockHolder());
+      // Só quem tem a 9h (o portador ou quem a recebeu emprestada) monta e mexe:
+      // no máximo 3 máquinas, e por no máximo 6 h (com 5 min de folga para o relógio do aparelho).
+      allow create, update: if signedIn() && request.auth.uid == uid && hasHour(9)
+        && request.resource.data.holder == request.auth.uid
+        && request.resource.data.holderName is string
+        && request.resource.data.startedAt is number
+        && request.resource.data.untilMs is number
+        && request.resource.data.untilMs > request.time.toMillis()
+        && request.resource.data.untilMs <= request.time.toMillis() + 6 * 60 * 60 * 1000 + 5 * 60 * 1000
+        && request.resource.data.machines is list
+        && request.resource.data.machines.size() <= 3
+        && request.resource.data.keys().hasOnly(['holder', 'holderName', 'startedAt', 'untilMs', 'machines']);
+      // A própria pessoa desmonta; o portador desmonta as de quem usou a 9h emprestada.
+      allow delete: if signedIn() && (request.auth.uid == uid || isClockHolder());
     }
 
     match /inbox/{notifId} {
