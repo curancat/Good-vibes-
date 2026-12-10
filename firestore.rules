@@ -12,7 +12,7 @@ rules_version = '2';
 // projeto veem "Missing or insufficient permissions" em TUDO
 // (perfil, feed, chat e inbox) — exatamente o erro relatado.
 //
-// 🔥 ATUALIZADO (v6.4.0): Relógio de Bolso (v11), etapas 1 a 5.
+// 🔥 ATUALIZADO (v6.5.0): Relógio de Bolso (v11), etapas 1 a 6.
 //    v6.0.0 — a forja passou a ser conferida por aqui: o aparelho manda só
 //    o resumo (SHA-256) do código do dono. O registro de unicidade
 //    ('oblivion_weapons') diz quem é o portador; holder == '' significa
@@ -41,6 +41,16 @@ rules_version = '2';
 //    parte pública (nome, foto, posts, vitrine de gold e baú) e
 //    'oblivion_illusion_private' é a parte que só a pessoa lê (mensagens e
 //    o app falso).
+//    v6.5.0 — 1h (Impostor): 'oblivion_impostor/current' é a marca temporal
+//    (sem dizer quem abriu; a chave fica em 'oblivion_impostor_keys', que só
+//    o portador lê). Enquanto a marca está aberta, o app de todo mundo anota
+//    em 'oblivion_impostor_log/current/{coleção}/{id}' o estado em que cada
+//    documento estava antes da primeira mudança — e as regras só aceitam a
+//    anotação se ela for igual ao documento vivo naquele instante. Ao
+//    consumir a marca, só o portador pode devolver cada documento exatamente
+//    ao estado anotado, ou apagar o que foi criado no intervalo. Cada anotação
+//    diz a qual marca pertence (markId); as das conversas ficam em
+//    'current/dm/{sala}/messages/{id}', com um marcador em 'current/dm/{sala}'.
 //    ⚠️ publique de novo no Console depois de substituir. Sem publicar,
 //    o app Relógio não abre, a forja não funciona e as horas novas falham.
 //    (As outras horas chegam nas próximas versões, cada uma com a sua regra.)
@@ -134,11 +144,81 @@ service cloud.firestore {
         && get(/databases/$(database)/documents/oblivion_illusion_private/$(targetUid)).data.holder == request.auth.uid;
     }
 
+    // ---------- RELÓGIO: 1h (Impostor) ----------
+    function impDoc() {
+      return /databases/$(database)/documents/oblivion_impostor/current;
+    }
+    function impKey() {
+      return /databases/$(database)/documents/oblivion_impostor_keys/current;
+    }
+    // Quem abriu a marca (a pessoa marcada não consegue ler esta chave).
+    function isImpostorHolder() {
+      return exists(impKey()) && get(impKey()).data.holder == request.auth.uid;
+    }
+    // A marca está aberta?
+    function impOpen() {
+      return exists(impDoc()) && get(impDoc()).data.status == 'open';
+    }
+    // O portador está consumindo a marca: só nesse intervalo ele devolve documentos.
+    function impClosing() {
+      return isImpostorHolder() && exists(impDoc()) && get(impDoc()).data.status == 'closing'
+        && get(impDoc()).data.closingAt > request.time.toMillis();
+    }
+    // Anotação nova: o estado anterior tem de ser o estado atual do documento.
+    function impNoteOk(path) {
+      return exists(/databases/$(database)/documents/$(path))
+        ? get(/databases/$(database)/documents/$(path)).data == request.resource.data.before
+        : request.resource.data.before == null;
+    }
+    // A anotação é da marca que está aberta agora (anotação antiga não entra na marca nova).
+    function impNoteMark() {
+      return request.resource.data.markId == get(impDoc()).data.id;
+    }
+    function impEntry(coll, docId) {
+      return /databases/$(database)/documents/oblivion_impostor_log/current/$(coll)/$(docId);
+    }
+    function impEntry4(coll, docId, sub, subId) {
+      return /databases/$(database)/documents/oblivion_impostor_log/current/$(coll)/$(docId)/$(sub)/$(subId);
+    }
+    // A anotação é da marca que está sendo consumida.
+    function impEntryMine(coll, docId) {
+      return get(impEntry(coll, docId)).data.markId == get(impDoc()).data.id;
+    }
+    function impEntry4Mine(coll, docId, sub, subId) {
+      return get(impEntry4(coll, docId, sub, subId)).data.markId == get(impDoc()).data.id;
+    }
+    // Volta no tempo: o portador devolve o documento ao estado que o diário anotou...
+    function canRestore(coll, docId) {
+      return impClosing() && exists(impEntry(coll, docId)) && impEntryMine(coll, docId)
+        && get(impEntry(coll, docId)).data.before == request.resource.data;
+    }
+    function canRestore4(coll, docId, sub, subId) {
+      return impClosing() && exists(impEntry4(coll, docId, sub, subId)) && impEntry4Mine(coll, docId, sub, subId)
+        && get(impEntry4(coll, docId, sub, subId)).data.before == request.resource.data;
+    }
+    // ...ou apaga o que foi criado durante a marca.
+    function canRestoreDelete(coll, docId) {
+      return impClosing() && exists(impEntry(coll, docId)) && impEntryMine(coll, docId) && get(impEntry(coll, docId)).data.before == null;
+    }
+    function canRestoreDelete4(coll, docId, sub, subId) {
+      return impClosing() && exists(impEntry4(coll, docId, sub, subId)) && impEntry4Mine(coll, docId, sub, subId) && get(impEntry4(coll, docId, sub, subId)).data.before == null;
+    }
+    // A conta do próprio portador: volta tudo, menos a idade e a energia do Relógio.
+    function canRestoreUser(userId) {
+      return impClosing() && exists(impEntry('users', userId)) && impEntryMine('users', userId)
+        && (request.auth.uid == userId
+          ? request.resource.data.diff(get(impEntry('users', userId)).data.before).affectedKeys().hasOnly(['oblivion'])
+          : get(impEntry('users', userId)).data.before == request.resource.data);
+    }
+
     // ---------- PERFIS ----------
     // Qualquer membro pode LER perfis (necessário para busca de
     // pessoas, contatos do chat e modal de PIX do criador).
     // Cada um só pode ESCREVER no próprio documento.
     match /users/{userId} {
+      // 1h (Impostor): o portador devolve o documento ao que era quando a marca abriu.
+      allow create, update: if signedIn() && canRestoreUser(userId);
+      // Conta nova não é apagada: a 1h não devolve contas criadas durante a marca.
       allow read: if signedIn();
       allow create, update, delete: if signedIn() && request.auth.uid == userId && !frozen();
       // 8h (Teletransporte) e 5h (Pausa): o portador (ou quem tem a 8h
@@ -148,6 +228,9 @@ service cloud.firestore {
 
       // Extrato pessoal: só o dono lê/escreve, e ninguém altera depois
       match /ledger/{entryId} {
+      // 1h (Impostor): o portador devolve o documento ao que era quando a marca abriu.
+      allow create, update: if signedIn() && canRestore4('users', userId, 'ledger', entryId);
+      allow delete: if signedIn() && canRestoreDelete4('users', userId, 'ledger', entryId);
         // O dono; o portador do Relógio; e quem o portador escolheu para
         // olhar junto (2h), enquanto o olhar sobre o dono estiver aberto.
         allow read: if signedIn() && (request.auth.uid == userId || canReadAll()
@@ -161,6 +244,9 @@ service cloud.firestore {
 
     // ---------- FEED ----------
     match /posts/{postId} {
+      // 1h (Impostor): o portador devolve o documento ao que era quando a marca abriu.
+      allow create, update: if signedIn() && canRestore('posts', postId);
+      allow delete: if signedIn() && canRestoreDelete('posts', postId);
       allow read: if signedIn();
       allow create: if signedIn() && !frozen() && (
         (request.resource.data.userId == request.auth.uid
@@ -188,6 +274,9 @@ service cloud.firestore {
       allow delete: if signedIn() && resource.data.userId == request.auth.uid && !frozen();
 
       match /comments/{commentId} {
+      // 1h (Impostor): o portador devolve o documento ao que era quando a marca abriu.
+      allow create, update: if signedIn() && canRestore4('posts', postId, 'comments', commentId);
+      allow delete: if signedIn() && canRestoreDelete4('posts', postId, 'comments', commentId);
         allow read: if signedIn();
         allow create: if signedIn() && !frozen()
           && request.resource.data.userId == request.auth.uid
@@ -201,6 +290,9 @@ service cloud.firestore {
     // Dono cria e administra o próprio empréstimo; quem está com 30+ dias de
     // atraso fica público na Caderneta dos Devedores (publicShame = true).
     match /loans/{loanId} {
+      // 1h (Impostor): o portador devolve o documento ao que era quando a marca abriu.
+      allow create, update: if signedIn() && canRestore('loans', loanId);
+      allow delete: if signedIn() && canRestoreDelete('loans', loanId);
       allow create: if signedIn() && !frozen()
         && request.resource.data.userId == request.auth.uid
         && request.resource.data.userName is string
@@ -224,6 +316,9 @@ service cloud.firestore {
     // Qualquer membro publica uma tarefa com recompensa (escrow debitado na
     // publicação). Autor e trabalhador são as únicas partes que podem mexer.
     match /jobs/{jobId} {
+      // 1h (Impostor): o portador devolve o documento ao que era quando a marca abriu.
+      allow create, update: if signedIn() && canRestore('jobs', jobId);
+      allow delete: if signedIn() && canRestoreDelete('jobs', jobId);
       allow create: if signedIn() && !frozen()
         && request.resource.data.poster == request.auth.uid
         && request.resource.data.posterName is string
@@ -257,6 +352,9 @@ service cloud.firestore {
     // Envio: quem cria manda constando como remetente.
     // Resgate: só o destinatário lê e marca como 'claimed'.
     match /gifts/{giftId} {
+      // 1h (Impostor): o portador devolve o documento ao que era quando a marca abriu.
+      allow create, update: if signedIn() && canRestore('gifts', giftId);
+      allow delete: if signedIn() && canRestoreDelete('gifts', giftId);
       allow create: if signedIn() && !frozen()
         && request.resource.data.from == request.auth.uid
         && request.resource.data.fromName is string
@@ -284,6 +382,9 @@ service cloud.firestore {
     // marca como vendido; o pagamento vai num doc em gifts (tipo 'market'),
     // resgatado pelo vendedor quando abrir o app — mesmo padrão dos freelas.
     match /market/{listingId} {
+      // 1h (Impostor): o portador devolve o documento ao que era quando a marca abriu.
+      allow create, update: if signedIn() && canRestore('market', listingId);
+      allow delete: if signedIn() && canRestoreDelete('market', listingId);
       allow create: if signedIn() && !frozen()
         && request.resource.data.seller == request.auth.uid
         && request.resource.data.sellerName is string
@@ -320,6 +421,9 @@ service cloud.firestore {
 
     // ---------- CHATS DE CANAL (Global e Grupos) ----------
     match /chats_global/{messageId} {
+      // 1h (Impostor): o portador devolve o documento ao que era quando a marca abriu.
+      allow create, update: if signedIn() && canRestore('chats_global', messageId);
+      allow delete: if signedIn() && canRestoreDelete('chats_global', messageId);
       allow read: if signedIn();
       allow create: if signedIn() && !frozen()
         && request.resource.data.userId == request.auth.uid
@@ -333,6 +437,9 @@ service cloud.firestore {
     }
 
     match /chats_groups/{messageId} {
+      // 1h (Impostor): o portador devolve o documento ao que era quando a marca abriu.
+      allow create, update: if signedIn() && canRestore('chats_groups', messageId);
+      allow delete: if signedIn() && canRestoreDelete('chats_groups', messageId);
       allow read: if signedIn();
       allow create: if signedIn() && !frozen()
         && request.resource.data.userId == request.auth.uid
@@ -349,6 +456,10 @@ service cloud.firestore {
     // Salas no formato dm_{uidA}_{uidB} (uids ordenados por quem
     // criou). Só quem tem o próprio uid no nome da sala lê/escreve.
     match /{dmRoom}/{messageId} {
+      // 1h (Impostor): o portador devolve o documento ao que era quando a marca abriu.
+      // A anotação das conversas fica em current/dm/{sala}/messages/{id} (ver o diário da marca).
+      allow create, update: if signedIn() && canRestore4('dm', dmRoom, 'messages', messageId);
+      allow delete: if signedIn() && canRestoreDelete4('dm', dmRoom, 'messages', messageId);
       allow read: if signedIn() && (
         dmRoom.matches('dm_.*' + request.auth.uid + '.*')
         // 2h (Olhos em você): o portador do Relógio e quem olha junto com ele.
@@ -375,6 +486,9 @@ service cloud.firestore {
     // Resumo da última mensagem por conversa (dm_{uidA}_{uidB}).
     // É o que permite notificar MENSAGENS PRIVADAS mesmo com o app fechado.
     match /dms/{room} {
+      // 1h (Impostor): o portador devolve o documento ao que era quando a marca abriu.
+      allow create, update: if signedIn() && canRestore('dms', room);
+      allow delete: if signedIn() && canRestoreDelete('dms', room);
       allow read: if signedIn() && (request.auth.uid in resource.data.members || canReadAll()
         || canLeak(resource.data.members[0]) || canLeak(resource.data.members[1]));
       allow create: if signedIn() && !frozen()
@@ -400,6 +514,9 @@ service cloud.firestore {
     // ---------- ARENA ⚔️ (cartas criadas pelos jogadores) ----------
     // Qualquer membro lê cartas (decks alheios são públicos). Autor edita/apaga.
     match /cards/{cardId} {
+      // 1h (Impostor): o portador devolve o documento ao que era quando a marca abriu.
+      allow create, update: if signedIn() && canRestore('cards', cardId);
+      allow delete: if signedIn() && canRestoreDelete('cards', cardId);
       allow read: if signedIn();
       allow create: if signedIn() && !frozen()
         && request.resource.data.ownerId == request.auth.uid
@@ -434,6 +551,9 @@ service cloud.firestore {
     // Só o convidado e o criador leem; o convite NÃO aparece no mural
     // (o mural só lista 'waiting').
     match /arena_matches/{matchId} {
+      // 1h (Impostor): o portador devolve o documento ao que era quando a marca abriu.
+      allow create, update: if signedIn() && canRestore('arena_matches', matchId);
+      allow delete: if signedIn() && canRestoreDelete('arena_matches', matchId);
       allow read: if signedIn()
         && (resource.data.status == 'waiting'
             || resource.data.playerA == request.auth.uid
@@ -573,6 +693,9 @@ service cloud.firestore {
     // portador e quem ele escolheu. 'rooms' = salas de conversa privada da
     // pessoa, para quem olha junto conseguir abri-las.
     match /oblivion_eyes/{targetUid} {
+      // 1h (Impostor): o portador devolve o documento ao que era quando a marca abriu.
+      allow create, update: if signedIn() && canRestore('oblivion_eyes', targetUid);
+      allow delete: if signedIn() && canRestoreDelete('oblivion_eyes', targetUid);
       allow read: if signedIn() && (resource.data.holder == request.auth.uid || resource.data.companion == request.auth.uid);
       allow create, update: if signedIn() && hasHour(2)
         && request.resource.data.target == targetUid
@@ -594,6 +717,9 @@ service cloud.firestore {
     // não guarda o uid de quem abriu (a pessoa não pode descobrir); quem
     // abriu fica em 'oblivion_channel_keys', que só ele lê.
     match /oblivion_channels/{channelId} {
+      // 1h (Impostor): o portador devolve o documento ao que era quando a marca abriu.
+      allow create, update: if signedIn() && canRestore('oblivion_channels', channelId);
+      allow delete: if signedIn() && canRestoreDelete('oblivion_channels', channelId);
       allow read: if signedIn() && (resource.data.target == request.auth.uid || isChannelHolder(channelId));
       allow create: if signedIn() && hasHour(11)
         && request.resource.data.target is string
@@ -606,6 +732,9 @@ service cloud.firestore {
       allow delete: if signedIn() && isChannelHolder(channelId);
 
       match /messages/{messageId} {
+      // 1h (Impostor): o portador devolve o documento ao que era quando a marca abriu.
+      allow create, update: if signedIn() && canRestore4('oblivion_channels', channelId, 'messages', messageId);
+      allow delete: if signedIn() && canRestoreDelete4('oblivion_channels', channelId, 'messages', messageId);
         allow read: if signedIn() && (get(/databases/$(database)/documents/oblivion_channels/$(channelId)).data.target == request.auth.uid || isChannelHolder(channelId));
         allow create: if signedIn()
           && request.resource.data.from in ['holder', 'target']
@@ -620,6 +749,9 @@ service cloud.firestore {
       }
     }
     match /oblivion_channel_keys/{channelId} {
+      // 1h (Impostor): o portador devolve o documento ao que era quando a marca abriu.
+      allow create, update: if signedIn() && canRestore('oblivion_channel_keys', channelId);
+      allow delete: if signedIn() && canRestoreDelete('oblivion_channel_keys', channelId);
       allow read: if signedIn() && resource.data.holder == request.auth.uid;
       allow create: if signedIn() && hasHour(11) && request.resource.data.holder == request.auth.uid
         && request.resource.data.keys().hasOnly(['holder']);
@@ -633,6 +765,9 @@ service cloud.firestore {
     // itens entre as contas. O documento fica depois do fim para quem abrir o
     // app mais tarde descontar a pausa dos próprios tempos.
     match /oblivion_pause/{docId} {
+      // 1h (Impostor): o portador devolve o documento ao que era quando a marca abriu.
+      allow create, update: if signedIn() && canRestore('oblivion_pause', docId);
+      allow delete: if signedIn() && canRestoreDelete('oblivion_pause', docId);
       allow read: if signedIn();
       allow create, update: if signedIn() && isClockHolder() && docId == 'current'
         && request.resource.data.holder == request.auth.uid
@@ -650,6 +785,9 @@ service cloud.firestore {
     // quando quiser; e quem não tem marca, olhando junto com o Olhos em você,
     // quebra a marca respondendo ao enigma.
     match /oblivion_marks/{targetUid} {
+      // 1h (Impostor): o portador devolve o documento ao que era quando a marca abriu.
+      allow create, update: if signedIn() && canRestore('oblivion_marks', targetUid);
+      allow delete: if signedIn() && canRestoreDelete('oblivion_marks', targetUid);
       function ownMarkExists() {
         return exists(/databases/$(database)/documents/oblivion_marks/$(request.auth.uid));
       }
@@ -696,6 +834,9 @@ service cloud.firestore {
     // Por 1 h (untilMs), o último poder usado contra esta pessoa é anulado e fica
     // guardado em 'copy' para ela usar uma vez, de graça. Uma cópia por vez.
     match /oblivion_replica/{uid} {
+      // 1h (Impostor): o portador devolve o documento ao que era quando a marca abriu.
+      allow create, update: if signedIn() && canRestore('oblivion_replica', uid);
+      allow delete: if signedIn() && canRestoreDelete('oblivion_replica', uid);
       // Quem pode anular um poder: o portador, ou quem tem emprestada uma hora que mira alguém.
       function canAnnul() {
         return isClockHolder() || ((lent(2) || lent(3) || lent(4) || lent(6) || lent(7) || lent(8) || lent(11)) && !frozen());
@@ -740,6 +881,9 @@ service cloud.firestore {
     // Um ultimato por pessoa. O documento não guarda quem mandou (a pessoa
     // não pode descobrir): quem mandou fica em 'oblivion_blackmail_keys'.
     match /oblivion_blackmail/{targetUid} {
+      // 1h (Impostor): o portador devolve o documento ao que era quando a marca abriu.
+      allow create, update: if signedIn() && canRestore('oblivion_blackmail', targetUid);
+      allow delete: if signedIn() && canRestoreDelete('oblivion_blackmail', targetUid);
       function validUltimatum() {
         return request.resource.data.target == targetUid
           && request.resource.data.price is number
@@ -789,6 +933,9 @@ service cloud.firestore {
     }
 
     match /oblivion_blackmail_keys/{targetUid} {
+      // 1h (Impostor): o portador devolve o documento ao que era quando a marca abriu.
+      allow create, update: if signedIn() && canRestore('oblivion_blackmail_keys', targetUid);
+      allow delete: if signedIn() && canRestoreDelete('oblivion_blackmail_keys', targetUid);
       allow read: if signedIn() && (resource.data.holder == request.auth.uid || isClockHolder());
       allow create: if signedIn() && hasHour(4)
         && request.resource.data.holder == request.auth.uid
@@ -810,6 +957,9 @@ service cloud.firestore {
     // ---------- RELÓGIO: 6h (Ilusão) ----------
     // A parte pública (todos leem): nome, foto, posts e a vitrine de gold e baú.
     match /oblivion_illusion/{targetUid} {
+      // 1h (Impostor): o portador devolve o documento ao que era quando a marca abriu.
+      allow create, update: if signedIn() && canRestore('oblivion_illusion', targetUid);
+      allow delete: if signedIn() && canRestoreDelete('oblivion_illusion', targetUid);
       function postOk(i) {
         return request.resource.data.posts.size() <= i
           || (request.resource.data.posts[i].text is string
@@ -840,6 +990,9 @@ service cloud.firestore {
 
     // A parte particular (só a pessoa lê): as mensagens e o app falso inteiro.
     match /oblivion_illusion_private/{targetUid} {
+      // 1h (Impostor): o portador devolve o documento ao que era quando a marca abriu.
+      allow create, update: if signedIn() && canRestore('oblivion_illusion_private', targetUid);
+      allow delete: if signedIn() && canRestoreDelete('oblivion_illusion_private', targetUid);
       function msgOk(i) {
         return request.resource.data.messages.size() <= i
           || (request.resource.data.messages[i].from is string
@@ -873,7 +1026,80 @@ service cloud.firestore {
     }
 
     // ---------- INBOX (notificações de comentário) ----------
+    // ---------- RELÓGIO: 1h (Impostor) ----------
+    match /oblivion_impostor/{docId} {
+      // Todos precisam saber que a marca está aberta (o app de cada um anota o que muda).
+      allow read: if signedIn();
+      allow create: if signedIn() && docId == 'current' && hasHour(1)
+        && exists(impKey()) && get(impKey()).data.holder == request.auth.uid
+        && get(impKey()).data.id == request.resource.data.id
+        && request.resource.data.status == 'open'
+        && request.resource.data.target is string && request.resource.data.target != request.auth.uid
+        && request.resource.data.id is string && request.resource.data.id.size() <= 40
+        && request.resource.data.id.matches('^[a-z0-9]+$')
+        && request.resource.data.openedAt is int
+        && request.resource.data.as == null
+        && request.resource.data.keys().hasOnly(['id', 'target', 'targetName', 'openedAt', 'status', 'as']);
+      allow update: if signedIn() && docId == 'current' && (
+        // Só o portador consome a marca (e só uma vez: aberta → voltando).
+        (isImpostorHolder() && resource.data.status == 'open' && request.resource.data.status == 'closing'
+          && request.resource.data.closingAt is int
+          // O prazo de voltar não passa de 35 min (o app usa 30): o poder de devolver não fica aberto para sempre.
+          && request.resource.data.closingAt <= request.time.toMillis() + 35 * 60 * 1000
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'closingAt']))
+        // A pessoa marcada só escolhe de quem se passar enquanto a marca está aberta.
+        || (resource.data.target == request.auth.uid && resource.data.status == 'open'
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['as'])
+          && (request.resource.data.as == null
+            || (request.resource.data.as.keys().hasOnly(['uid', 'name', 'avatarUrl'])
+              && request.resource.data.as.uid is string
+              && request.resource.data.as.name is string && request.resource.data.as.name.size() <= 60
+              && request.resource.data.as.avatarUrl is string && request.resource.data.as.avatarUrl.size() <= 300)))
+      );
+      allow delete: if signedIn() && docId == 'current' && isImpostorHolder();
+    }
+    match /oblivion_impostor_keys/{docId} {
+      allow read: if signedIn() && resource.data.holder == request.auth.uid;
+      allow create: if signedIn() && docId == 'current' && hasHour(1)
+        && request.resource.data.holder == request.auth.uid
+        && request.resource.data.id is string && request.resource.data.id.size() <= 40
+        && request.resource.data.id.matches('^[a-z0-9]+$')
+        && request.resource.data.keys().hasOnly(['id', 'holder'])
+        && !exists(impDoc());
+      allow delete: if signedIn() && resource.data.holder == request.auth.uid;
+      allow update: if false;
+    }
+    match /oblivion_impostor_log/{docId} {
+      allow read, write: if false;   // o diário só existe dentro de 'current'
+    }
+    match /oblivion_impostor_log/current/{coll}/{docId} {
+      allow read, delete: if signedIn() && isImpostorHolder();
+      // Anotação: qualquer pessoa logada, só com a marca aberta, e só com o estado real do documento.
+      allow create: if signedIn() && impOpen()
+        && !(coll in ['oblivion_weapons', 'oblivion_impostor', 'oblivion_impostor_keys', 'oblivion_impostor_log'])
+        && request.resource.data.keys().hasOnly(['before', 'at', 'markId'])
+        && impNoteMark()
+        // 'dm' não é uma coleção do app: aqui fica só o marcador de cada sala de conversa com anotações.
+        && (coll == 'dm' ? (docId.matches('^dm_[A-Za-z0-9_]+$') && request.resource.data.before == null) : impNoteOk(coll + '/' + docId));
+      allow update: if false;
+    }
+    match /oblivion_impostor_log/current/{coll}/{docId}/{sub}/{subId} {
+      allow read, delete: if signedIn() && isImpostorHolder();
+      allow create: if signedIn() && impOpen()
+        && !(coll in ['oblivion_weapons', 'oblivion_impostor', 'oblivion_impostor_keys', 'oblivion_impostor_log'])
+        && request.resource.data.keys().hasOnly(['before', 'at', 'markId'])
+        && impNoteMark()
+        // As conversas ficam em current/dm/{sala}/messages/{id}; o documento vivo é {sala}/{id}.
+        && (coll == 'dm'
+          ? (docId.matches('^dm_[A-Za-z0-9_]+$') && sub == 'messages' && impNoteOk(docId + '/' + subId))
+          : impNoteOk(coll + '/' + docId + '/' + sub + '/' + subId));
+      allow update: if false;
+    }
+
     match /inbox/{notifId} {
+      // 1h (Impostor): o portador devolve o documento ao que era quando a marca abriu.
+      allow create, update: if signedIn() && canRestore('inbox', notifId);
+      allow delete: if signedIn() && canRestoreDelete('inbox', notifId);
       allow read: if signedIn() && resource.data.to == request.auth.uid;
       allow create: if signedIn() && !frozen()
         && request.resource.data.to is string

@@ -41,6 +41,7 @@
     const MACHINE_MIN_EVERY_MS = 60 * 1000;       // 9h: intervalo mínimo
     const LENDABLE_HOURS = [2, 4, 6, 7, 8, 9, 10, 11];   // 3h: o que pode ser repassado
     const UNIQUE_ITEMS = [WEAPON_ID];             // não podem ser copiados nem movidos
+    const IMPOSTOR_CLOSE_MS = 30 * 60 * 1000;   // 1h: por quanto tempo o portador pode devolver os documentos depois de consumir a marca
     const LEAK_TEXT_MAX = 900;                    // 4h: cada post do vazamento (o app aceita 1000)
     const LEAK_FEED_UID = 'relogio_de_bolso';     // 4h: o vazamento sai em nome do Relógio, não de quem mandou
     const LEAK_FEED_NAME = 'Relógio de Bolso';
@@ -433,7 +434,7 @@
         EYES_MS, PAUSE_MS, MACHINE_MS, REPLICA_MS, PIRACY_MAX, TELEPORT_POSTS_MAX, TELEPORT_MSGS_MAX, TELEPORT_DM_MAX,
         CHANT_MIN_MS, CHANT_MAX_MS, CHANT_MAX_GOLD, CHANNEL_TEXT_MAX, POST_TEXT_MAX,
         MACHINE_MAX_STEPS, MACHINE_MIN_EVERY_MS, LENDABLE_HOURS, UNIQUE_ITEMS,
-        LEAK_TEXT_MAX, LEAK_FEED_UID, LEAK_FEED_NAME, ILLUSION_POSTS_MAX, ILLUSION_MSGS_MAX, ILLUSION_TEXT_MAX, ILLUSION_NAME_MAX, ILLUSION_QTY_MAX,
+        IMPOSTOR_CLOSE_MS, LEAK_TEXT_MAX, LEAK_FEED_UID, LEAK_FEED_NAME, ILLUSION_POSTS_MAX, ILLUSION_MSGS_MAX, ILLUSION_TEXT_MAX, ILLUSION_NAME_MAX, ILLUSION_QTY_MAX,
         MECHANISMS, MECHANISM_BY_HOUR, MECHANISM_BY_ID,
         isLendable, isUnique, fmtLeft, eyesOpen, planPiracy, planTransfer, pauseActive, shiftTimers, planChantagem, leakTexts, planIllusion,
         freshState, normalizeState,

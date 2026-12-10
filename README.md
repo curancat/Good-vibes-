@@ -2,9 +2,9 @@
 
 Uma rede social privada entre amigos, agora com cara de **tela inicial de telefone**: cada menu é um aplicativo. Feita em HTML/CSS/JS puro (sem build), com Firebase (Auth + Firestore), instalável como **PWA** no celular.
 
-## ⏱️ v11.0.0 — O Relógio de Bolso, refeito do zero (etapa 5 de 7: Chantagem e Ilusão)
+## ⏱️ v11.0.0 — O Relógio de Bolso, refeito do zero (etapa 6 de 7: Impostor)
 
-> **v11.0.0** — O Relógio foi redesenhado por entrevista, uma hora por vez, e os 12 mecanismos da v10 saíram do app. A **etapa 1** trouxe a base: o item único, a forja por código, o registro de unicidade, o mostrador, a energia e a idade. A **etapa 2** ligou as primeiras horas que mexem em outra conta: **2h Olhos em você**, **7h Pirataria** e **11h Comunicação**. A **etapa 3** ligou as que movem coisas entre contas: **8h Teletransporte** e **5h Pausa**. A **etapa 4** liga as marcas: **3h Repassar** e **10h Réplica**. A **etapa 5** liga as que enganam: **4h Chantagem** e **6h Ilusão**. As outras 2 horas entram nas etapas 6 e 7. O desenho completo está em [`docs/relogio-v11.md`](docs/relogio-v11.md).
+> **v11.0.0** — O Relógio foi redesenhado por entrevista, uma hora por vez, e os 12 mecanismos da v10 saíram do app. A **etapa 1** trouxe a base: o item único, a forja por código, o registro de unicidade, o mostrador, a energia e a idade. A **etapa 2** ligou as primeiras horas que mexem em outra conta: **2h Olhos em você**, **7h Pirataria** e **11h Comunicação**. A **etapa 3** ligou as que movem coisas entre contas: **8h Teletransporte** e **5h Pausa**. A **etapa 4** liga as marcas: **3h Repassar** e **10h Réplica**. A **etapa 5** liga as que enganam: **4h Chantagem** e **6h Ilusão**. A **etapa 6** liga a **1h Impostor**, a marca temporal. A outra hora entra na etapa 7. O desenho completo está em [`docs/relogio-v11.md`](docs/relogio-v11.md).
 
 **O que é o Relógio agora**
 
@@ -20,7 +20,7 @@ Uma rede social privada entre amigos, agora com cara de **tela inicial de telefo
 
 | Hora | Poder | Custo | Em quem | Como termina |
 |---|---|---|---|---|
-| 1h | **Impostor** — marca temporal | 6 | uma pessoa | o portador fecha a marca |
+| 1h | **Impostor** — marca temporal | 6 | uma pessoa | o portador consome a marca |
 | 2h | **Olhos em você** — lê tudo de alguém por 2 h | 2 | uma pessoa | o portador encerra |
 | 3h | **Repassar** — empresta uma hora a alguém | 4 | uma pessoa | o portador desfaz, ou ela se quebra |
 | 4h | **Chantagem** — ultimato anônimo | 3 | uma pessoa | pagar antes do prazo |
@@ -33,7 +33,7 @@ Uma rede social privada entre amigos, agora com cara de **tela inicial de telefo
 | 11h | **Comunicação** — espaço reservado com alguém | 1 | uma pessoa | o portador desfaz |
 | 12h | **Rejuvenescer** — baixa 8 anos | 0 | o portador | não tem volta |
 
-Nesta versão funcionam a **2h**, a **3h**, a **4h**, a **5h**, a **6h**, a **7h**, a **8h**, a **10h**, a **11h** e a **12h**; as outras 2 aparecem na lista como *em breve* e não gastam energia.
+Nesta versão funcionam a **1h**, a **2h**, a **3h**, a **4h**, a **5h**, a **6h**, a **7h**, a **8h**, a **10h**, a **11h** e a **12h**; a outra aparece na lista como *em breve* e não gasta energia.
 
 **Etapa 2 — o que entrou**
 
@@ -58,11 +58,15 @@ Os posts e as mensagens da pessoa são lidos dos mais novos para os mais velhos.
 - **4h · Chantagem** (3 de energia). Escolha a pessoa, o **preço em gold** e o **prazo** (de 5 minutos a 24 horas) e mande um **ultimato anônimo**: ela vê o recado na tela inicial, sem saber quem mandou. Se pagar dentro do prazo, o gold sai da conta dela na hora e chega na sua — está resolvido. Se não pagar, é publicado no feed em nome do **Relógio de Bolso** (nunca no seu): mensagens (inclusive as privadas), extrato, posts e o conteúdo do baú e do gold. Você só desfaz cancelando antes do prazo. Um ultimato por pessoa.
 - **6h · Ilusão** (3 de energia). Escolha a pessoa e monte o **app falso** dela: nome, foto, gold, baú (quais itens e quantos), até 5 posts e até 5 mensagens. **Todos veem**, inclusive ela: no feed e no perfil aparecem o nome, a foto, os posts e uma vitrine de gold e baú falsos; só ela vê o app falso inteiro, com as mensagens. Não tem prazo: dura até você desfazer ou até ela **tentar usar algo** que a ilusão mostra — aí a ilusão se desfaz sozinha. Uma ilusão por pessoa.
 
-**Regras do banco (`firestore.rules` v6.4.0) — publique no Console**
+**Etapa 6 — o que entrou**
 
-A forja, o app Relógio e as horas da etapa 2 só funcionam com as regras novas publicadas (Firebase Console → Firestore → Regras → colar o arquivo → Publicar). Sem isso, o registro não existe para o app e a forja avisa. A v6.1.0 acrescenta as coleções `oblivion_eyes`, `oblivion_channels` (com `messages`) e `oblivion_channel_keys`, e libera a leitura do extrato e das conversas privadas para quem está com um olhar aberto — só enquanto ele durar. A v6.2.0 acrescenta a coleção `oblivion_pause`, deixa o portador mover gold e itens entre contas e mudar o autor de posts e mensagens, e nega as escritas dos outros enquanto a pausa vale. A v6.3.0 acrescenta `oblivion_marks` (a hora emprestada e a energia da pessoa marcada — as regras só deixam a energia *diminuir* por escrita, para ninguém encher a própria) e `oblivion_replica` (a Réplica e a cópia guardada), e dá a quem tem marca os mesmos poderes do portador, só para a hora que recebeu. A v6.4.0 acrescenta `oblivion_blackmail` (o ultimato, sem dizer quem mandou), `oblivion_blackmail_keys` (quem mandou; só ele lê), `oblivion_illusion` (a parte pública da ilusão) e `oblivion_illusion_private` (a parte que só a pessoa lê). O gold pago fica em custódia no ultimato até quem mandou receber; depois do prazo, quem mandou pode ler o extrato e as conversas privadas da pessoa para publicar o vazamento.
+- **1h · Impostor** (6 de energia). Escolha a pessoa e abra uma **marca temporal**: a partir dali, o app inteiro anota o estado em que cada documento estava. Enquanto a marca existe, a pessoa marcada escolhe **de quem se passar** — os posts e as mensagens que ela publicar saem com o nome e a foto da outra. Você não pode se rejuvenecer enquanto a marca está aberta, e só você pode **consumir** a marca: o app inteiro volta ao momento da abertura, inclusive o que outras pessoas fizeram (posts, comentários, mensagens, gold, itens, extrato, presentes, mercado, trabalhos, empréstimos, partidas, recados e os poderes que atingiram alguém). Só é desfeito o que foi criado ou alterado no intervalo, e **contas novas não são apagadas**. O Relógio em si não volta: a idade e a energia continuam como estão. Uma marca por vez. Depois de consumir, o prazo para terminar de voltar é de 30 minutos; se sobrar algo, dá para retomar. Se você entregar o Relógio (ou perdê-lo aos 60) com a marca aberta, ela é cancelada e o que mudou fica.
 
-**Testes** — `tests/probe-v17.mjs` (novo, no lugar do `probe-v16`): dados puros da Chantagem e da Ilusão, as duas horas pelo app (ultimato anônimo, pagamento com custódia, vazamento no feed em nome do Relógio de Bolso, as duas partes da ilusão, app falso, desfazer e quebrar), as regras v6.4.0 em miniatura e a limpeza ao perder o Relógio. Suíte inteira: **16/16**.
+**Regras do banco (`firestore.rules` v6.5.0) — publique no Console**
+
+A forja, o app Relógio e as horas da etapa 2 só funcionam com as regras novas publicadas (Firebase Console → Firestore → Regras → colar o arquivo → Publicar). Sem isso, o registro não existe para o app e a forja avisa. A v6.1.0 acrescenta as coleções `oblivion_eyes`, `oblivion_channels` (com `messages`) e `oblivion_channel_keys`, e libera a leitura do extrato e das conversas privadas para quem está com um olhar aberto — só enquanto ele durar. A v6.2.0 acrescenta a coleção `oblivion_pause`, deixa o portador mover gold e itens entre contas e mudar o autor de posts e mensagens, e nega as escritas dos outros enquanto a pausa vale. A v6.3.0 acrescenta `oblivion_marks` (a hora emprestada e a energia da pessoa marcada — as regras só deixam a energia *diminuir* por escrita, para ninguém encher a própria) e `oblivion_replica` (a Réplica e a cópia guardada), e dá a quem tem marca os mesmos poderes do portador, só para a hora que recebeu. A v6.4.0 acrescenta `oblivion_blackmail` (o ultimato, sem dizer quem mandou), `oblivion_blackmail_keys` (quem mandou; só ele lê), `oblivion_illusion` (a parte pública da ilusão) e `oblivion_illusion_private` (a parte que só a pessoa lê). O gold pago fica em custódia no ultimato até quem mandou receber; depois do prazo, quem mandou pode ler o extrato e as conversas privadas da pessoa para publicar o vazamento. A v6.5.0 acrescenta `oblivion_impostor` (a marca, que todos leem), `oblivion_impostor_keys` (quem abriu; só ele lê) e `oblivion_impostor_log` (o diário da marca). Cada anotação do diário tem de bater com o documento vivo e diz a qual marca pertence, então ele só guarda estados que existiram de verdade; só o portador lê e apaga o diário. Enquanto a marca está sendo consumida, e por no máximo 35 minutos, o portador pode devolver qualquer documento ao estado anotado ou apagar o que foi criado no intervalo.
+
+**Testes** — `tests/probe-v18.mjs` (novo, no lugar do `probe-v17`): dados puros, todas as horas das etapas 1 a 6 pelo app (a base e a forja; Olhos em você, Pirataria e Comunicação; Teletransporte e Pausa; Repassar e Réplica; Chantagem e Ilusão; e o Impostor: abrir a marca, a personificação em posts e mensagens, o diário, consumir e o cancelamento ao entregar o Relógio), as regras v6.5.0 em miniatura e a limpeza ao perder o Relógio. Suíte inteira: **16/16**.
 
 ## ⏱️ v10.0.0 — O Relógio ataca de frente: os 12 mecanismos atingem outras contas
 

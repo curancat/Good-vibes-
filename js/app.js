@@ -22,6 +22,96 @@ const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
 const db = getFirestore(app);
 
+/* ---------- 1h (Impostor): o diário das escritas enquanto a marca está aberta ----------
+   Com a marca aberta, o app inteiro — de qualquer conta — anota, antes de cada
+   escrita, o estado em que o documento estava: oblivion_impostor_log/current/
+   {coleção}/{id}, e a qual marca ela pertence. As regras do banco conferem a
+   anotação com o documento vivo, então o diário só guarda estados que
+   existiram de verdade. Ao consumir a marca, o portador devolve cada documento
+   ao que era. Ficam de fora o registro do Relógio, a própria marca e a idade e
+   a energia do portador. As conversas (salas dm_*) ficam em current/dm/{sala}/
+   messages/{id}, com um marcador em current/dm/{sala} para o portador achá-las. */
+const obvSegs = (ref) => (ref.path ? ref.path.split('/') : [...String(ref.col).split('/'), ref.id]);
+const obvJournalOff = (segs) => segs[0] === 'oblivion_impostor' || segs[0] === 'oblivion_impostor_log' || segs[0] === 'oblivion_impostor_keys' || segs[0] === 'oblivion_weapons';
+const obvJournalOn = () => !!obvUI.impostor && obvUI.impostor.status === 'open';
+const obvNoteSegs = (segs) => (segs.length === 2 && segs[0].startsWith('dm_') ? ['dm', segs[0], 'messages', segs[1]] : segs);
+async function obvNote(segs, before) {
+    const m = obvUI.impostor;
+    if (!m || m.status !== 'open' || obvJournalOff(segs) || obvUI.impostorSeen.has(segs.join('/'))) return false;
+    const dm = segs.length === 2 && segs[0].startsWith('dm_');   // conversa privada: a anotação vai para current/dm/{sala}/messages/{id}
+    try {
+        if (dm) {   // a sala precisa aparecer no diário para o portador achá-la
+            try { await setDoc(doc(db, 'oblivion_impostor_log', 'current', 'dm', segs[0]), { before: null, at: Date.now(), markId: m.id }); } catch { /* a sala já está marcada */ }
+        }
+        await setDoc(doc(db, 'oblivion_impostor_log', 'current', ...obvNoteSegs(segs)), { before, at: Date.now(), markId: m.id });
+        obvUI.impostorSeen.add(segs.join('/'));
+        return true;
+    } catch { return false; }   // já anotado por outro aparelho, ou a marca não está mais aberta
+}
+async function obvJournal(ref, segs, before) {
+    const key = segs.join('/');
+    if (obvUI.impostorSeen.has(key)) return;
+    if (await obvNote(segs, before)) return;
+    let now = null;
+    try { const snap = await getDoc(ref); now = snap.exists() ? snap.data() : null; } catch { /* documento novo ou sem leitura */ }
+    if (await obvNote(segs, now)) return;   // alguém mudou o documento entre a leitura e a anotação
+    try {   // já estava anotado nesta marca (outro aparelho, ou a lista foi zerada ao trocar de conta): o estado original está guardado
+        const snap = await getDoc(doc(db, 'oblivion_impostor_log', 'current', ...obvNoteSegs(segs)));
+        if (snap.exists() && snap.data()?.markId === obvUI.impostor?.id) { obvUI.impostorSeen.add(key); return; }
+    } catch { /* só o portador lê o diário */ }
+    obvUI.impostorSeen.add(key);
+    console.warn('Relógio: mudança não anotada', key);
+}
+async function obvBefore(ref, segs) {
+    if (obvUI.impostorSeen.has(segs.join('/'))) return;
+    let before = null;
+    try { const snap = await getDoc(ref); before = snap.exists() ? snap.data() : null; } catch { /* documento novo ou sem leitura: o diário confere */ }
+    await obvJournal(ref, segs, before);
+}
+async function obvSetDoc(ref, data, opts) {
+    const segs = obvSegs(ref);
+    if (obvJournalOn() && !obvJournalOff(segs)) await obvBefore(ref, segs);
+    return setDoc(ref, data, opts);
+}
+async function obvUpdateDoc(ref, patch) {
+    const segs = obvSegs(ref);
+    if (obvJournalOn() && !obvJournalOff(segs)) await obvBefore(ref, segs);
+    return updateDoc(ref, patch);
+}
+async function obvDeleteDoc(ref) {
+    const segs = obvSegs(ref);
+    if (obvJournalOn() && !obvJournalOff(segs)) await obvBefore(ref, segs);
+    return deleteDoc(ref);
+}
+async function obvAddDoc(colRef, data) {
+    if (!obvJournalOn()) return addDoc(colRef, data);
+    const ref = doc(colRef);   // o id nasce aqui para o diário saber o caminho
+    await obvJournal(ref, obvSegs(ref), null);
+    await setDoc(ref, data);
+    return ref;
+}
+function obvRunTransaction(dbArg, fn) {
+    if (!obvJournalOn()) return runTransaction(dbArg, fn);
+    return runTransaction(dbArg, async (tx) => {
+        const reads = new Map();   // caminho → estado anterior (a primeira leitura vale)
+        const notes = [];
+        const touch = (ref) => {
+            const segs = obvSegs(ref);
+            if (obvJournalOff(segs) || obvUI.impostorSeen.has(segs.join('/'))) return;
+            const r = reads.get(segs.join('/'));
+            notes.push(obvJournal(ref, segs, r ? r.before : null));   // sem leitura = documento novo (as regras conferem)
+        };
+        const out = await fn({
+            get: async (ref) => { const snap = await tx.get(ref); const key = obvSegs(ref).join('/'); if (!reads.has(key)) reads.set(key, { before: snap.exists() ? snap.data() : null }); return snap; },
+            set: (ref, data, opts) => { touch(ref); return tx.set(ref, data, opts); },
+            update: (ref, patch) => { touch(ref); return tx.update(ref, patch); },
+            delete: (ref) => { touch(ref); return tx.delete(ref); }
+        });
+        await Promise.all(notes);   // as anotações entram antes de a transação ser confirmada
+        return out;
+    });
+}
+
 /* ================= CHAVES DE API PÚBLICAS ================= */
 const GIPHY_API_KEY = "5Eir9BLVUppJQLNQTNH9K2KHzcblnVJl";
 const IMGBB_API_KEY = "1fd4d8fc1d8b3f9bb172de4e42dabe37";
@@ -702,7 +792,7 @@ $('#auth-form')?.addEventListener('submit', async (e) => {
 
             const cred = await createUserWithEmailAndPassword(auth, email, password);
             try {
-                await setDoc(doc(db, 'users', cred.user.uid), {
+                await obvSetDoc(doc(db, 'users', cred.user.uid), {
                     name,
                     blurNsfw: true,
                     createdAt: serverTimestamp()
@@ -850,7 +940,7 @@ $('#save-profile-btn')?.addEventListener('click', async () => {
         blurNsfw: $('#setting-blur-nsfw').checked
     };
     try {
-        await setDoc(doc(db, 'users', currentUser.uid), payload, { merge: true });
+        await obvSetDoc(doc(db, 'users', currentUser.uid), payload, { merge: true });
         showToast('Perfil atualizado! ✨', 'success');
         await loadUserProfile();
     } catch (err) {
@@ -1129,8 +1219,8 @@ $('#post-btn')?.addEventListener('click', async () => {
 
         const docData = {
             userId: currentUser.uid,
-            authorName: currentUserProfile.name || 'Usuário',
-            authorAvatar: currentUserProfile.avatarUrl || '',
+            authorName: obvImpostorAs()?.name || currentUserProfile.name || 'Usuário',   // 1h: a marca deixa a pessoa se passar por outra
+            authorAvatar: obvImpostorAs()?.avatarUrl || currentUserProfile.avatarUrl || '',
             authorCosmetics: equippedCosmeticsSummary(),
             authorCosmetic: cosWritePrimary(),
             text: text.trim(),
@@ -1142,7 +1232,7 @@ $('#post-btn')?.addEventListener('click', async () => {
         };
         if (enquete) docData.enquete = enquete;
 
-        await addDoc(collection(db, 'posts'), docData);
+        await obvAddDoc(collection(db, 'posts'), docData);
         $('#post-text').value = '';
         $('#post-media-url').value = '';
         $('#post-nsfw').checked = false;
@@ -1178,7 +1268,7 @@ const feedActionClickHandler = async (e) => {
         const optId = voteBtn.dataset.voteOption;
         if (sessionStorage.getItem(`gv_vote_${postId}`) === '1') { showToast('Você já votou nesta enquete!', 'warn'); return; }
         try {
-            await updateDoc(doc(db, 'posts', postId), { [`enquete.votos_${optId}`]: increment(1) });
+            await obvUpdateDoc(doc(db, 'posts', postId), { [`enquete.votos_${optId}`]: increment(1) });
             sessionStorage.setItem(`gv_vote_${postId}`, '1');
             vibrate(10);
             showToast('Voto computado! 🗳️', 'success');
@@ -1198,7 +1288,7 @@ const feedActionClickHandler = async (e) => {
         const emoji = actionBtn.dataset.emoji;
         if (!emoji) return;
         try {
-            await setDoc(doc(db, 'posts', postId), { reactions: { [emoji]: increment(1) } }, { merge: true });
+            await obvSetDoc(doc(db, 'posts', postId), { reactions: { [emoji]: increment(1) } }, { merge: true });
             const counter = actionBtn.querySelector('.reaction-count');
             if (counter) counter.textContent = Number(counter.textContent || 0) + 1;
             vibrate(8);
@@ -1212,7 +1302,7 @@ const feedActionClickHandler = async (e) => {
     if (action === 'like' || action === 'dislike') {
         const field = action === 'like' ? 'likes' : 'dislikes';
         try {
-            await updateDoc(doc(db, 'posts', postId), { [field]: increment(1) });
+            await obvUpdateDoc(doc(db, 'posts', postId), { [field]: increment(1) });
             const counter = actionBtn.querySelector(action === 'like' ? '.like-count' : '.dislike-count');
             if (counter) counter.textContent = Number(counter.textContent || 0) + 1;
             vibrate(12);
@@ -1274,7 +1364,7 @@ $('#submit-comment-btn')?.addEventListener('click', async () => {
     const btn = $('#submit-comment-btn');
     btn.disabled = true;
     try {
-        await addDoc(collection(db, `posts/${currentPostIdForComment}/comments`), {
+        await obvAddDoc(collection(db, `posts/${currentPostIdForComment}/comments`), {
             userId: currentUser.uid,
             authorName: currentUserProfile.name || 'Usuário',
             authorAvatar: currentUserProfile.avatarUrl || '',
@@ -1286,7 +1376,7 @@ $('#submit-comment-btn')?.addEventListener('click', async () => {
         // Notifica o autor do post (via coleção "inbox"), se não for você mesmo
         if (currentPostAuthorForComment && currentPostAuthorForComment !== currentUser.uid) {
             try {
-                await addDoc(collection(db, 'inbox'), {
+                await obvAddDoc(collection(db, 'inbox'), {
                     to: currentPostAuthorForComment,
                     type: 'comment',
                     from: currentUserProfile.name || 'Alguém',
@@ -1451,7 +1541,7 @@ async function recordDmActivity(roomHash, encryptedText, senderName) {
     const rest = roomHash.replace(/^dm_/, '');
     const members = rest.split('_').slice(0, 2);
     if (members.length !== 2) return;
-    await setDoc(doc(db, 'dms', roomHash), {
+    await obvSetDoc(doc(db, 'dms', roomHash), {
         members,
         lastText: encryptedText,
         lastSenderId: currentUser.uid,
@@ -1467,10 +1557,10 @@ async function sendChatMessageText(messageText) {
     if (!text || !currentUser) return false;
     const collectionName = currentChatRoom.startsWith('dm_') ? currentChatRoom : `chats_${currentChatRoom}`;
     const encrypted = encrypt(text);
-    await addDoc(collection(db, collectionName), {
+    await obvAddDoc(collection(db, collectionName), {
         userId: currentUser.uid,
-        authorName: currentUserProfile.name || 'Usuário',
-        authorAvatar: currentUserProfile.avatarUrl || '',
+        authorName: obvImpostorAs()?.name || currentUserProfile.name || 'Usuário',   // 1h: a marca deixa a pessoa se passar por outra
+        authorAvatar: obvImpostorAs()?.avatarUrl || currentUserProfile.avatarUrl || '',
         authorCosmetics: equippedCosmeticsSummary(),
         authorCosmetic: cosWritePrimary(),
         text: encrypted,
@@ -1709,7 +1799,7 @@ async function attachGalleryFileToAvatar(file) {
         if (urlInput) urlInput.value = url;
         renderAvatar($('#my-avatar-display'), url, currentUserProfile.name || 'Usuário');
         if (currentUser) {
-            try { await setDoc(doc(db, 'users', currentUser.uid), { avatarUrl: url }, { merge: true }); currentUserProfile.avatarUrl = url; } catch { /* salva depois pelo botão */ }
+            try { await obvSetDoc(doc(db, 'users', currentUser.uid), { avatarUrl: url }, { merge: true }); currentUserProfile.avatarUrl = url; } catch { /* salva depois pelo botão */ }
         }
         showToast('Foto de perfil atualizada! 📸', 'success');
     } catch (err) { showToast(err?.message || 'Falha ao enviar a foto.', 'error'); }
@@ -1728,7 +1818,7 @@ $('#dark-mode-toggle')?.addEventListener('change', (e) => {
     document.documentElement.setAttribute('data-theme', theme);
     try { localStorage.setItem('gv_theme', theme); } catch { /* ignora */ }
     $('meta[name="theme-color"]')?.setAttribute('content', theme === 'dark' ? '#0b1020' : '#e9ebf6');
-    if (currentUser) setDoc(doc(db, 'users', currentUser.uid), { theme }, { merge: true }).catch(() => {});
+    if (currentUser) obvSetDoc(doc(db, 'users', currentUser.uid), { theme }, { merge: true }).catch(() => {});
 });
 
 const savedColorInit = (() => { try { return localStorage.getItem('gv_primary_color'); } catch { return null; } })();
@@ -1739,7 +1829,7 @@ $('#site-color')?.addEventListener('input', (e) => {
 });
 $('#site-color')?.addEventListener('change', (e) => {
     try { localStorage.setItem('gv_primary_color', e.target.value); } catch { /* ignora */ }
-    if (currentUser) setDoc(doc(db, 'users', currentUser.uid), { primaryColor: e.target.value }, { merge: true }).catch(() => {});
+    if (currentUser) obvSetDoc(doc(db, 'users', currentUser.uid), { primaryColor: e.target.value }, { merge: true }).catch(() => {});
     showToast('Cor principal atualizada! 🎨', 'success');
 });
 
@@ -1962,14 +2052,14 @@ async function initEconomy() {
             if (legacyCos) migrated[legacyCos.cat] = legacyCos.id;
             patch.equippedCosmetics = migrated;
         }
-        if (Object.keys(patch).length && !obvIsFrozen()) await setDoc(ecoUserRef(), patch, { merge: true });
+        if (Object.keys(patch).length && !obvIsFrozen()) await obvSetDoc(ecoUserRef(), patch, { merge: true });
         economyState = normalizeEconomy({ ...data, ...patch });
         // Livro do Artesão 📖: migração única das páginas já "forjadas"
         if (!Array.isArray(data.knownRecipes) && ECO?.RECIPES) {
             if (!obvIsFrozen()) {   // com o app congelado (5h), a migração fica para o próximo login
                 const seeded = seedKnownRecipesFromState(economyState);
                 economyState = { ...economyState, knownRecipes: seeded };
-                await setDoc(ecoUserRef(), { knownRecipes: seeded }, { merge: true });
+                await obvSetDoc(ecoUserRef(), { knownRecipes: seeded }, { merge: true });
             }
         }
     } catch (err) {
@@ -1987,7 +2077,7 @@ async function saveEconomy(patch) {
     if (obvIsFrozen()) return;   // 5h (Pausa): o app está congelado; os tempos são acertados quando a pausa acabar
     economyState = { ...economyState, ...patch };
     try {
-        await setDoc(ecoUserRef(), patch, { merge: true });
+        await obvSetDoc(ecoUserRef(), patch, { merge: true });
     } catch (err) {
         console.warn('Falha ao salvar a economia:', err?.message);
         showToast('Não consegui salvar sua economia. Verifique as regras do Firestore.', 'error');
@@ -2320,7 +2410,7 @@ async function craftNow() {
             const pick = unknown[Math.floor(Math.random() * unknown.length)];
             const bookPatch = { knownRecipes: [...economyState.knownRecipes, pick.id] };
             economyState = { ...economyState, ...bookPatch };
-            await setDoc(ecoUserRef(), bookPatch, { merge: true });
+            await obvSetDoc(ecoUserRef(), bookPatch, { merge: true });
             const outName = (outputInfo(pick.out)?.name) || pick.out;
             showToast(`📖 Olhar de Águia: “${outName}” catalogada no Livro do Artesão!`, 'success', 4500);
         }
@@ -3839,7 +3929,7 @@ async function sendGift(toUid, toName) {
     if (!currentUser || !economyState) return;
     const mode = giftState.mode;
     try {
-        await runTransaction(db, async (tx) => {
+        await obvRunTransaction(db, async (tx) => {
             const ref = ecoUserRef();
             const snap = await tx.get(ref);
             const d = snap.data() || {};
@@ -3894,7 +3984,7 @@ async function claimGifts() {
         const received = [];
         for (const giftSnap of snap.docs) {
             try {
-                await runTransaction(db, async (tx) => {
+                await obvRunTransaction(db, async (tx) => {
                     const gSnap = await tx.get(giftSnap.ref);
                     const g = gSnap.data();
                     if (!g || g.status !== 'pending') return;
@@ -4024,7 +4114,7 @@ let boardDocs = [];           // última carga do quadro
 async function addLedger(type, label, delta) {
     if (!currentUser) return;
     try {
-        await addDoc(collection(db, `users/${currentUser.uid}/ledger`), {
+        await obvAddDoc(collection(db, `users/${currentUser.uid}/ledger`), {
             type, label: String(label || '').slice(0, 120), delta: Math.round(delta || 0), at: serverTimestamp()
         });
     } catch (err) {
@@ -4071,7 +4161,7 @@ async function collectGain(goldDelta, sourceLabel) {
             const garnish = Math.floor(goldDelta * pct);
             if (garnish > 0) {
                 const lref = doc(db, 'loans', activeLoan.id);
-                await runTransaction(db, async (tx) => {
+                await obvRunTransaction(db, async (tx) => {
                     const lsnap = await tx.get(lref);
                     const l = lsnap.data();
                     if (!l || l.status !== 'active') return;
@@ -4175,7 +4265,7 @@ async function refreshBank(loadRemote = true) {
         try { activeLoan = await getActiveLoan(); } catch { activeLoan = null; }
         if (activeLoan && loanTerms(activeLoan).lateDays >= LOAN_SHAME_DAYS && !activeLoan.publicShame) {
             activeLoan.publicShame = true;
-            try { await setDoc(doc(db, 'loans', activeLoan.id), { publicShame: true }, { merge: true }); } catch (err) { console.warn('Não consegui marcar a Caderneta:', err?.message); }
+            try { await obvSetDoc(doc(db, 'loans', activeLoan.id), { publicShame: true }, { merge: true }); } catch (err) { console.warn('Não consegui marcar a Caderneta:', err?.message); }
         }
     }
     renderBankLoanCard();
@@ -4195,7 +4285,7 @@ async function takeLoan(amount) {
         if (activeLoan) { showToast('Você já tem um empréstimo ativo. Quite antes de pegar outro 😅', 'warn'); return; }
         const interest = Math.max(0, LOAN_INTEREST - Math.min(LOAN_INTEREST, buffValue('bank_interest')));
         const totalDue = Math.ceil(value * (1 + interest));
-        await runTransaction(db, async (tx) => {
+        await obvRunTransaction(db, async (tx) => {
             const ref = ecoUserRef();
             const d = (await tx.get(ref)).data() || {};
             const gold = typeof d.gold === 'number' ? d.gold : 0;
@@ -4231,7 +4321,7 @@ async function repayLoan(payAmount) {
         const { debt, lateDays } = loanTerms(activeLoan);
         const pay = Math.min(debt, Math.max(1, Math.floor(Number(payAmount) || 0)));
         const wasLate = lateDays > 0;
-        await runTransaction(db, async (tx) => {
+        await obvRunTransaction(db, async (tx) => {
             const ref = ecoUserRef();
             const d = (await tx.get(ref)).data() || {};
             const gold = typeof d.gold === 'number' ? d.gold : 0;
@@ -4329,7 +4419,7 @@ async function publishFreela() {
     if (!Number.isFinite(reward) || reward < FREELA_MIN || reward > FREELA_MAX) { showToast(`Recompensa entre ${FREELA_MIN} e ${FREELA_MAX} gold`, 'warn'); return; }
     if (economyState.gold < reward) { showToast('Gold insuficiente para o escrow 🪙', 'warn'); return; }
     try {
-        await runTransaction(db, async (tx) => {
+        await obvRunTransaction(db, async (tx) => {
             const ref = ecoUserRef();
             const d = (await tx.get(ref)).data() || {};
             const gold = typeof d.gold === 'number' ? d.gold : 0;
@@ -4362,7 +4452,7 @@ async function publishFreela() {
 
 async function acceptFreela(id) {
     try {
-        await runTransaction(db, async (tx) => {
+        await obvRunTransaction(db, async (tx) => {
             const ref = doc(db, 'jobs', id);
             const d = (await tx.get(ref)).data();
             if (!d) throw new Error('Freela não encontrado.');
@@ -4379,7 +4469,7 @@ async function acceptFreela(id) {
 
 async function desistFreela(id) {
     try {
-        await runTransaction(db, async (tx) => {
+        await obvRunTransaction(db, async (tx) => {
             const ref = doc(db, 'jobs', id);
             const d = (await tx.get(ref)).data();
             if (!d || d.workerId !== currentUser.uid || d.status !== 'accepted') throw new Error('Você não é o responsável por esse freela.');
@@ -4394,7 +4484,7 @@ async function desistFreela(id) {
 
 async function completeFreela(id) {
     try {
-        await runTransaction(db, async (tx) => {
+        await obvRunTransaction(db, async (tx) => {
             const ref = doc(db, 'jobs', id);
             const d = (await tx.get(ref)).data();
             if (!d || d.workerId !== currentUser.uid || d.status !== 'accepted') throw new Error('Esse freela não está com você.');
@@ -4410,7 +4500,7 @@ async function completeFreela(id) {
 async function cancelFreela(id) {
     try {
         let refunded = 0;
-        await runTransaction(db, async (tx) => {
+        await obvRunTransaction(db, async (tx) => {
             const ref = doc(db, 'jobs', id);
             const d = (await tx.get(ref)).data();
             if (!d || d.poster !== currentUser.uid) throw new Error('Só o autor pode tirar do ar.');
@@ -4437,7 +4527,7 @@ async function cancelFreela(id) {
 async function payFreela(id) {
     try {
         let jobData = null;
-        await runTransaction(db, async (tx) => {
+        await obvRunTransaction(db, async (tx) => {
             const ref = doc(db, 'jobs', id);
             const d = (await tx.get(ref)).data();
             if (!d) throw new Error('Freela não encontrado.');
@@ -4573,7 +4663,7 @@ async function publishMarketListing() {
     inv[id] = have - qty;
     if (inv[id] <= 0) delete inv[id];
     try {
-        await runTransaction(db, async (tx) => {
+        await obvRunTransaction(db, async (tx) => {
             const ref = ecoUserRef();
             const u = (await tx.get(ref)).data() || {};
             const invNow = { ...(u.inv || {}) };
@@ -4613,7 +4703,7 @@ async function buyMarketListing(id) {
     const total = Math.max(1, Math.floor((Number(l.price) || 0) * (1 - marketDiscount)));
     const m = marketItemOf(l.itemId);
     try {
-        await runTransaction(db, async (tx) => {
+        await obvRunTransaction(db, async (tx) => {
             const mref = doc(db, 'market', id);
             const ms = await tx.get(mref);
             const md = ms.data();
@@ -4656,7 +4746,7 @@ async function cancelMarketListing(id) {
     if (!currentUser || !economyState) return;
     try {
         let refunded = null;
-        await runTransaction(db, async (tx) => {
+        await obvRunTransaction(db, async (tx) => {
             const mref = doc(db, 'market', id);
             const ms = await tx.get(mref);
             const md = ms.data();
@@ -4770,7 +4860,7 @@ async function ambientPulse() {
     ambientUsed.add(pick.id);
     if (ambientUsed.size > 300) ambientUsed = new Set([...ambientUsed].slice(-150));
     try {
-        await updateDoc(doc(db, 'posts', pick.id), dislike ? { dislikes: increment(1) } : { likes: increment(1) });
+        await obvUpdateDoc(doc(db, 'posts', pick.id), dislike ? { dislikes: increment(1) } : { likes: increment(1) });
         console.log(`🌊 Energia da casa: ${dislike ? '👎' : '👍'} no post ${pick.id}`);
     } catch (err) {
         console.warn('🌊 Energia da casa não pôde ser entregue:', err?.message);
@@ -5287,7 +5377,7 @@ async function saveArenaCard() {
     if (btn) btn.disabled = true;
     if (label) label.textContent = 'Forjando…';
     try {
-        await addDoc(collection(db, 'cards'), {
+        await obvAddDoc(collection(db, 'cards'), {
             ownerId: currentUser.uid,
             ownerName: currentUserProfile.name || 'Usuário',
             ownerAvatar: currentUserProfile.avatarUrl || '',
@@ -5329,7 +5419,7 @@ async function deleteArenaCard(id) {
     const ok = await gvConfirm({ emoji: '🗑️', title: 'Apagar carta?', message: card ? `“${card.name}” será apagada para sempre.` : 'A carta será apagada.', okLabel: 'Apagar' });
     if (!ok) return;
     try {
-        await deleteDoc(doc(db, 'cards', id));
+        await obvDeleteDoc(doc(db, 'cards', id));
     } catch (err) {
         console.warn(err);
         showToast('Não consegui apagar a carta.', 'error'); return;
@@ -6001,7 +6091,7 @@ async function playArenaCard(cardId) {
     if (!currentUser || !arenaOpenMatchId) return;
     const matchId = arenaOpenMatchId;
     try {
-        await runTransaction(db, async (tx) => {
+        await obvRunTransaction(db, async (tx) => {
             const mRef = doc(db, 'arena_matches', matchId);
             const snap = await tx.get(mRef);
             const m = snap.data();
@@ -6487,7 +6577,7 @@ async function passArenaTurn() {
     if (!currentUser || !arenaOpenMatchId) return;
     const matchId = arenaOpenMatchId;
     try {
-        await runTransaction(db, async (tx) => {
+        await obvRunTransaction(db, async (tx) => {
             const mRef = doc(db, 'arena_matches', matchId);
             const snap = await tx.get(mRef);
             const m = snap.data();
@@ -6531,7 +6621,7 @@ async function forfeitArenaMatch() {
     if (!ok) return;
     const matchId = arenaOpenMatchId;
     try {
-        await runTransaction(db, async (tx) => {
+        await obvRunTransaction(db, async (tx) => {
             const mRef = doc(db, 'arena_matches', matchId);
             const snap = await tx.get(mRef);
             const m = snap.data();
@@ -6580,7 +6670,7 @@ async function claimDeclinedArenaRefunds(mine = null, { silent = true } = {}) {
     for (const m of declined) {
         const matchRef = doc(db, 'arena_matches', m.id);
         try {
-            await runTransaction(db, async (tx) => {
+            await obvRunTransaction(db, async (tx) => {
                 const snap = await tx.get(matchRef);
                 const data = snap.data();
                 if (!data || data.status !== 'cancelled' || !data.declinedBy) return;
@@ -6608,7 +6698,7 @@ async function claimDeclinedArenaRefunds(mine = null, { silent = true } = {}) {
 async function settleArenaMatchDoc(matchRef, m) {
     if (!m || m.status !== 'finished' || m.winner !== currentUser?.uid) return { gold: 0, cos: 0 };
     let credited = { gold: 0, cos: 0 };
-    await runTransaction(db, async (tx) => {
+    await obvRunTransaction(db, async (tx) => {
         const snap = await tx.get(matchRef);
         const data = snap.data();
         if (!data || data.status !== 'finished' || data.winner !== currentUser.uid) return;
@@ -6675,7 +6765,7 @@ async function createArenaChallengeFromBet(stakeGold, stakeCos) {
     const restA = shuffled.slice(5);
     const stats = arenaDeckStats();
     try {
-        await runTransaction(db, async (tx) => {
+        await obvRunTransaction(db, async (tx) => {
             const uRef = ecoUserRef();
             const u = (await tx.get(uRef)).data() || {};
             const gold = typeof u.gold === 'number' ? u.gold : 0;
@@ -6733,7 +6823,7 @@ async function createArenaInviteFromBet(stakeGold, stakeCos, target) {
     const restA = shuffled.slice(5);
     const stats = arenaDeckStats();
     try {
-        await runTransaction(db, async (tx) => {
+        await obvRunTransaction(db, async (tx) => {
             const uRef = ecoUserRef();
             const u = (await tx.get(uRef)).data() || {};
             const gold = typeof u.gold === 'number' ? u.gold : 0;
@@ -6790,7 +6880,7 @@ async function acceptArenaChallengeFromBet(matchId, stakeGold, stakeCos) {
     const catCountB = arenaCatCounts(arenaDeckSnapshot());
     const treeB = { ...(economyState?.arenaTree || {}) };
     try {
-        await runTransaction(db, async (tx) => {
+        await obvRunTransaction(db, async (tx) => {
             const mRef = doc(db, 'arena_matches', matchId);
             const mSnap = await tx.get(mRef);
             const m = mSnap.data();
@@ -6841,7 +6931,7 @@ async function declineArenaInvite(matchId) {
     const ok = await gvConfirm({ emoji: '🚫', title: 'Recusar o convite?', message: 'O desafiante recebe a aposta dele de volta.', okLabel: 'Recusar' });
     if (!ok) return;
     try {
-        await runTransaction(db, async (tx) => {
+        await obvRunTransaction(db, async (tx) => {
             const mRef = doc(db, 'arena_matches', matchId);
             const mSnap = await tx.get(mRef);
             const m = mSnap.data();
@@ -6889,7 +6979,7 @@ function arenaInviteRowHTML(m) {
 async function cancelArenaChallenge(matchId) {
     if (!currentUser) return;
     try {
-        await runTransaction(db, async (tx) => {
+        await obvRunTransaction(db, async (tx) => {
             const mRef = doc(db, 'arena_matches', matchId);
             const mSnap = await tx.get(mRef);
             const m = mSnap.data();
@@ -7939,9 +8029,8 @@ const obvMs = (v) => (v?.toMillis?.() ?? (typeof v === 'number' ? v : 0)) || 0; 
 const obvAppOpen = () => $('#app-oblivion')?.classList.contains('active') === true;
 
 let obvRegistryUnsub = null;
-const obvMarkIsOpen = () => false;   // 1h: existe uma marca temporal aberta? (resolvido na etapa 6)
 
-const obvUI = { selected: 12, dragging: false, popupHour: null, popTarget: '', popInv: null, popData: null, lastTarget: {}, users: null, tick: null, ticking: false, fresh: true, sig: '', eyes: [], shared: [], keys: [], myChannels: [], channels: [], inboxReady: false, inboxTimer: null, openChan: null, openEyes: null, chanEnding: null, marks: [], myMark: null, replica: null, popupSource: 'holder', illusions: {}, myIllusion: null, myIllusions: [], blackmails: [], myBlackmail: null, leaking: false, illusionDismissed: false, leakRetryAt: {}, sweptAt: 0 };
+const obvUI = { selected: 12, dragging: false, popupHour: null, popTarget: '', popInv: null, popData: null, lastTarget: {}, users: null, tick: null, ticking: false, fresh: true, sig: '', eyes: [], shared: [], keys: [], myChannels: [], channels: [], inboxReady: false, inboxTimer: null, openChan: null, openEyes: null, chanEnding: null, marks: [], myMark: null, replica: null, popupSource: 'holder', illusions: {}, myIllusion: null, myIllusions: [], blackmails: [], myBlackmail: null, leaking: false, illusionDismissed: false, leakRetryAt: {}, sweptAt: 0, impostor: null, impostorKey: null, impostorSeen: new Set() };
 
 let oblivionQueue = Promise.resolve();
 function oblivionLock(fn) {
@@ -7953,7 +8042,7 @@ function oblivionLock(fn) {
 async function oblivionSave(next = oblivionNow()) {
     if (!currentUser || !economyState || !next) return;
     economyState = { ...economyState, oblivion: next };
-    try { await setDoc(ecoUserRef(), { oblivion: next }, { merge: true }); }
+    try { await obvSetDoc(ecoUserRef(), { oblivion: next }, { merge: true }); }
     catch (err) { console.warn('Relógio: não consegui salvar', err?.message); }
 }
 
@@ -8030,7 +8119,7 @@ async function oblivionGiftTo(uid, name) {
     if (!ok) return;
     await obvCleanupPowers();   // encerra os olhos e desfaz os espaços antes de entregar
     try {
-        await runTransaction(db, async (tx) => {
+        await obvRunTransaction(db, async (tx) => {
             const rref = obvRegistryRef();
             const r = (await tx.get(rref)).data() || {};
             if (r.holder !== currentUser.uid) throw new Error('O Relógio não está mais com você.');
@@ -8066,7 +8155,7 @@ async function oblivionForge() {
             return;
         }
         const data = { holder: currentUser.uid, holderName: currentUserProfile.name || '', forgedAt: serverTimestamp(), codeHash: OBV.sha256Hex(code) };
-        if (cur) await updateDoc(obvRegistryRef(), data); else await setDoc(obvRegistryRef(), data);
+        if (cur) await obvUpdateDoc(obvRegistryRef(), data); else await obvSetDoc(obvRegistryRef(), data);
         obvRegistry = { ...data };
         await saveEconomy({ inv: { ...economyState.inv, [OBV.WEAPON_ID]: 1 }, oblivion: OBV.freshState(currentUser.uid, currentUserProfile.name || '', Date.now()) });
         const input = $('#oblivion-code');
@@ -8087,11 +8176,11 @@ async function oblivionExpire() {
     await obvCleanupPowers();
     try {
         const mine = await getDocs(query(collection(db, 'posts'), where('userId', '==', uid)));
-        for (const d of mine.docs) { try { await deleteDoc(d.ref); } catch (err) { console.warn('Relógio: não consegui apagar um post', err?.message); } }
+        for (const d of mine.docs) { try { await obvDeleteDoc(d.ref); } catch (err) { console.warn('Relógio: não consegui apagar um post', err?.message); } }
         const wipe = { gold: 0, inv: {}, oblivion: null };   // posts, gold, itens do Baú, o Relógio e os poderes; o resto da conta fica
-        await setDoc(ecoUserRef(), wipe, { merge: true });
+        await obvSetDoc(ecoUserRef(), wipe, { merge: true });
         economyState = normalizeEconomy({ ...economyState, ...wipe });
-        await updateDoc(obvRegistryRef(), { holder: '', holderName: '' });
+        await obvUpdateDoc(obvRegistryRef(), { holder: '', holderName: '' });
         obvRegistry = { ...(obvRegistry || {}), holder: '', holderName: '' };
     } catch (err) { console.warn('Relógio: falhou ao desfazer', err?.message); }
     await obvOnRegistry();
@@ -8110,6 +8199,7 @@ async function oblivionLoadUsers(force = false) {
 
 /* ---------- as 12 horas: o que cada uma faz ---------- */
 const OBV_HANDLERS = {
+    1: obvDoImpostor,
     2: obvDoOlhos,
     3: obvDoRepassar,
     4: obvDoChantagem,
@@ -8146,13 +8236,13 @@ async function obvDoOlhos(sel) {
         const snap = await getDocs(query(collection(db, 'dms'), where('members', 'array-contains', target), limit(20)));
         data.rooms = snap.docs.map((d) => d.id);
     } catch (err) { console.warn('Relógio: não consegui listar as conversas da pessoa', err?.message); }
-    await setDoc(obvEyesRef(target), data);
+    await obvSetDoc(obvEyesRef(target), data);
     return { ok: true, text: `👁️ Olhos em você: por 2 h você${c ? ` e ${c.name}` : ''} vê tudo de ${t.name}.` };
 }
 async function obvEyesEnd(target) {
     if (!target || !(obvUI.eyes || []).some((e) => e.target === target)) return;   // quem abriu o olhar: o portador ou quem tem a 2h emprestada
     try {
-        await deleteDoc(obvEyesRef(target));
+        await obvDeleteDoc(obvEyesRef(target));
         if (obvUI.openEyes === target) { obvUI.openEyes = null; closeModal('obv-eyes-modal'); }
         showToast('👁️ Olhos encerrados.', 'info');
     } catch (err) { showToast(err?.message || 'Não consegui encerrar.', 'error'); }
@@ -8226,7 +8316,7 @@ async function obvEyesOpen(target) {
         if (mine) {   // o portador mantém a lista de conversas em dia para quem olha junto
             const snap = await getDocs(query(collection(db, 'dms'), where('members', 'array-contains', target), limit(20)));
             const fresh = snap.docs.map((d) => d.id);
-            if (fresh.join('|') !== rooms.join('|')) { rooms = fresh; await updateDoc(obvEyesRef(target), { rooms }); }
+            if (fresh.join('|') !== rooms.join('|')) { rooms = fresh; await obvUpdateDoc(obvEyesRef(target), { rooms }); }
         }
         const dms = await Promise.all(rooms.map((room) => getDocs(query(collection(db, room), orderBy('timestamp', 'desc'), limit(30))).then((s) => s.docs, () => [])));
         const u = uSnap.exists() ? (uSnap.data() || {}) : {};
@@ -8257,7 +8347,7 @@ async function obvDoPirataria(sel) {
     const targetInv = raw && typeof raw === 'object' ? raw : {};
     const check = OBV.planPiracy(targetInv, sel.picks, {});
     if (!check.ok) return check;
-    await runTransaction(db, async (tx) => {
+    await obvRunTransaction(db, async (tx) => {
         const ref = ecoUserRef();
         const u = (await tx.get(ref)).data() || {};
         const plan = OBV.planPiracy(targetInv, sel.picks, u.inv && typeof u.inv === 'object' ? u.inv : {});
@@ -8271,8 +8361,8 @@ async function obvDoPirataria(sel) {
 
 /* ---------- 11h: Comunicação ---------- */
 async function obvChanPost(id, from, text) {
-    await addDoc(collection(db, 'oblivion_channels', id, 'messages'), { from, text, at: serverTimestamp() });
-    await updateDoc(doc(db, 'oblivion_channels', id), { lastAt: serverTimestamp(), lastFrom: from });
+    await obvAddDoc(collection(db, 'oblivion_channels', id, 'messages'), { from, text, at: serverTimestamp() });
+    await obvUpdateDoc(doc(db, 'oblivion_channels', id), { lastAt: serverTimestamp(), lastFrom: from });
 }
 async function obvDoComunicacao(sel) {
     const target = sel.userUid || '';
@@ -8281,11 +8371,11 @@ async function obvDoComunicacao(sel) {
     if ((obvUI.myChannels || []).some((c) => c.target === target)) return { ok: false, text: `Já existe um espaço aberto com ${t.name}. Abra pelo painel.` };
     if (await obvReplicaAnnul(target, 11)) return { ok: false, text: obvAnnulText(11) };
     const id = doc(collection(db, 'oblivion_channels')).id;
-    await setDoc(doc(db, 'oblivion_channel_keys', id), { holder: currentUser.uid });
+    await obvSetDoc(doc(db, 'oblivion_channel_keys', id), { holder: currentUser.uid });
     try {
-        await setDoc(doc(db, 'oblivion_channels', id), { target, targetName: t.name, open: true, createdAt: serverTimestamp(), lastAt: serverTimestamp(), lastFrom: 'holder' });
+        await obvSetDoc(doc(db, 'oblivion_channels', id), { target, targetName: t.name, open: true, createdAt: serverTimestamp(), lastAt: serverTimestamp(), lastFrom: 'holder' });
     } catch (err) {
-        try { await deleteDoc(doc(db, 'oblivion_channel_keys', id)); } catch { /* segue */ }
+        try { await obvDeleteDoc(doc(db, 'oblivion_channel_keys', id)); } catch { /* segue */ }
         throw err;
     }
     const text = String(sel.text || '').trim().slice(0, OBV.CHANNEL_TEXT_MAX);
@@ -8363,9 +8453,9 @@ async function obvChanSend() {
 }
 async function obvChanWipe(id) {
     const msgs = await getDocs(query(collection(db, 'oblivion_channels', id, 'messages')));
-    for (const d of msgs.docs) await deleteDoc(d.ref);
-    await deleteDoc(doc(db, 'oblivion_channels', id));
-    await deleteDoc(doc(db, 'oblivion_channel_keys', id));
+    for (const d of msgs.docs) await obvDeleteDoc(d.ref);
+    await obvDeleteDoc(doc(db, 'oblivion_channels', id));
+    await obvDeleteDoc(doc(db, 'oblivion_channel_keys', id));
 }
 async function obvChanEnd(id) {
     if (!obvIsHolder() || !(obvUI.keys || []).some((k) => k.id === id)) return;
@@ -8398,7 +8488,7 @@ async function obvTransfer(fromUid, toUid, gold, picks, maxItems = 0) {
     const fromRef = doc(db, 'users', fromUid);
     const toRef = doc(db, 'users', toUid);
     let moved = null;
-    await runTransaction(db, async (tx) => {
+    await obvRunTransaction(db, async (tx) => {
         const f = (await tx.get(fromRef)).data() || {};
         const t = (await tx.get(toRef)).data() || {};
         const plan = OBV.planTransfer({ gold: f.gold, inv: f.inv }, { gold: t.gold, inv: t.inv }, gold, picks, { maxItems });
@@ -8415,9 +8505,9 @@ async function obvTransfer(fromUid, toUid, gold, picks, maxItems = 0) {
 async function obvDmRefresh(room) {
     const latest = await getDocs(query(collection(db, room), orderBy('timestamp', 'desc'), limit(1)));
     const ref = doc(db, 'dms', room);
-    if (latest.empty) { await deleteDoc(ref); return; }
+    if (latest.empty) { await obvDeleteDoc(ref); return; }
     const m = latest.docs[0].data() || {};
-    await setDoc(ref, {
+    await obvSetDoc(ref, {
         members: room.replace(/^dm_/, '').split('_').slice(0, 2),
         lastText: m.text || '',
         lastSenderId: m.userId || '',
@@ -8436,9 +8526,9 @@ async function obvMoveDm(fromUid, room, id, destUid, author) {
     const pair = [destUid, other].sort();
     const destRoom = `dm_${pair.join('_')}`;
     const data = { ...(snap.data() || {}), ...author };
-    await setDoc(doc(db, 'dms', destRoom), { members: pair }, { merge: true });
-    await setDoc(doc(collection(db, destRoom)), data);
-    await deleteDoc(doc(db, room, id));
+    await obvSetDoc(doc(db, 'dms', destRoom), { members: pair }, { merge: true });
+    await obvSetDoc(doc(collection(db, destRoom)), data);
+    await obvDeleteDoc(doc(db, room, id));
     return { from: room, to: destRoom };
 }
 /* O que a conta de origem tem para escolher: gold, baú, posts e mensagens. */
@@ -8498,7 +8588,7 @@ async function obvDoTeletransporte(sel) {
         try {
             const s = await getDoc(doc(db, 'posts', id));
             if (!s.exists() || (s.data() || {}).userId !== origin) continue;   // já não é da origem
-            await updateDoc(doc(db, 'posts', id), author);
+            await obvUpdateDoc(doc(db, 'posts', id), author);
             movedPosts++;
         } catch (err) { firstErr = firstErr || err; }
     }
@@ -8514,7 +8604,7 @@ async function obvDoTeletransporte(sel) {
             } else if (col === 'chats_global' || col === 'chats_groups') {
                 const s = await getDoc(doc(db, col, id));
                 if (!s.exists() || (s.data() || {}).userId !== origin) continue;
-                await updateDoc(doc(db, col, id), author);
+                await obvUpdateDoc(doc(db, col, id), author);
                 movedMsgs++;
             }
         } catch (err) { firstErr = firstErr || err; }
@@ -8538,7 +8628,7 @@ async function obvDoPausa() {
     if (await obvReplicaAnnul(obvRegistry?.holder || '', 5)) return { ok: false, text: obvAnnulText(5) };   // a Pausa também pegaria o portador
     const now = Date.now();
     const data = { holder: currentUser.uid, holderName: currentUserProfile?.name || '', startedAt: now, untilMs: now + OBV.PAUSE_MS };
-    await setDoc(obvPauseRef(), data);
+    await obvSetDoc(obvPauseRef(), data);
     obvUI.pause = data;
     return { ok: true, text: '⏸️ Pausa: por 5 min o app congela para todo mundo, menos para você. Transfira pelo painel.' };
 }
@@ -8695,7 +8785,7 @@ function obvMarkState(m, now = Date.now()) {
     return { ...OBV.freshState(m.target, m.targetName || '', now), energy: Math.max(0, Math.min(OBV.ENERGY_MAX, Math.floor(Number(m.energy) || 0))), energyAt: Number(m.energyAt) || now };
 }
 async function obvMarkSave(m, s) {
-    try { await updateDoc(obvMarkRef(m.target), { energy: s.energy, energyAt: s.energyAt }); }
+    try { await obvUpdateDoc(obvMarkRef(m.target), { energy: s.energy, energyAt: s.energyAt }); }
     catch (err) { console.warn('Relógio: não consegui salvar a energia da marca', err?.message); }
 }
 async function obvDoRepassar(sel) {
@@ -8708,7 +8798,7 @@ async function obvDoRepassar(sel) {
     if (await obvReplicaAnnul(target, 3)) return { ok: false, text: obvAnnulText(3) };
     const now = Date.now();
     const data = { target, targetName: t.name, holder: currentUser.uid, holderName: currentUserProfile?.name || '', hour, energy: OBV.ENERGY_MAX, energyAt: now, createdAt: serverTimestamp() };
-    await setDoc(obvMarkRef(target), data);
+    await obvSetDoc(obvMarkRef(target), data);
     return { ok: true, text: `🤝 ${t.name} recebeu a ${hour}h (${OBV.MECHANISM_BY_HOUR[hour].name}), com ${OBV.ENERGY_MAX} de energia própria.` };
 }
 async function obvMarkEnd(target) {
@@ -8716,8 +8806,8 @@ async function obvMarkEnd(target) {
     const ok = await gvConfirm({ emoji: '🤝', title: 'Desfazer a marca?', message: 'A pessoa perde a hora emprestada e a energia que sobrou nela.', okLabel: 'Desfazer' });
     if (!ok) return;
     try {
-        try { await deleteDoc(obvReplicaRef(target)); } catch { /* sem Réplica emprestada */ }   // a Réplica de quem usou a 10h emprestada
-        await deleteDoc(obvMarkRef(target)); showToast('🤝 Marca desfeita.', 'info');
+        try { await obvDeleteDoc(obvReplicaRef(target)); } catch { /* sem Réplica emprestada */ }   // a Réplica de quem usou a 10h emprestada
+        await obvDeleteDoc(obvMarkRef(target)); showToast('🤝 Marca desfeita.', 'info');
     }
     catch (err) { showToast(err?.message || 'Não consegui desfazer.', 'error'); }
 }
@@ -8744,8 +8834,8 @@ async function obvMarkBreak(target) {
         const inv = raw && typeof raw === 'object' ? raw : {};
         const last = (ECO?.ALL_MATERIALS || []).filter((m) => (inv[m.id] || 0) > 0).pop();
         if (!last || last.id !== answer) { showToast('Resposta errada — a marca continua.', 'warn'); return; }
-        await deleteDoc(obvMarkRef(target));
-        try { await deleteDoc(obvReplicaRef(target)); } catch { /* sem Réplica emprestada */ }
+        await obvDeleteDoc(obvMarkRef(target));
+        try { await obvDeleteDoc(obvReplicaRef(target)); } catch { /* sem Réplica emprestada */ }
         showToast('🧩 Marca quebrada! O poder emprestado acabou.', 'success', 5000);
         $('#obv-eyes-body')?.querySelectorAll('.obv-mark-box').forEach((el) => el.remove());
     } catch (err) { showToast(err?.message || 'Não consegui quebrar a marca.', 'error'); }
@@ -8760,7 +8850,7 @@ async function obvReplicaAnnul(targetUid, hour) {
         if (!s.exists()) return false;
         const r = s.data() || {};
         if (!obvReplicaLive(r)) return false;
-        await updateDoc(obvReplicaRef(targetUid), { copy: { hour, from: currentUser.uid, fromName: currentUserProfile?.name || '', at: serverTimestamp() } });
+        await obvUpdateDoc(obvReplicaRef(targetUid), { copy: { hour, from: currentUser.uid, fromName: currentUserProfile?.name || '', at: serverTimestamp() } });
         return true;
     } catch (err) { console.warn('Relógio: réplica indisponível', err?.message); return false; }
 }
@@ -8770,7 +8860,7 @@ async function obvDoReplica(sel, s, source = 'holder') {
     const ref = obvReplicaRef(currentUser.uid);
     const base = { holder: currentUser.uid, holderName: currentUserProfile?.name || '', untilMs: now + OBV.REPLICA_MS, viaMark: source !== 'holder' };
     const snap = await getDoc(ref);   // a cópia guardada (se houver) fica; só a validade é renovada
-    if (snap.exists()) await updateDoc(ref, base); else await setDoc(ref, { ...base, copy: null });
+    if (snap.exists()) await obvUpdateDoc(ref, base); else await obvSetDoc(ref, { ...base, copy: null });
     obvUI.replica = { ...(snap.exists() ? (snap.data() || {}) : { copy: null }), ...base };
     return { ok: true, text: '🛡️ Réplica: por 1 h, o último poder usado contra você é anulado e fica guardado para um uso grátis.' };
 }
@@ -8797,19 +8887,19 @@ async function obvDoChantagem(sel) {
     if (cur && cur.status !== 'paid') return { ok: false, text: exists };
     if (cur && (Number(cur.escrow) || 0) > 0) return { ok: false, text: busy };   // o gold pago ainda está guardado para quem mandou
     const key = { holder: currentUser.uid, holderName: currentUserProfile?.name || '', target, targetName: t.name };
-    try { await setDoc(obvBlackmailKeyRef(target), key); }
+    try { await obvSetDoc(obvBlackmailKeyRef(target), key); }
     catch (err) {   // a chave é de outro envio e não consegui ler o ultimato (4h emprestada)
         const s = await getDoc(obvBlackmailRef(target)).catch(() => null);
         const other = s?.exists() ? (s.data() || {}) : null;
         if (other) return { ok: false, text: other.status === 'paid' ? busy : exists };
-        try { await deleteDoc(obvBlackmailKeyRef(target)); }   // chave esquecida
+        try { await obvDeleteDoc(obvBlackmailKeyRef(target)); }   // chave esquecida
         catch { return { ok: false, text: exists }; }
-        await setDoc(obvBlackmailKeyRef(target), key);
+        await obvSetDoc(obvBlackmailKeyRef(target), key);
     }
     try {
-        await setDoc(obvBlackmailRef(target), { target, price: plan.price, untilMs: plan.untilMs, status: 'open', createdAt: serverTimestamp() });
+        await obvSetDoc(obvBlackmailRef(target), { target, price: plan.price, untilMs: plan.untilMs, status: 'open', createdAt: serverTimestamp() });
     } catch (err) {
-        if (!cur) { try { await deleteDoc(obvBlackmailKeyRef(target)); } catch { /* segue */ } }   // não existed nada: desfaz a chave também
+        if (!cur) { try { await obvDeleteDoc(obvBlackmailKeyRef(target)); } catch { /* segue */ } }   // não existed nada: desfaz a chave também
         throw err;
     }
     return { ok: true, text: `🕵️ Ultimato enviado a ${t.name}: ${fmtGold(plan.price)} até ${obvFmtTime(plan.untilMs)}. Se não pagar, tudo dela será publicado no feed.` };
@@ -8819,7 +8909,7 @@ async function obvBlackmailPay() {
     const bm = obvUI.myBlackmail;
     if (!obvBlackmailOpen(bm)) { showToast('Esse ultimato já acabou.', 'info'); return; }
     try {
-        const price = await runTransaction(db, async (tx) => {
+        const price = await obvRunTransaction(db, async (tx) => {
             const [bSnap, mSnap] = await Promise.all([tx.get(obvBlackmailRef(bm.target)), tx.get(ecoUserRef())]);
             if (!bSnap.exists()) throw new Error('O ultimato não existe mais.');
             const b = bSnap.data() || {};
@@ -8836,7 +8926,7 @@ async function obvBlackmailPay() {
 }
 /* Quem mandou recebe o gold que estava guardado. */
 async function obvBlackmailCollect(target) {
-    const got = await runTransaction(db, async (tx) => {
+    const got = await obvRunTransaction(db, async (tx) => {
         const [bSnap, mSnap] = await Promise.all([tx.get(obvBlackmailRef(target)), tx.get(ecoUserRef())]);
         if (!bSnap.exists()) return 0;
         const b = bSnap.data() || {};
@@ -8855,8 +8945,8 @@ async function obvBlackmailEnd(target) {
     const ok = await gvConfirm({ emoji: '🕵️', title: 'Cancelar o ultimato?', message: `${b.targetName || 'A pessoa'} não vai mais receber a cobrança nem o vazamento.`, okLabel: 'Cancelar ultimato' });
     if (!ok) return;
     try {
-        await deleteDoc(obvBlackmailRef(target));
-        try { await deleteDoc(obvBlackmailKeyRef(target)); } catch { /* segue */ }
+        await obvDeleteDoc(obvBlackmailRef(target));
+        try { await obvDeleteDoc(obvBlackmailKeyRef(target)); } catch { /* segue */ }
         showToast('🕵️ Ultimato cancelado.', 'info');
     } catch (err) { showToast(err?.message || 'Não consegui cancelar.', 'error'); }
 }
@@ -8887,7 +8977,7 @@ async function obvLeakParts(target) {
    ultimato fica 'publishing' e outro aparelho refaz depois de 2 min. */
 async function obvBlackmailPublish(target, targetName) {
     const ref = obvBlackmailRef(target);
-    const b = await runTransaction(db, async (tx) => {
+    const b = await obvRunTransaction(db, async (tx) => {
         const s = await tx.get(ref);
         if (!s.exists()) return null;
         const cur = s.data() || {};
@@ -8899,10 +8989,10 @@ async function obvBlackmailPublish(target, targetName) {
     const name = targetName || (obvUI.users || []).find((u) => u.uid === target)?.name || 'alguém';
     const texts = OBV.leakTexts(name, await obvLeakParts(target));
     for (const text of texts) {
-        await addDoc(collection(db, 'posts'), { userId: OBV.LEAK_FEED_UID, authorName: OBV.LEAK_FEED_NAME, authorAvatar: '', text, timestamp: serverTimestamp(), likes: 0, dislikes: 0, leakOf: target });
+        await obvAddDoc(collection(db, 'posts'), { userId: OBV.LEAK_FEED_UID, authorName: OBV.LEAK_FEED_NAME, authorAvatar: '', text, timestamp: serverTimestamp(), likes: 0, dislikes: 0, leakOf: target });
     }
-    await deleteDoc(ref);
-    try { await deleteDoc(obvBlackmailKeyRef(target)); } catch { /* segue */ }
+    await obvDeleteDoc(ref);
+    try { await obvDeleteDoc(obvBlackmailKeyRef(target)); } catch { /* segue */ }
     showToast(`🔓 ${name} não pagou: o vazamento foi publicado no feed.`, 'error', 9000);
     return true;
 }
@@ -8951,6 +9041,140 @@ function obvOnBlackmailKeys(s, quiet) {
     obvRenderInbox();
 }
 
+/* ---------- 1h: Impostor (marca temporal) ---------- */
+/* Uma marca por vez (oblivion_impostor/current; a chave de quem a abriu fica
+   em oblivion_impostor_keys/current). Enquanto ela está aberta, o app inteiro
+   anota o que muda; ao consumir, o portador devolve tudo ao que era. */
+const obvImpostorRef = () => doc(db, 'oblivion_impostor', 'current');
+const obvImpostorKeyRef = () => doc(db, 'oblivion_impostor_keys', 'current');
+const obvImpostorLive = () => (obvUI.impostor && obvUI.impostor.status === 'open' ? obvUI.impostor : null);
+const obvImpostorMine = () => (obvUI.impostor && obvUI.impostorKey && currentUser && obvUI.impostorKey.id === obvUI.impostor.id && obvUI.impostorKey.holder === currentUser.uid ? obvUI.impostor : null);
+const obvMarkIsOpen = () => { const m = obvImpostorLive(); return !!m && !!obvImpostorMine(); };
+const obvImpostorAs = () => { const m = obvImpostorLive(); return m && currentUser && m.target === currentUser.uid && m.as ? m.as : null; };   // de quem a pessoa está se passando
+async function obvDoImpostor(sel) {
+    const target = sel.userUid || '';
+    const t = (obvUI.users || []).find((u) => u.uid === target);
+    if (!t) return { ok: false, text: 'Escolha a pessoa.' };
+    try { if ((await getDoc(obvImpostorRef())).exists()) return { ok: false, text: 'Já existe uma marca temporal aberta. Consuma a que está aberta antes de abrir outra.' }; }
+    catch { /* segue: quem decide é a regra */ }
+    if (await obvReplicaAnnul(target, 1)) return { ok: false, text: obvAnnulText(1) };
+    const id = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
+    try {
+        try { await deleteDoc(obvImpostorKeyRef()); } catch { /* sem chave de uma marca que não chegou a abrir */ }
+        await setDoc(obvImpostorKeyRef(), { id, holder: currentUser.uid });
+        try { await setDoc(obvImpostorRef(), { id, target, targetName: t.name, openedAt: Date.now(), status: 'open', as: null }); }
+        catch (err) { try { await deleteDoc(obvImpostorKeyRef()); } catch { /* fica para a próxima */ } throw err; }
+    } catch (err) { return { ok: false, text: err?.message || 'Não consegui abrir a marca temporal.' }; }
+    return { ok: true, text: `⏱️ Marca temporal aberta em ${t.name}. O app inteiro volta a este momento quando você consumir a marca.` };
+}
+/* A pessoa marcada escolhe de quem se passar (nome e foto) enquanto a marca existe. */
+async function obvImpostorSetAs(uid) {
+    const m = obvImpostorLive();
+    if (!m || !currentUser || m.target !== currentUser.uid) return;
+    let as = null;
+    if (uid) {
+        const t = (await oblivionLoadUsers()).find((u) => u.uid === uid);
+        if (!t) return;
+        as = { uid: t.uid, name: String(t.name || 'Usuário').slice(0, 60), avatarUrl: String(t.doc?.avatarUrl || '').slice(0, 300) };
+    }
+    try { await updateDoc(obvImpostorRef(), { as }); }
+    catch (err) { showToast(err?.message || 'Não consegui trocar.', 'error'); }
+}
+/* O diário da marca: cada documento que mudou, com o estado em que estava. */
+const OBV_IMPOSTOR_COLLS = ['users', 'posts', 'loans', 'jobs', 'gifts', 'market', 'chats_global', 'chats_groups', 'dms', 'cards', 'arena_matches', 'inbox',
+    'oblivion_eyes', 'oblivion_channels', 'oblivion_channel_keys', 'oblivion_pause', 'oblivion_marks', 'oblivion_replica', 'oblivion_blackmail', 'oblivion_blackmail_keys', 'oblivion_illusion', 'oblivion_illusion_private'];
+const OBV_IMPOSTOR_SUBS = { users: ['ledger'], posts: ['comments'], oblivion_channels: ['messages'] };
+/* As salas de conversa com anotações: cada uma tem um marcador em current/dm/{sala}. */
+async function obvImpostorRooms() {
+    try { return (await getDocs(collection(db, 'oblivion_impostor_log', 'current', 'dm'))).docs.map((d) => d.id); }
+    catch (err) { console.warn('Relógio: diário das conversas indisponível', err?.message); return []; }
+}
+async function obvImpostorEntries() {   // { segs: caminho do documento, log: caminho da anotação, before, markId }
+    const out = [];
+    for (const coll of OBV_IMPOSTOR_COLLS) {
+        let snap;
+        try { snap = await getDocs(collection(db, 'oblivion_impostor_log', 'current', coll)); } catch (err) { console.warn('Relógio: diário indisponível', coll, err?.message); continue; }
+        for (const d of snap.docs) {
+            out.push({ segs: [coll, d.id], log: [coll, d.id], before: d.data()?.before ?? null, markId: d.data()?.markId || '' });
+            for (const sub of OBV_IMPOSTOR_SUBS[coll] || []) {
+                try { for (const x of (await getDocs(collection(db, 'oblivion_impostor_log', 'current', coll, d.id, sub))).docs) out.push({ segs: [coll, d.id, sub, x.id], log: [coll, d.id, sub, x.id], before: x.data()?.before ?? null, markId: x.data()?.markId || '' }); }
+                catch (err) { console.warn('Relógio: diário indisponível', `${coll}/${d.id}/${sub}`, err?.message); }
+            }
+        }
+    }
+    for (const room of await obvImpostorRooms()) {   // mensagens de conversa: current/dm/{sala}/messages/{id}
+        try { for (const x of (await getDocs(collection(db, 'oblivion_impostor_log', 'current', 'dm', room, 'messages'))).docs) out.push({ segs: [room, x.id], log: ['dm', room, 'messages', x.id], before: x.data()?.before ?? null, markId: x.data()?.markId || '' }); }
+        catch (err) { console.warn('Relógio: diário indisponível', room, err?.message); }
+    }
+    return out;
+}
+async function obvImpostorRestore(e, holder) {
+    const ref = doc(db, ...e.segs);
+    if (e.before == null) { await deleteDoc(ref); return; }   // criado durante a marca
+    if (e.segs.length === 2 && e.segs[0] === 'users' && e.segs[1] === holder) {
+        const { oblivion, ...rest } = e.before;   // idade e energia do Relógio não voltam
+        await setDoc(ref, rest, { merge: true });
+        return;
+    }
+    await setDoc(ref, e.before);
+}
+/* Devolve cada documento do diário ao que era. Devolve quantos não voltaram. */
+async function obvImpostorRollback(markId) {
+    const holder = currentUser.uid;
+    const fresh = new Set();   // contas criadas durante a marca: não são apagadas
+    const jobs = [];
+    for (const e of await obvImpostorEntries()) {   // 'users' vem primeiro: a conta nova é reconhecida antes do que ela fez
+        if (e.markId !== markId) continue;   // anotação de outra marca (sobrou de uma marca que não chegou a ser limpa)
+        if (e.segs[0] !== 'users') { jobs.push(e); continue; }
+        if (e.segs.length === 2 && e.before == null) fresh.add(e.segs[1]);
+        else if (!fresh.has(e.segs[1])) jobs.push(e);
+    }
+    let failed = 0;
+    for (let i = 0; i < jobs.length; i += 20) {
+        const res = await Promise.allSettled(jobs.slice(i, i + 20).map((e) => obvImpostorRestore(e, holder)));
+        for (const r of res) if (r.status === 'rejected') { failed++; console.warn('Relógio: não consegui voltar', r.reason?.message); }
+    }
+    return failed;
+}
+/* Apaga o diário, a marca e a chave. */
+async function obvImpostorClear() {
+    const entries = await obvImpostorEntries();
+    const rooms = await obvImpostorRooms();
+    let failed = 0;
+    for (let i = 0; i < entries.length; i += 20) {
+        const res = await Promise.allSettled(entries.slice(i, i + 20).map((e) => deleteDoc(doc(db, 'oblivion_impostor_log', 'current', ...e.log))));
+        for (const r of res) if (r.status === 'rejected') failed++;
+    }
+    if (!failed) for (const room of rooms) { try { await deleteDoc(doc(db, 'oblivion_impostor_log', 'current', 'dm', room)); } catch { failed++; } }   // os marcadores, por último
+    if (failed) throw new Error('Não consegui apagar o diário da marca. Tente de novo.');
+    await deleteDoc(obvImpostorRef());
+    try { await deleteDoc(obvImpostorKeyRef()); } catch { /* já não existe */ }
+    obvUI.impostor = null; obvUI.impostorKey = null; obvUI.impostorSeen = new Set();   // a marca acabou: o que vier depois não é anotado
+}
+/* O portador consome a marca: o app inteiro volta ao momento em que ela foi aberta. */
+async function obvImpostorConsume() {
+    const m = obvImpostorMine();
+    if (!m) return;
+    if (m.status === 'open') {
+        const ok = await gvConfirm({ emoji: '⏱️', title: 'Consumir a marca temporal?', message: `O app inteiro volta ao que era quando a marca foi aberta em ${m.targetName || 'alguém'} — inclusive o que outras pessoas fizeram. Não tem volta.`, okLabel: 'Consumir a marca' });
+        if (!ok) return;
+    }
+    showToast('⏱️ Voltando no tempo…', 'info', 4000);
+    try {
+        let mark = m;
+        if (m.status === 'open') {
+            mark = { ...m, status: 'closing', closingAt: Date.now() + OBV.IMPOSTOR_CLOSE_MS };
+            await updateDoc(obvImpostorRef(), { status: 'closing', closingAt: mark.closingAt });
+        }
+        const late = !(mark.closingAt > Date.now());   // o prazo de voltar terminou
+        const failed = late ? 0 : await obvImpostorRollback(mark.id);
+        if (failed) { showToast(`Voltou quase tudo, mas faltaram ${failed} documentos. Toque em Retomar para tentar de novo.`, 'warn', 8000); return; }
+        await obvImpostorClear();
+        await reloadEconomyFromServer();   // a conta pode ter voltado: o que o app tem em memória também precisa voltar
+        showToast(late ? '⏱️ O prazo para voltar terminou: o que não tinha voltado fica como está.' : '⏱️ A marca foi consumida: o app voltou ao momento em que foi aberta.', 'success', 7000);
+    } catch (err) { showToast(err?.message || 'Não consegui consumir a marca. Tente de novo.', 'error'); }
+}
+
 /* ---------- 6h: Ilusão ---------- */
 /* A parte pública (oblivion_illusion) todos leem: nome, foto, posts e a
    vitrine de gold e baú. A parte particular (oblivion_illusion_private) só
@@ -8970,18 +9194,18 @@ async function obvDoIlusao(sel) {
         if ((await getDoc(obvIllusionRef(target))).exists()) return { ok: false, text: `Já existe uma ilusão em ${t.name}. Desfaça antes de montar outra.` };
     } catch { /* segue: quem decide é a regra */ }
     const d = plan.data;
-    await setDoc(obvIllusionPrivRef(target), { target, targetName: t.name, holder: currentUser.uid, messages: d.messages, createdAt: serverTimestamp() });
+    await obvSetDoc(obvIllusionPrivRef(target), { target, targetName: t.name, holder: currentUser.uid, messages: d.messages, createdAt: serverTimestamp() });
     try {
-        await setDoc(obvIllusionRef(target), { target, targetName: t.name, name: d.name, avatarUrl: d.avatarUrl, gold: d.gold, inv: d.inv, posts: d.posts, createdAt: serverTimestamp() });
+        await obvSetDoc(obvIllusionRef(target), { target, targetName: t.name, name: d.name, avatarUrl: d.avatarUrl, gold: d.gold, inv: d.inv, posts: d.posts, createdAt: serverTimestamp() });
     } catch (err) {
-        try { await deleteDoc(obvIllusionPrivRef(target)); } catch { /* segue */ }
+        try { await obvDeleteDoc(obvIllusionPrivRef(target)); } catch { /* segue */ }
         throw err;
     }
     return { ok: true, text: `🪄 Ilusão montada para ${t.name}: todos veem "${d.name}". Dura até você desfazer ou até ela tentar usar algo da ilusão.` };
 }
 async function obvIllusionWipe(target) {
-    await deleteDoc(obvIllusionRef(target));
-    try { await deleteDoc(obvIllusionPrivRef(target)); } catch { /* já não existe */ }
+    await obvDeleteDoc(obvIllusionRef(target));
+    try { await obvDeleteDoc(obvIllusionPrivRef(target)); } catch { /* já não existe */ }
 }
 async function obvIllusionEnd(target) {
     if (!(obvUI.myIllusions || []).some((i) => i.target === target)) return;
@@ -9050,31 +9274,35 @@ function obvIllusionHide() { const root = $('#obv-illusion-app'); if (root) root
 /* Ao perder o Relógio (entrega ou 60 anos): encerra os olhos, desfaz os espaços e a pausa, tira as marcas, a Réplica, os ultimatos e as ilusões. */
 async function obvCleanupPowers() {
     if (!currentUser) return;
+    try {   // 1h: sem o Relógio, a marca não tem quem a consuma: é cancelada (o que mudou fica)
+        const keys = await getDocs(query(collection(db, 'oblivion_impostor_keys'), where('holder', '==', currentUser.uid)));
+        if (!keys.empty) await obvImpostorClear();
+    } catch (err) { console.warn('Relógio: não consegui cancelar a marca temporal', err?.message); }
     try {
         const eyes = await getDocs(query(collection(db, 'oblivion_eyes'), where('holder', '==', currentUser.uid)));
-        for (const d of eyes.docs) await deleteDoc(d.ref);
+        for (const d of eyes.docs) await obvDeleteDoc(d.ref);
     } catch (err) { console.warn('Relógio: não consegui encerrar os olhos', err?.message); }
     try {
         const keys = await getDocs(query(collection(db, 'oblivion_channel_keys'), where('holder', '==', currentUser.uid)));
         for (const k of keys.docs) await obvChanWipe(k.id);
     } catch (err) { console.warn('Relógio: não consegui desfazer os espaços', err?.message); }
-    try { if (obvIsHolder()) await deleteDoc(obvPauseRef()); } catch (err) { console.warn('Relógio: não consegui encerrar a pausa', err?.message); }
+    try { if (obvIsHolder()) await obvDeleteDoc(obvPauseRef()); } catch (err) { console.warn('Relógio: não consegui encerrar a pausa', err?.message); }
     try {
         const marks = await getDocs(query(collection(db, 'oblivion_marks'), where('holder', '==', currentUser.uid)));
         for (const d of marks.docs) {
-            try { await deleteDoc(obvReplicaRef(d.id)); } catch { /* sem Réplica emprestada */ }   // a Réplica de quem usou a 10h emprestada
-            await deleteDoc(d.ref);
+            try { await obvDeleteDoc(obvReplicaRef(d.id)); } catch { /* sem Réplica emprestada */ }   // a Réplica de quem usou a 10h emprestada
+            await obvDeleteDoc(d.ref);
         }
     } catch (err) { console.warn('Relógio: não consegui tirar as marcas', err?.message); }
-    try { await deleteDoc(obvReplicaRef(currentUser.uid)); } catch (err) { console.warn('Relógio: não consegui encerrar a Réplica', err?.message); }
+    try { await obvDeleteDoc(obvReplicaRef(currentUser.uid)); } catch (err) { console.warn('Relógio: não consegui encerrar a Réplica', err?.message); }
     try {
         const bms = await getDocs(query(collection(db, 'oblivion_blackmail_keys'), where('holder', '==', currentUser.uid)));
         for (const k of bms.docs) {
             const s = await getDoc(obvBlackmailRef(k.id));
             const b = s.exists() ? (s.data() || {}) : null;
             if (b && !obvBlackmailOpen(b)) continue;   // pago ou com o prazo vencido: o destino já está decidido
-            try { await deleteDoc(obvBlackmailRef(k.id)); } catch { /* segue */ }
-            try { await deleteDoc(k.ref); } catch { /* segue */ }
+            try { await obvDeleteDoc(obvBlackmailRef(k.id)); } catch { /* segue */ }
+            try { await obvDeleteDoc(k.ref); } catch { /* segue */ }
         }
     } catch (err) { console.warn('Relógio: não consegui cancelar os ultimatos', err?.message); }
     try {
@@ -9108,6 +9336,15 @@ function obvWatchInbox() {
     watch(query(collection(db, 'oblivion_blackmail_keys'), where('holder', '==', uid)), (s) => obvOnBlackmailKeys(s, quiet), 'chaves dos ultimatos');
     watch(obvBlackmailRef(uid), (s) => { obvUI.myBlackmail = s.exists() ? { id: s.id, ...(s.data() || {}) } : null; obvRenderInbox(); }, 'meu ultimato');
     watch(obvReplicaRef(uid), (s) => { obvUI.replica = s.exists() ? (s.data() || {}) : null; obvRenderInbox(); if (obvAppOpen()) renderOblivionPanels(); }, 'réplica');
+    watch(obvImpostorRef(), (s) => {   // 1h: a marca temporal (vale para todas as contas)
+        const m = s.exists() ? (s.data() || {}) : null;
+        if ((m?.id || '') !== (obvUI.impostor?.id || '')) obvUI.impostorSeen = new Set();
+        if (obvUI.impostor && !m) void reloadEconomyFromServer();   // a marca sumiu: o portador pode ter devolvido o que este app tinha em memória
+        obvUI.impostor = m;
+        obvRenderInbox();
+        if (obvAppOpen()) renderOblivionPanels();
+    }, 'marca temporal');
+    watch(query(collection(db, 'oblivion_impostor_keys'), where('holder', '==', uid)), (s) => { obvUI.impostorKey = s.docs[0] ? { id: s.docs[0].id, ...(s.docs[0].data() || {}) } : null; if (obvAppOpen()) renderOblivionPanels(); }, 'chave da marca');
     obvUI.inboxTimer = setInterval(() => {   // o que já venceu some da tela
         if (obvEyesShared().length !== (obvUI.shared || []).length) obvRenderInbox();
         if (obvAppOpen() && ((obvUI.eyes || []).length || (obvUI.blackmails || []).length || (obvUI.myIllusions || []).length)) renderOblivionPanels();
@@ -9123,7 +9360,7 @@ function obvUnwatchInbox() {
     obvUI.marks = []; obvUI.myMark = null; obvUI.replica = null; obvUI.popupSource = 'holder';
     obvUI.users = null; obvUI.lastTarget = {}; obvUI.popTarget = ''; obvUI.popInv = null; obvUI.popData = null;   // a lista de pessoas é de quem está na conta
     obvUI.illusions = {}; obvUI.myIllusion = null; obvUI.myIllusions = []; obvUI.blackmails = []; obvUI.myBlackmail = null; obvUI.leaking = false; obvUI.illusionDismissed = false;
-    obvUI.leakRetryAt = {}; obvUI.sweptAt = 0;
+    obvUI.leakRetryAt = {}; obvUI.sweptAt = 0; obvUI.impostor = null; obvUI.impostorKey = null; obvUI.impostorSeen = new Set();
     for (const u of obvBmUnsubs.values()) { try { u(); } catch { /* segue */ } }
     obvBmUnsubs.clear();
     obvIllusionHide();
@@ -9145,6 +9382,12 @@ function obvRenderInbox() {
     if (!box) return;
     if (!currentUser) { box.innerHTML = ''; return; }
     const cards = [];
+    const imp = obvImpostorLive();
+    if (imp && imp.target === currentUser.uid) {   // 1h: a marca temporal aberta em mim
+        if (!obvUI.users) void oblivionLoadUsers().then(obvRenderInbox);
+        const opts = (obvUI.users || []).map((u) => `<option value="${escapeHtml(u.uid)}"${imp.as?.uid === u.uid ? ' selected' : ''}>${escapeHtml(u.name)}</option>`).join('');
+        cards.push(`<div class="obv-card"><div class="obv-card-main"><strong>⏱️ Marca temporal</strong><small>Alguém abriu uma marca no tempo: o app vai voltar ao que era quando ela foi aberta. Enquanto isso, você pode se passar por outra pessoa — posts e mensagens saem com o nome e a foto dela.</small></div><select class="obv-select" id="obv-imp-as"><option value="">Meu nome de verdade</option>${opts}</select></div>`);
+    }
     for (const c of obvUI.channels || []) cards.push(`<div class="obv-card"><div class="obv-card-main"><strong>⏱️ Espaço reservado</strong><small>Alguém com o Relógio de Bolso quer falar com você. Só vocês dois veem.</small></div><button class="chip-btn accent" data-obv-chan-open="${escapeHtml(c.id)}">Abrir</button></div>`);
     const mk = obvUI.myMark;
     if (mk) {
@@ -9198,7 +9441,7 @@ async function oblivionUse(hour, sel = {}, source = 'holder') {
     if (!res || res.ok === false) { if (res?.text) showToast(res.text, 'warn'); return; }
     if (mech.cost > 0 && !free && !OBV.spend(s, hour, Date.now())) { showToast('Faltou energia na hora de gastar.', 'warn'); return; }
     if (viaMark) await obvMarkSave(obvUI.myMark, s); else await oblivionSave(s);
-    if (free) { try { await updateDoc(obvReplicaRef(currentUser.uid), { copy: null }); } catch (err) { console.warn('Relógio: não consegui gastar a cópia', err?.message); } }
+    if (free) { try { await obvUpdateDoc(obvReplicaRef(currentUser.uid), { copy: null }); } catch (err) { console.warn('Relógio: não consegui gastar a cópia', err?.message); } }
     closeModal('oblivion-popup');
     if (res.text) showToast(res.text, 'success', 5000);
     if (obvAppOpen()) { renderOblivionStatus(true); renderOblivionPanels(); oblivionRenderHands(); }
@@ -9323,6 +9566,8 @@ function obvActiveHTML() {
     const rows = [];
     for (const e of obvEyesMine()) rows.push(`<div class="obv-row"><div class="obv-row-main"><strong>👁️ Olhos em você — ${escapeHtml(e.targetName || 'alguém')}</strong><small>até ${escapeHtml(obvFmtTime(e.untilMs))}${e.companion ? ` · com ${escapeHtml(e.companionName || 'alguém')}` : ' · só você'}</small></div><button class="chip-btn" data-obv-eyes-open="${escapeHtml(e.target)}">Ver</button><button class="chip-btn" data-obv-eyes-end="${escapeHtml(e.target)}">Encerrar</button></div>`);
     for (const m of obvUI.marks || []) rows.push(`<div class="obv-row"><div class="obv-row-main"><strong>🤝 Repassar — ${m.hour}h para ${escapeHtml(m.targetName || 'alguém')}</strong><small>energia dela: ${OBV.energyNow(obvMarkState(m)).energy} de ${OBV.ENERGY_MAX}</small></div><button class="chip-btn" data-obv-mark-end="${escapeHtml(m.target)}">Desfazer</button></div>`);
+    const imp = obvImpostorMine();
+    if (imp) rows.push(`<div class="obv-row"><div class="obv-row-main"><strong>⏱️ Impostor — ${escapeHtml(imp.targetName || 'alguém')}</strong><small>${imp.status === 'closing' ? 'voltando no tempo…' : `marca aberta em ${escapeHtml(obvFmtTime(imp.openedAt))}`}</small></div><button class="chip-btn" data-obv-imp-end>${imp.status === 'closing' ? 'Retomar' : 'Consumir'}</button></div>`);
     const rp = obvUI.replica;
     if (rp && rp.holder === currentUser.uid) {
         const copy = rp.copy && OBV.MECHANISM_BY_HOUR[rp.copy.hour] ? rp.copy : null;
@@ -9403,6 +9648,7 @@ function obvOptionsHTML(hour) {
 function obvExtraOptions(hour) {
     const note = (t) => `<p class="obv-pop-note">${escapeHtml(t)}</p>`;
     const users = obvUI.users || [];
+    if (hour === 1) return note('Abre uma marca temporal na pessoa escolhida: o app inteiro volta a este momento quando você consumir a marca — inclusive o que outras pessoas fizeram. Enquanto a marca estiver aberta, você não pode se rejuvenecer. Ela escolhe de quem vai se passar enquanto isso.');
     if (hour === 2) {
         return `<label class="obv-label">Quem vai olhar com você<select class="obv-select" id="obv-user2"><option value="">Ninguém — só eu</option>${users.map((u) => `<option value="${escapeHtml(u.uid)}">${escapeHtml(u.name)}</option>`).join('')}</select></label>` + note('Por 2 h. A pessoa não fica sabendo. Você pode encerrar antes.');
     }
@@ -9571,6 +9817,7 @@ document.addEventListener('click', (e) => {
     if (ilEndBtn) { void obvIllusionEnd(ilEndBtn.dataset.obvIlEnd); return; }
     if (t.closest?.('#obv-fake-close')) { obvUI.illusionDismissed = true; obvIllusionHide(); return; }   // 6h: fechar não é usar
     if (t.closest?.('#obv-illusion-app')) { void obvIllusionBreak(); return; }   // 6h: ela tentou usar algo da ilusão
+    if (t.closest?.('[data-obv-imp-end]')) { void obvImpostorConsume(); return; }   // 1h: consumir a marca
     const fakePost = t.closest?.('[data-obv-fake-post]');
     if (fakePost && fakePost.dataset.obvFakePost === currentUser?.uid) void obvIllusionBreak();   // 6h: ela tocou num post da ilusão
     if (t.closest?.('[data-obv-mark-use]')) { if (obvUI.myMark) void openOblivionPopup(obvUI.myMark.hour, 'mark'); return; }
@@ -9581,6 +9828,7 @@ document.addEventListener('click', (e) => {
     if (markBreakBtn) { void obvMarkBreak(markBreakBtn.dataset.obvMarkBreak); return; }
 });
 $('#obv-pz-from')?.addEventListener('change', () => { void obvPauseLoadFrom(); });
+document.addEventListener('change', (e) => { if (e.target?.id === 'obv-imp-as') void obvImpostorSetAs(e.target.value); });   // 1h: de quem a pessoa marcada vai se passar
 $('#obv-pz-go')?.addEventListener('click', () => { void obvPauseTransfer(); });
 $('#obv-chan-send')?.addEventListener('click', () => { void obvChanSend(); });
 $('#obv-chan-text')?.addEventListener('keydown', (e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); void obvChanSend(); } });

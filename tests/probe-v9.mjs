@@ -47,7 +47,7 @@ try {
   window.eval(readFileSync('js/economy-data.js', 'utf8'));
   window.eval(readFileSync('js/oblivion-data.js', 'utf8'));
   window.eval(readFileSync('js/kitchen-data.js', 'utf8'));
-  window.eval(js);
+  window.eval(js + '\n;window.__eco = () => economyState;');
   console.log('✓ app.js executou sem lançar exceção');
 } catch (e) { console.error('✗ app.js lançou:', e); process.exit(1); }
 
@@ -156,6 +156,7 @@ assert.equal(doc().wateringCan.water, 8, 'prato mais forte ⭐⭐⭐ enche a lat
 console.log(`✓ Regador Fundo na lata: +${data.farmWater.weakValue}💧 (fraco ⭐) · 8/8 (forte ⭐⭐⭐)`);
 
 // ---------- 6) Fôlego Dobrado: teto de 1,5 na conta de verdade (20s → 8s) ----------
+window.eval('const e = window.__eco(); e.stamina = 8; e.staminaAt = Date.now() - 40000;');   // os 40 s contam a partir daqui: o teste pode demorar mais de 8 s para chegar aqui
 await eat(data.refill);
 assert.equal(doc().stamina, 8 + 5 + data.refillValue, `energia 8 + 5 (40s ÷ 8s do regen no teto) + ${data.refillValue} do prato = ${8 + 5 + data.refillValue} (got ${doc().stamina})`);
 console.log(`✓ Fôlego Dobrado no teto: 40s rendem 5⚡ (antes do teto: 7⚡; sem o buff: 2⚡) · Café Reforçado +${data.refillValue}⚡`);
