@@ -12,7 +12,7 @@ rules_version = '2';
 // projeto veem "Missing or insufficient permissions" em TUDO
 // (perfil, feed, chat e inbox) — exatamente o erro relatado.
 //
-// 🔥 ATUALIZADO (v6.5.0): Relógio de Bolso (v11), etapas 1 a 6.
+// 🔥 ATUALIZADO (v6.5.1): Relógio de Bolso (v11), etapas 1 a 6.
 //    v6.0.0 — a forja passou a ser conferida por aqui: o aparelho manda só
 //    o resumo (SHA-256) do código do dono. O registro de unicidade
 //    ('oblivion_weapons') diz quem é o portador; holder == '' significa
@@ -51,6 +51,9 @@ rules_version = '2';
 //    ao estado anotado, ou apagar o que foi criado no intervalo. Cada anotação
 //    diz a qual marca pertence (markId); as das conversas ficam em
 //    'current/dm/{sala}/messages/{id}', com um marcador em 'current/dm/{sala}'.
+//    v6.5.1 — 5h × 4h: o prazo do ultimato congela enquanto a pessoa está
+//    congelada pela Pausa. O app de quem mandou empurra o prazo pelo tempo de
+//    pausa que ela perdeu (no máximo a duração da pausa, uma vez por pausa).
 //    ⚠️ publique de novo no Console depois de substituir. Sem publicar,
 //    o app Relógio não abre, a forja não funciona e as horas novas falham.
 //    (As outras horas chegam nas próximas versões, cada uma com a sua regra.)
@@ -114,6 +117,10 @@ service cloud.firestore {
     }
 
     // ---------- RELÓGIO: 4h (Chantagem) e 6h (Ilusão) ----------
+    // 5h (Pausa): o documento fica até o portador perder o Relógio (dá para ver a última pausa).
+    function pauseDoc() {
+      return /databases/$(database)/documents/oblivion_pause/current;
+    }
     function bmDoc(targetUid) {
       return /databases/$(database)/documents/oblivion_blackmail/$(targetUid);
     }
@@ -919,6 +926,18 @@ service cloud.firestore {
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'claimAt'])
           && request.resource.data.status == 'publishing'
           && request.resource.data.claimAt is number)
+        // 5h (Pausa): o prazo congela enquanto a pessoa está congelada. O app de
+        // quem mandou empurra o prazo pelo tempo de pausa que ela perdeu, uma vez por pausa.
+        || (isBmHolder(targetUid)
+          && exists(pauseDoc())
+          && get(pauseDoc()).data.holder != targetUid
+          && resource.data.status == 'open'
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['untilMs', 'pauseAt'])
+          && request.resource.data.pauseAt == get(pauseDoc()).data.startedAt
+          && (resource.data.pauseAt == null || resource.data.pauseAt != get(pauseDoc()).data.startedAt)
+          && request.resource.data.untilMs > resource.data.untilMs
+          && request.resource.data.untilMs <= resource.data.untilMs
+               + (get(pauseDoc()).data.untilMs - get(pauseDoc()).data.startedAt))
       );
       // Só quem mandou: cancela antes do prazo, apaga depois de publicar
       // ou limpa um ultimato pago e já recebido.

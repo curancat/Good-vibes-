@@ -8675,6 +8675,7 @@ function obvOnPause(p, silent = false) {
     if (chip) chip.hidden = !(live && mine);
     if (live && mine) obvPauseTickOnce();
     if (!silent && ended && economyState) void obvPauseResume(ended);   // os meus tempos andaram
+    if (!silent && ended) void obvBlackmailFreeze(ended);   // 4h: o prazo dos ultimatos que eu mandei congelou junto
     if (uid && obvIsHolder() && obvAppOpen()) renderOblivionPanels();
 }
 /* Uma vez por segundo: o tempo que falta na tela congelada e no selo do portador. */
@@ -8996,10 +8997,46 @@ async function obvBlackmailPublish(target, targetName) {
     showToast(`🔓 ${name} não pagou: o vazamento foi publicado no feed.`, 'error', 9000);
     return true;
 }
+/* 5h × 4h: o prazo do ultimato congela enquanto a pessoa está congelada pela
+   Pausa. Quem mandou empurra o prazo pelo tempo de pausa que ela perdeu (uma
+   vez por pausa); as regras conferem que é só isso. */
+let obvFreezeChain = Promise.resolve();   // uma tentativa de cada vez: duas ao mesmo tempo empurrariam o prazo duas vezes
+function obvBlackmailFreeze(p) {
+    const run = obvFreezeChain.then(() => obvBlackmailFreezeNow(p), () => obvBlackmailFreezeNow(p));
+    obvFreezeChain = run.catch(() => {});
+    return run;
+}
+async function obvBlackmailFreezeNow(p) {
+    if (!p || !currentUser || !(obvUI.blackmails || []).length) return;
+    const startedAt = obvMs(p.startedAt), untilMs = obvMs(p.untilMs);
+    if (!(untilMs > startedAt)) return;
+    for (const b of obvUI.blackmails.slice()) {
+        if (b.status !== 'open' || b.pauseAt === startedAt || p.holder === b.target) continue;
+        try {
+            const snap = await getDoc(obvBlackmailRef(b.target));   // vale o que está no banco (outro aparelho pode ter mudado)
+            if (!snap.exists()) continue;
+            const cur = snap.data() || {};
+            if (cur.status !== 'open' || cur.pauseAt === startedAt) continue;
+            const createdAt = obvMs(cur.createdAt);
+            if (createdAt >= untilMs) continue;   // só os que já existiam quando a pausa acabou
+            const shift = untilMs - Math.max(startedAt, createdAt);
+            if (!(shift > 0)) continue;
+            await obvUpdateDoc(obvBlackmailRef(b.target), { untilMs: obvMs(cur.untilMs) + shift, pauseAt: startedAt });
+        } catch (err) { console.warn('Relógio: não consegui congelar o prazo do ultimato', err?.message); }
+    }
+}
+/* Ao chegar um ultimato (ou ao abrir o app): a última pausa pode ter congelado um prazo que eu não vi. */
+async function obvLastPauseFreeze() {
+    let p = obvUI.pause;
+    if (!p) { try { const snap = await getDoc(obvPauseRef()); p = snap.exists() ? (snap.data() || {}) : null; } catch { return; } }
+    await obvBlackmailFreeze(p);
+}
 async function obvBlackmailSweep() {
     const now = Date.now();
     if (!OBV || !currentUser || obvUI.leaking || now - (obvUI.sweptAt || 0) < 5000) return;
     obvUI.sweptAt = now;
+    const pz = obvUI.pause;
+    if (pz && pz.holder === currentUser.uid && obvPauseLive(pz, now)) await obvBlackmailFreeze(pz);   // a pausa é minha: quem recebeu ultimato meu perde esse tempo
     for (const b of (obvUI.blackmails || []).slice()) {
         if (!obvBlackmailDue(b) || (obvUI.leakRetryAt[b.target] || 0) > now) continue;
         obvUI.leaking = true;
@@ -9014,6 +9051,7 @@ function obvOnBlackmail(b) {
     const before = i >= 0 ? obvUI.blackmails[i] : null;
     if (i >= 0) obvUI.blackmails[i] = b; else obvUI.blackmails.push(b);
     if (b.status === 'paid' && before?.status !== 'paid') showToast(`💰 ${b.targetName || 'A pessoa'} pagou o ultimato: ${fmtGold(b.price)}.`, 'success', 7000);
+    if (b.status === 'open' && !b.pauseAt) void obvLastPauseFreeze();   // a última pausa pode ter congelado esse prazo
     if (obvAppOpen()) renderOblivionPanels();
     obvRenderInbox();
     if (b.status === 'paid' && (Number(b.escrow) || 0) > 0) void obvBlackmailCollect(b.target).catch((err) => console.warn('Relógio: não consegui receber o gold do ultimato', err?.message));

@@ -455,7 +455,10 @@ const checkBlackmail = (op, ref, patch) => {
   const pay = ref.id === uid && cur.status === 'open' && cur.untilMs > Date.now() && only(patch, ['status', 'escrow', 'paidAt']) && patch.status === 'paid' && patch.escrow === cur.price;
   const collect = isBmHolder(ref.id) && cur.status === 'paid' && cur.escrow > 0 && only(patch, ['escrow']) && patch.escrow === 0;
   const claim = isBmHolder(ref.id) && bmDue(ref.id) && only(patch, ['status', 'claimAt']) && patch.status === 'publishing' && typeof patch.claimAt === 'number';
-  if (!(rearm || pay || collect || claim)) deny();
+  const pz = S().oblivion_pause.current;   // v6.5.1: o prazo congela enquanto a pessoa está congelada
+  const freeze = !!pz && isBmHolder(ref.id) && pz.holder !== ref.id && cur.status === 'open' && only(patch, ['untilMs', 'pauseAt'])
+    && patch.pauseAt === pz.startedAt && cur.pauseAt !== pz.startedAt && patch.untilMs > cur.untilMs && patch.untilMs <= cur.untilMs + (pz.untilMs - pz.startedAt);
+  if (!(rearm || pay || collect || claim || freeze)) deny();
 };
 const checkBlackmailKey = (op, ref, patch) => {
   if (!V64()) deny();
@@ -526,20 +529,20 @@ const getDocs = async (q) => runQuery(q);
 const addDoc = async (colRef, data) => {
   if (colRef.col === 'gifts') checkGift(data);
   if (colRef.col.startsWith('oblivion_channels/')) checkMessage('create', colRef.col, null, data);
-  const id = 'id' + (++globalThis.__seq); const m = S()[colRef.col] = S()[colRef.col] || {}; m[id] = { ...data }; touch(); return { id };
+  const id = 'id' + (++globalThis.__seq); const m = S()[colRef.col] = S()[colRef.col] || {}; m[id] = { ...withTs(data) }; touch(); return { id };
 };
 const setDoc = async (ref, patch, opts) => {
   const m = S()[ref.col] = S()[ref.col] || {};
   const op = exists(ref) ? 'update' : 'create';
   if (!restoreOk(op, ref, patch, { ...(m[ref.id] || {}), ...patch })) checkWrite(op, ref, patch);
   if (ref.col.startsWith('oblivion_impostor_log/')) m[ref.id] = { before: clone(patch.before), at: patch.at, markId: patch.markId };
-  else m[ref.id] = ref.col.startsWith('oblivion_blackmail') || ref.col.startsWith('oblivion_illusion') || !(opts && opts.merge) ? { ...patch } : { ...(m[ref.id] || {}), ...patch };
+  else { const p = withTs(patch); m[ref.id] = ref.col.startsWith('oblivion_blackmail') || ref.col.startsWith('oblivion_illusion') || !(opts && opts.merge) ? { ...p } : { ...(m[ref.id] || {}), ...p }; }
   touch();
 };
 const updateDoc = async (ref, patch) => {
   if (!exists(ref)) deny();
   checkWrite('update', ref, patch);
-  const m = S()[ref.col]; m[ref.id] = { ...m[ref.id], ...patch }; touch();
+  const m = S()[ref.col]; m[ref.id] = { ...m[ref.id], ...withTs(patch) }; touch();
 };
 const deleteDoc = async (ref) => { if (exists(ref) && !restoreOk('delete', ref, {})) checkWrite('delete', ref, {}); const m = S()[ref.col]; if (m) delete m[ref.id]; touch(); };
 const query = (colRef, ...rest) => ({
@@ -579,7 +582,8 @@ const onSnapshot = (q, cb, err) => {
   setTimeout(emitAll, 0);
   return () => { const i = globalThis.__listeners.indexOf(l); if (i >= 0) globalThis.__listeners.splice(i, 1); };
 };
-const serverTimestamp = () => ({ toMillis: () => Date.now() });
+const serverTimestamp = () => ({ __ts: true });   // resolvido na hora da escrita (como no Firestore): o relógio não muda depois
+const withTs = (patch) => { const now = Date.now(); return Object.fromEntries(Object.entries(patch).map(([k, v]) => [k, (v && typeof v === 'object' && v.__ts) ? { toMillis: () => now } : v])); };
 const increment = (n) => n;
 const runTransaction = async (db, fn) => fn({ get: async (ref) => snapOf(ref), set: async (ref, patch, opts) => setDoc(ref, patch, opts), update: async (ref, patch) => updateDoc(ref, patch) });`);
 
@@ -871,6 +875,9 @@ assert.ok(rules.includes("canRestore4('users', userId, 'ledger', entryId)") && r
 assert.ok(js.includes('obvDoImpostor') && js.includes('obvImpostorSetAs') && js.includes('obvImpostorConsume') && js.includes('obvImpostorRollback') && js.includes('obvImpostorClear'), 'app: Impostor');
 assert.ok(js.includes("doc(db, 'oblivion_impostor_log', 'current', ...obvNoteSegs(segs))") && js.includes("const obvNoteSegs = (segs) => (segs.length === 2 && segs[0].startsWith('dm_') ? ['dm', segs[0], 'messages', segs[1]] : segs);") && !js.includes("'oblivion_impostor_log', m.id"), 'app: o diário fica em current');
 assert.ok(js.includes("doc(db, 'oblivion_impostor_log', 'current', 'dm', segs[0])") && js.includes("collection(db, 'oblivion_impostor_log', 'current', 'dm', room, 'messages')") && js.includes('markId: m.id'), 'app: as conversas ficam em current/dm/{sala}/messages e cada anotação diz a sua marca');
+// v6.5.1: 5h × 4h — o prazo do ultimato congela durante a Pausa
+assert.ok(rules.includes('v6.5.1') && rules.includes('function pauseDoc()') && rules.includes("request.resource.data.pauseAt == get(pauseDoc()).data.startedAt") && rules.includes('get(pauseDoc()).data.holder != targetUid'), 'regras v6.5.1: o prazo do ultimato congela na Pausa');
+assert.ok(js.includes('function obvBlackmailFreeze(') && js.includes('async function obvBlackmailFreezeNow(') && js.includes('obvLastPauseFreeze'), 'app: o prazo do ultimato congela na Pausa');
 console.log('✓ estático: HTML, CSS, service worker e regras v6.5.0; nenhum resto da v10');
 
 // =====================================================================
@@ -2635,6 +2642,108 @@ if (!FORGE_CODE) {
   assert.equal(logLeft(), 0, 'o diário foi apagado');
   assert.equal(store.users.u555.gold, 321, 'o que mudou durante a marca fica');
   console.log('✓ 1h: sem o Relógio, a marca é cancelada e o que mudou fica');
+
+  // =====================================================================
+  // 12) 5h × 4h — o prazo do ultimato congela durante a Pausa (v6.5.1)
+  // =====================================================================
+  await logout();
+  await login('u777');
+  click(icon());
+  await sleep(250);
+  await ev('oblivionLoadUsers(true)');
+  const giveEnergy = async () => { store.users.u777.oblivion = { ...store.users.u777.oblivion, energy: 10, energyAt: clock, age: 20 }; await reload(); await tick(); };
+  await giveEnergy();
+  assert.equal(reg().holder, 'u777', 'Caio está com o Relógio');
+  const bmBia = () => store.oblivion_blackmail.u999;
+  const leakCount = () => Object.values(store.posts).filter((p) => p.userId === 'relogio_de_bolso').length;
+  clearToasts();
+  await use(4, { userUid: 'u999', price: 300, minutes: 10 });
+  assert.ok(toasts().some((t) => t.includes('Ultimato enviado a Bia: 300 gold')), 'Caio manda um ultimato de 10 min');
+  const due0 = bmBia().untilMs;
+  assert.ok(Math.abs(due0 - (clock + 10 * MIN)) < 5000, 'prazo de 10 min');
+  // regras: só quem mandou empurra o prazo, uma vez por pausa, no máximo o que a pausa durou
+  assert.equal(await asUser('u777', () => verdict(fake.updateDoc(P('oblivion_blackmail', 'u999'), { untilMs: due0 + 5 * MIN, pauseAt: clock }))), 'negado', 'sem pausa, ninguém mexe no prazo');
+  await asUser('u777', () => fake.setDoc(P('oblivion_pause', 'current'), { holder: 'u777', holderName: 'Caio', startedAt: clock, untilMs: clock + 5 * MIN }));
+  const pz0 = store.oblivion_pause.current;
+  assert.equal(await asUser('u555', () => verdict(fake.updateDoc(P('oblivion_blackmail', 'u999'), { untilMs: due0 + 5 * MIN, pauseAt: pz0.startedAt }))), 'negado', 'um estranho não empurra o prazo');
+  assert.equal(await asUser('u999', () => verdict(fake.updateDoc(P('oblivion_blackmail', 'u999'), { untilMs: due0 + 5 * MIN, pauseAt: pz0.startedAt }))), 'negado', 'a pessoa não empurra o próprio prazo');
+  assert.equal(await asUser('u777', () => verdict(fake.updateDoc(P('oblivion_blackmail', 'u999'), { untilMs: due0 + 6 * MIN, pauseAt: pz0.startedAt }))), 'negado', 'mais do que a pausa durou: negado');
+  assert.equal(await asUser('u777', () => verdict(fake.updateDoc(P('oblivion_blackmail', 'u999'), { untilMs: due0 + 5 * MIN, pauseAt: pz0.startedAt + 1 }))), 'negado', 'pausa que não existe: negado');
+  assert.equal(await asUser('u777', () => verdict(fake.updateDoc(P('oblivion_blackmail', 'u999'), { untilMs: due0 + 5 * MIN, pauseAt: pz0.startedAt, status: 'paid' }))), 'negado', 'não muda mais nada');
+  assert.equal(await asUser('u777', () => verdict(fake.updateDoc(P('oblivion_blackmail', 'u999'), { untilMs: due0 + 5 * MIN, pauseAt: pz0.startedAt }))), 'ok', 'quem mandou empurra o prazo pela pausa');
+  assert.equal(bmBia().pauseAt, pz0.startedAt, 'e a pausa fica marcada no ultimato');
+  assert.equal(await asUser('u777', () => verdict(fake.updateDoc(P('oblivion_blackmail', 'u999'), { untilMs: due0 + 10 * MIN, pauseAt: pz0.startedAt }))), 'negado', 'uma vez por pausa');
+  assert.equal(bmBia().untilMs, due0 + 5 * MIN, 'o prazo ficou como estava depois da única mudança');
+  await asUser('u777', () => fake.deleteDoc(P('oblivion_pause', 'current')));
+  await asUser('u777', () => fake.deleteDoc(P('oblivion_blackmail', 'u999')));
+  await asUser('u777', () => fake.deleteDoc(P('oblivion_blackmail_keys', 'u999')));
+  await sleep(200);
+  assert.equal(bmBia(), undefined, 'limpo para o teste do app');
+  // ---- pelo app: Caio pausa e o prazo de Bia congela ----
+  await giveEnergy();
+  clearToasts();
+  await use(4, { userUid: 'u999', price: 300, minutes: 10 });
+  const due1 = bmBia().untilMs;
+  await sleep(200);
+  await use(5);
+  assert.ok(toasts().some((t) => t.includes('Pausa: por 5 min')), 'Caio pausa');
+  assert.equal(store.users.u777.oblivion.energy, 1, 'custou 3 (ultimato) + 6 (pausa)');
+  const pz1 = store.oblivion_pause.current;
+  assert.deepEqual([pz1.holder, pz1.untilMs - pz1.startedAt], ['u777', 5 * MIN], 'pausa de 5 min');
+  clock += 6000;   // a varredura roda de 5 em 5 s
+  await tick();
+  await until(() => bmBia().pauseAt === pz1.startedAt, 5000);
+  assert.equal(bmBia().untilMs, due1 + 5 * MIN, 'o prazo andou os 5 min da pausa');
+  clock += 6000;
+  await tick();
+  await sleep(300);
+  assert.equal(bmBia().untilMs, due1 + 5 * MIN, 'e só uma vez');
+  // Bia: congelada, não paga; quando a pausa acaba, o prazo que sobrou é dela
+  await logout();
+  await login('u999');
+  assert.equal($('#obv-freeze').hidden, false, 'Bia vê a tela congelada');
+  const biaGoldP = store.users.u999.gold;
+  assert.equal(await asUser('u999', () => verdict(fake.updateDoc(P('users', 'u999'), { gold: 0 }))), 'negado', 'congelada, Bia não mexe no próprio gold');
+  assert.equal(bmBia().status, 'open', 'o ultimato continua aberto');
+  assert.equal(store.users.u999.gold, biaGoldP, 'e o gold não sai');
+  clock += 5 * MIN;
+  await ev('obvPauseTickOnce()');
+  await sleep(300);
+  assert.equal($('#obv-freeze').hidden, true, 'acabou a pausa: a tela de Bia volta');
+  clearToasts();
+  await ev('obvBlackmailPay()');
+  await until(() => bmBia()?.status === 'paid', 5000);
+  assert.equal(store.users.u999.gold, biaGoldP - 300, 'agora Bia paga, dentro do prazo congelado');
+  // ---- quem mandou estava com o app fechado: a pausa que ele não viu congela o prazo do mesmo jeito ----
+  await logout();
+  await login('u777');
+  click(icon());
+  await sleep(250);
+  await giveEnergy();
+  await until(() => bmBia()?.escrow === 0, 5000);   // o gold pago é recebido por quem mandou
+  clearToasts();
+  await use(4, { userUid: 'u999', price: 300, minutes: 10 });
+  assert.ok(toasts().some((t) => t.includes('Ultimato enviado a Bia: 300 gold')), 'novo ultimato de 10 min');
+  const due2 = bmBia().untilMs;
+  await logout();   // Caio fecha o app
+  const started = clock;
+  await asUser('u777', () => fake.setDoc(P('oblivion_pause', 'current'), { holder: 'u777', holderName: 'Caio', startedAt: started, untilMs: started + 5 * MIN }));
+  clock += 5 * MIN + 1000;   // a pausa acabou com o app dele fechado
+  const leaks0 = leakCount();
+  await login('u777');       // Caio volta: a pausa acabou, o prazo ainda não
+  click(icon());
+  await sleep(250);
+  await until(() => bmBia().pauseAt === started, 5000);
+  assert.equal(bmBia().untilMs, due2 + 5 * MIN, 'o prazo congelou os 5 min');
+  clock += 9 * MIN;   // o prazo original já passou; o congelado ainda não
+  await tick();
+  await sleep(900);
+  assert.equal(bmBia().status, 'open', 'o vazamento não sai antes do prazo congelado');
+  clock += 2 * MIN;   // agora passou
+  await tick();
+  await until(() => bmBia() === undefined, 8000);
+  assert.equal(leakCount(), leaks0 + 4, 'quatro posts de vazamento no feed');
+  console.log('✓ 5h × 4h: o prazo do ultimato congela durante a Pausa; o vazamento só sai no prazo congelado');
 }
 
-console.log('✓ probe-v18 (v11.0.0 · etapa 6) passou');
+console.log('✓ probe-v18 (v11.0.0 · etapas 1 a 6; prazo congelado na Pausa) passou');
