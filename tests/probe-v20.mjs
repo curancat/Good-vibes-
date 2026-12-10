@@ -1,4 +1,4 @@
-/* Probe v19 (v11.0.0 · etapa 7) — RELÓGIO DE BOLSO: a base + as doze horas
+/* Probe v20 (v11.0.0 · etapa 7 + guardar) — RELÓGIO DE BOLSO: a base + as doze horas
    base: forja por código (conferida pelas regras), registro de unicidade, mostrador,
    energia 10 (+10 por hora), idade 20→60 (1 ano por minuto só com o app aberto),
    Rejuvenescer grátis, perda de tudo aos 60 e entrega do Relógio;
@@ -22,6 +22,10 @@
    9h Mecanismo (regras v6.6.0 em miniatura: só quem tem a 9h monta, no máximo
    3 máquinas por pessoa e por 6 h; os itens emprestados não saem dos baús; a
    máquina age em nome de quem montou, no aparelho dele, e se desfaz sem a 9h).
+
+   Guardar o Relógio: o portador abre mão dele sem perder a conta (o registro
+   fica sem portador, os poderes em andamento se desfazem) e quem tiver o
+   código do dono forja de novo.
 
    O código do dono NÃO fica no repositório. Para testar a forja com o código
    certo, o probe lê de OBV_FORGE_CODE, de OBV_FORGE_CODE_FILE ou do arquivo
@@ -909,6 +913,7 @@ assert.ok(rules.includes('request.auth.uid == uid || isClockHolder()'), 'regras:
 assert.ok(js.includes('obvDoMecanismo') && js.includes('obvMachineTick') && js.includes('obvMachineDissolve') && js.includes('OBV_MACHINE_ACTIONS') && js.includes("doc(db, 'oblivion_machines', uid)"), 'app: Mecanismo');
 assert.ok(js.includes('obvMachineGen') && js.includes('obvUpdateDoc(obvMachineRef(), { machines: list })') && js.includes('await getDoc(obvMachineRef()); cur = snap.exists()'), 'app: um ciclo não recria um documento apagado, para quando as máquinas se desfazem, e montar confere o documento no banco');
 assert.ok(css.includes('.obv-mc-step'), 'CSS da etapa 7');
+assert.ok(js.includes('oblivionStore') && js.includes('id="obv-store-btn"'), 'app: Guardar o Relógio');
 console.log('✓ estático: HTML, CSS, service worker e regras v6.6.0; nenhum resto da v10');
 
 // =====================================================================
@@ -3096,6 +3101,56 @@ if (!FORGE_CODE) {
   await sleep(250);
   assert.ok(!$('#obv-panels').textContent.includes('Na marca'), 'painel: sem máquina');
   console.log('✓ 1h × 9h: a máquina criada durante a marca temporal some quando o app volta; um ciclo que já rodava não acontece e um estado velho não a faz renascer');
+
+  // =====================================================================
+  // 14) GUARDAR O RELÓGIO: o portador abre mão dele sem perder a conta
+  // =====================================================================
+  const stReg = () => P('oblivion_weapons', W);
+  assert.equal(await asUser('u555', () => verdict(fake.updateDoc(stReg(), { holder: '', holderName: '' }))), 'negado', 'quem não é o portador não guarda o Relógio');
+  assert.equal(await asUser('u999', () => verdict(fake.updateDoc(stReg(), { holder: '', holderName: '', codeHash: 'x' }))), 'negado', 'guardar não troca o resumo do código');
+  // Bia (a portadora) deixa uma hora emprestada a Davi e uma máquina funcionando
+  await mcEnergyBia();
+  await use(3, { userUid: 'u555', hour: 2 });
+  await until(() => store.oblivion_marks.u555?.hour === 2, 5000);
+  await mcEnergyBia();
+  await use(9, { mcSteps: [mcStep(MC_MATS[2], 'u999', 'você', 'colher')], mcEveryMin: 5, mcName: 'Da Bia' });
+  await until(() => mc('u999')?.machines?.length === 1, 5000);
+  const stGold = store.users.u999.gold;
+  const stInv = { ...store.users.u999.inv };
+  const stHash = reg().codeHash;
+  assert.equal(stInv[W], 1, 'Bia está com o Relógio no baú');
+  clearToasts();
+  click($('#obv-store-btn'));
+  await sleep(200);
+  assert.ok($('#confirm-modal').classList.contains('active'), 'pede confirmação');
+  assert.ok($('#confirm-message').textContent.includes('a sua conta continua como está'), 'explica que a conta fica');
+  $('#confirm-ok-btn').click();
+  await until(() => reg().holder === '' && icon() === null, 10000);
+  assert.deepEqual([reg().holder, reg().holderName, reg().codeHash], ['', '', stHash], 'o registro ficou sem portador, com o mesmo resumo do código');
+  assert.equal(store.users.u999.inv[W], undefined, 'o Relógio saiu do baú');
+  assert.equal(store.users.u999.oblivion ?? null, null, 'a idade e a energia do Relógio foram zeradas (quem forjar de novo começa aos 20)');
+  assert.equal(store.users.u999.gold, stGold, 'o gold da conta continua');
+  assert.deepEqual(store.users.u999.inv, Object.fromEntries(Object.entries(stInv).filter(([k]) => k !== W)), 'os outros itens do baú continuam');
+  assert.equal(store.oblivion_marks.u555, undefined, 'a hora emprestada acabou');
+  assert.equal(mc('u999'), undefined, 'a máquina se desfez');
+  assert.ok(toasts().some((t) => t.includes('Relógio guardado')), 'avisa');
+  await sleep(300);
+  assert.equal(icon(), null, 'sem o Relógio: nenhum ícone na grade');
+  assert.ok(!$('#app-oblivion').classList.contains('active'), 'e o app Relógio fechou');
+  console.log('✓ guardar: o portador abre mão do Relógio sem perder a conta; os poderes em andamento se desfazem');
+  // quem tiver o código do dono forja de novo
+  await logout();
+  await login('u777');   // Caio
+  await sleep(300);
+  assert.equal(icon(), null, 'Caio ainda não tem o Relógio');
+  assert.ok((await forge('errado')).includes('não passou'), 'código errado: não forja');
+  assert.equal(reg().holder, '', 'e o registro continua sem portador');
+  assert.ok((await forge(FORGE_CODE)).includes('foi forjado'), 'com o código do dono, outra pessoa forja o Relógio guardado');
+  assert.deepEqual([reg().holder, reg().holderName], ['u777', 'Caio'], 'Caio é o novo portador');
+  assert.equal(store.users.u777.inv[W], 1, 'o item está no baú dele');
+  assert.deepEqual([store.users.u777.oblivion.age, store.users.u777.oblivion.energy], [20, 10], 'e ele começa aos 20 anos, com a energia cheia');
+  assert.ok(icon(), 'e o app Relógio apareceu na tela inicial');
+  console.log('✓ guardar: com o Relógio guardado, quem tem o código do dono forja de novo');
 }
 
-console.log('✓ probe-v19 (v11.0.0 · etapas 1 a 7) passou');
+console.log('✓ probe-v20 (v11.0.0 · etapas 1 a 7 + guardar o Relógio) passou');

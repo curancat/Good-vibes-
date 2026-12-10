@@ -8145,6 +8145,31 @@ async function oblivionGiftTo(uid, name) {
         showToast(`⏱️ Relógio entregue a ${name}. O app sumiu da sua tela.`, 'info', 6000);
     } catch (err) { showToast(err?.message || 'Não consegui entregar o Relógio.', 'error'); }
 }
+/* Guardar: o portador abre mão do Relógio sem perder a conta. O registro fica sem portador
+   e quem tiver o código do dono forja de novo (as regras já deixam o portador esvaziar o registro). */
+async function oblivionStore() {
+    if (!obvIsHolder() || !oblivionNow()) return;
+    const ok = await gvConfirm({ emoji: '⏱️', title: 'Guardar o Relógio?', message: 'Você fica sem o Relógio e sem os poderes, e a sua conta continua como está. Quem tiver o código do dono pode forjar o Relógio de novo.', okLabel: 'Guardar' });
+    if (!ok) return;
+    await obvCleanupPowers();   // encerra os olhos, desfaz os espaços e a pausa, tira as marcas, a Réplica, os ultimatos, as ilusões e as máquinas
+    try {
+        await obvRunTransaction(db, async (tx) => {
+            const rref = obvRegistryRef();
+            const r = (await tx.get(rref)).data() || {};
+            if (r.holder !== currentUser.uid) throw new Error('O Relógio não está mais com você.');
+            const ref = ecoUserRef();
+            const d = (await tx.get(ref)).data() || {};
+            const inv = { ...(d.inv || {}) };
+            delete inv[OBV.WEAPON_ID];
+            tx.set(ref, { inv, oblivion: null }, { merge: true });
+            tx.update(rref, { holder: '', holderName: '' });
+        });
+        obvRegistry = { ...(obvRegistry || {}), holder: '', holderName: '' };
+        await reloadEconomyFromServer();
+        await obvOnRegistry();
+        showToast('⏱️ Relógio guardado. Quem tiver o código do dono pode forjá-lo de novo.', 'info', 6000);
+    } catch (err) { showToast(err?.message || 'Não consegui guardar o Relógio.', 'error'); }
+}
 /* Forja (Ajustes → Relógio de Bolso): só passa quem tem o código do dono.
    O código não fica no app: o aparelho manda só o resumo (SHA-256) e quem
    confere é a regra do Firestore. Sem as regras v6.0.0 publicadas, não forja. */
@@ -10000,7 +10025,9 @@ function renderOblivionPanels() {
         <h3 class="eco-h3">🤝 Passar o Relógio adiante</h3>
         <p class="obv-line">O Relógio é um item único. Quem ficar com ele abre o aplicativo; você perde o app e os poderes. A idade e a energia não vão junto: quem recebe começa aos ${OBV.AGE_START} anos.</p>
         <div class="obv-actions"><button class="secondary-btn" id="obv-gift-btn">Presentear</button></div>
-        <div class="obv-gift" id="obv-gift-box" hidden><select class="obv-select" id="obv-gift-user">${users || '<option value="">Ninguém para presentear</option>'}</select><button class="primary-btn compact" id="obv-gift-go">Entregar</button></div>`;
+        <div class="obv-gift" id="obv-gift-box" hidden><select class="obv-select" id="obv-gift-user">${users || '<option value="">Ninguém para presentear</option>'}</select><button class="primary-btn compact" id="obv-gift-go">Entregar</button></div>
+        <p class="obv-line">Guardar é abrir mão do Relógio sem entregar a ninguém: você fica sem o app e sem os poderes, a sua conta continua como está, e quem tiver o código do dono pode forjá-lo de novo.</p>
+        <div class="obv-actions"><button class="secondary-btn" id="obv-store-btn">Guardar o Relógio</button></div>`;
     $('#obv-gift-btn')?.addEventListener('click', async () => {
         await oblivionLoadUsers();
         const g = $('#obv-gift-box');
@@ -10010,6 +10037,7 @@ function renderOblivionPanels() {
         sel.innerHTML = (obvUI.users || []).length ? obvUI.users.map((u) => `<option value="${escapeHtml(u.uid)}">${escapeHtml(u.name)}</option>`).join('') : '<option value="">Ninguém para presentear</option>';
     });
     $('#obv-gift-go')?.addEventListener('click', () => { const uid = $('#obv-gift-user')?.value; const u = (obvUI.users || []).find((x) => x.uid === uid); if (uid && u) void oblivionGiftTo(uid, u.name); });
+    $('#obv-store-btn')?.addEventListener('click', () => { void oblivionStore(); });
 }
 
 /* ---------- aviso (popup) da hora escolhida ---------- */

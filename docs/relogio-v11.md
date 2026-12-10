@@ -12,6 +12,7 @@
 - **Alvo:** misto — cada hora decide quem atinge.
 - **Energia:** 10 pontos, volta 10 por hora.
 - **Idade:** começa aos 20; sobe 1 ano por minuto enquanto o app do portador está aberto; o Rejuvenescer (12h, grátis) baixa 8 anos; aos 60 o portador perde tudo.
+- **Passar adiante ou guardar:** o portador entrega o Relógio a alguém (*Presentear*) ou abre mão dele sem perder a conta (*Guardar o Relógio*). Nos dois casos perde o app e os poderes, e quem fica com ele começa aos 20 anos; guardado, quem tiver o código do dono forja de novo.
 
 ## 2. As 12 horas
 
