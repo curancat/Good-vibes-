@@ -1366,8 +1366,8 @@ $('#submit-comment-btn')?.addEventListener('click', async () => {
     try {
         await obvAddDoc(collection(db, `posts/${currentPostIdForComment}/comments`), {
             userId: currentUser.uid,
-            authorName: currentUserProfile.name || 'Usuário',
-            authorAvatar: currentUserProfile.avatarUrl || '',
+            authorName: obvImpostorAs()?.name || currentUserProfile.name || 'Usuário',   // 1h: a marca deixa a pessoa se passar por outra
+            authorAvatar: obvImpostorAs()?.avatarUrl || currentUserProfile.avatarUrl || '',
             authorCosmetics: equippedCosmeticsSummary(),
             authorCosmetic: cosWritePrimary(),
             text,
@@ -7745,7 +7745,7 @@ setInterval(tickClock, 1000);
 /* ================= ATUALIZAÇÃO DO APP (NOVA VERSÃO) ================= */
 // ATENÇÃO: subir junto com version.json/sw.js em CADA release — se ficar pra
 // trás, o app acha que há atualização pra sempre e o aviso não some.
-const APP_VERSION = '11.0.0';
+const APP_VERSION = '11.0.1';
 const appVersionEl = $('#app-version');
 if (appVersionEl) appVersionEl.textContent = `Good Vibes 🌊 · O Refúgio · v${APP_VERSION}`;
 let swRegistration = null;
@@ -8021,7 +8021,7 @@ $('#gather-done-btn')?.addEventListener('click', () => closeGatherGame(false));
 $('#gather-quit-btn')?.addEventListener('click', () => closeGatherGame(true));
 
 /* =====================================================================
-   RELÓGIO DE BOLSO ⏱️ (v11.0.0)
+   RELÓGIO DE BOLSO ⏱️ (v11.0.1)
    Item único (arma_relogio_de_bolso). O app "Relógio" só existe para quem
    está no registro de unicidade (oblivion_weapons) como portador — é esse
    registro que as regras do Firestore (v6.0.0) usam para dar ao portador
@@ -8711,6 +8711,7 @@ function obvOnPause(p, silent = false) {
     if (!silent && ended && economyState) void obvPauseResume(ended);   // os meus tempos andaram
     if (!silent && ended) void obvBlackmailFreeze(ended);   // 4h: o prazo dos ultimatos que eu mandei congelou junto
     if (uid && obvIsHolder() && obvAppOpen()) renderOblivionPanels();
+    if ($('#obv-mark-chip')) obvRenderMarkChip();
 }
 /* Uma vez por segundo: o tempo que falta na tela congelada e no selo do portador. */
 function obvPauseTickOnce() {
@@ -9467,7 +9468,10 @@ const obvImpostorKeyRef = () => doc(db, 'oblivion_impostor_keys', 'current');
 const obvImpostorLive = () => (obvUI.impostor && obvUI.impostor.status === 'open' ? obvUI.impostor : null);
 const obvImpostorMine = () => (obvUI.impostor && obvUI.impostorKey && currentUser && obvUI.impostorKey.id === obvUI.impostor.id && obvUI.impostorKey.holder === currentUser.uid ? obvUI.impostor : null);
 const obvMarkIsOpen = () => { const m = obvImpostorLive(); return !!m && !!obvImpostorMine(); };
-const obvImpostorAs = () => { const m = obvImpostorLive(); return m && currentUser && m.target === currentUser.uid && m.as ? m.as : null; };   // de quem a pessoa está se passando
+/* De quem a pessoa está se passando: a marcada escolhe no cartão dela (a escolha fica na marca);
+   quem abriu a marca também escolhe, no cartão dele (a escolha fica no estado do Relógio, na conta dele). */
+const obvHolderAs = () => { const m = obvImpostorMine(); const h = oblivionNow()?.asHolder; return m && m.status === 'open' && h && h.markId === m.id && h.uid && h.name ? h : null; };
+const obvImpostorAs = () => { const m = obvImpostorLive(); if (!m || !currentUser) return null; return m.target === currentUser.uid ? (m.as || null) : obvHolderAs(); };   // de quem a pessoa está se passando
 async function obvDoImpostor(sel) {
     const target = sel.userUid || '';
     const t = (obvUI.users || []).find((u) => u.uid === target);
@@ -9482,7 +9486,7 @@ async function obvDoImpostor(sel) {
         try { await setDoc(obvImpostorRef(), { id, target, targetName: t.name, openedAt: Date.now(), status: 'open', as: null }); }
         catch (err) { try { await deleteDoc(obvImpostorKeyRef()); } catch { /* fica para a próxima */ } throw err; }
     } catch (err) { return { ok: false, text: err?.message || 'Não consegui abrir a marca temporal.' }; }
-    return { ok: true, text: `⏱️ Marca temporal aberta em ${t.name}. O app inteiro volta a este momento quando você consumir a marca.` };
+    return { ok: true, text: `⏱️ Marca temporal aberta em ${t.name}. Tudo o que mudar até você consumir a marca volta ao que era. Até lá, você também pode se passar por outra pessoa.` };
 }
 /* A pessoa marcada escolhe de quem se passar (nome e foto) enquanto a marca existe. */
 async function obvImpostorSetAs(uid) {
@@ -9496,6 +9500,21 @@ async function obvImpostorSetAs(uid) {
     }
     try { await updateDoc(obvImpostorRef(), { as }); }
     catch (err) { showToast(err?.message || 'Não consegui trocar.', 'error'); }
+}
+/* Quem abriu a marca também escolhe de quem se passar enquanto ela está aberta. A escolha fica no
+   estado do Relógio (na própria conta), então não depende das regras do banco. */
+async function obvImpostorSetAsHolder(uid) {
+    const m = obvImpostorMine();
+    const s = oblivionNow();
+    if (!m || m.status !== 'open' || !s || !currentUser) return;
+    let as = null;
+    if (uid) {
+        const t = (await oblivionLoadUsers()).find((u) => u.uid === uid);
+        if (!t) return;
+        as = { markId: m.id, uid: t.uid, name: String(t.name || 'Usuário').slice(0, 60), avatarUrl: String(t.doc?.avatarUrl || '').slice(0, 300) };
+    }
+    s.asHolder = as;
+    await oblivionSave(s);
 }
 /* O diário da marca: cada documento que mudou, com o estado em que estava. */
 const OBV_IMPOSTOR_COLLS = ['users', 'posts', 'loans', 'jobs', 'gifts', 'market', 'chats_global', 'chats_groups', 'dms', 'cards', 'arena_matches', 'inbox',
@@ -9525,15 +9544,29 @@ async function obvImpostorEntries() {   // { segs: caminho do documento, log: ca
     }
     return out;
 }
+/* Compara dois estados de um documento (a ordem das chaves não importa). */
+const obvStable = (v) => {
+    if (v === null || typeof v !== 'object') return JSON.stringify(v ?? null);
+    if (Array.isArray(v)) return `[${v.map(obvStable).join(',')}]`;
+    if (typeof v.toMillis === 'function') return `T${v.toMillis()}`;
+    if (typeof v.path === 'string' && typeof v.id === 'string') return `R${v.path}`;
+    return `{${Object.keys(v).sort().map((k) => `${JSON.stringify(k)}:${obvStable(v[k])}`).join(',')}}`;
+};
+/* Devolve um documento ao que era. Diz se precisou mexer nele. */
 async function obvImpostorRestore(e, holder) {
     const ref = doc(db, ...e.segs);
-    if (e.before == null) { await deleteDoc(ref); return; }   // criado durante a marca
+    if (e.before == null) { await deleteDoc(ref); return true; }   // criado durante a marca
     if (e.segs.length === 2 && e.segs[0] === 'users' && e.segs[1] === holder) {
-        const { oblivion, ...rest } = e.before;   // idade e energia do Relógio não voltam
-        await setDoc(ref, rest, { merge: true });
-        return;
+        let cur = null;
+        try { cur = (await getDoc(ref)).data() || null; } catch { cur = null; }
+        const keep = cur?.oblivion !== undefined ? cur.oblivion : (oblivionNow() || null);   // idade e energia do Relógio não voltam
+        const want = { ...e.before, oblivion: keep };   // todo o resto volta (o que foi acrescentado no intervalo sai)
+        if (cur && obvStable(cur) === obvStable(want)) return false;   // a conta não mudou no intervalo: não há o que devolver
+        await setDoc(ref, want);
+        return true;
     }
     await setDoc(ref, e.before);
+    return true;
 }
 /* Devolve cada documento do diário ao que era. Devolve quantos não voltaram. */
 async function obvImpostorRollback(markId) {
@@ -9547,12 +9580,12 @@ async function obvImpostorRollback(markId) {
         if (e.segs.length === 2 && e.before == null) fresh.add(e.segs[1]);
         else if (!fresh.has(e.segs[1])) jobs.push(e);
     }
-    let failed = 0;
+    let failed = 0, done = 0;
     for (let i = 0; i < jobs.length; i += 20) {
         const res = await Promise.allSettled(jobs.slice(i, i + 20).map((e) => obvImpostorRestore(e, holder)));
-        for (const r of res) if (r.status === 'rejected') { failed++; console.warn('Relógio: não consegui voltar', r.reason?.message); }
+        for (const r of res) { if (r.status === 'rejected') { failed++; console.warn('Relógio: não consegui voltar', r.reason?.message); } else if (r.value) done++; }
     }
-    return failed;
+    return { failed, done };
 }
 /* Apaga o diário, a marca e a chave. */
 async function obvImpostorClear() {
@@ -9568,6 +9601,9 @@ async function obvImpostorClear() {
     await deleteDoc(obvImpostorRef());
     try { await deleteDoc(obvImpostorKeyRef()); } catch { /* já não existe */ }
     obvUI.impostor = null; obvUI.impostorKey = null; obvUI.impostorSeen = new Set();   // a marca acabou: o que vier depois não é anotado
+    const s = oblivionNow();   // a escolha de quem se passar era só desta marca
+    if (s?.asHolder) { s.asHolder = null; await oblivionSave(s); }
+    obvRenderMarkChip();
 }
 /* O portador consome a marca: o app inteiro volta ao momento em que ela foi aberta. */
 async function obvImpostorConsume() {
@@ -9585,11 +9621,12 @@ async function obvImpostorConsume() {
             await updateDoc(obvImpostorRef(), { status: 'closing', closingAt: mark.closingAt });
         }
         const late = !(mark.closingAt > Date.now());   // o prazo de voltar terminou
-        const failed = late ? 0 : await obvImpostorRollback(mark.id);
-        if (failed) { showToast(`Voltou quase tudo, mas faltaram ${failed} documentos. Toque em Retomar para tentar de novo.`, 'warn', 8000); return; }
+        const back = late ? { failed: 0, done: 0 } : await obvImpostorRollback(mark.id);
+        if (back.failed) { showToast(`Voltou quase tudo, mas faltaram ${back.failed} documentos. Toque em Retomar para tentar de novo.`, 'warn', 8000); return; }
         await obvImpostorClear();
         await reloadEconomyFromServer();   // a conta pode ter voltado: o que o app tem em memória também precisa voltar
-        showToast(late ? '⏱️ O prazo para voltar terminou: o que não tinha voltado fica como está.' : '⏱️ A marca foi consumida: o app voltou ao momento em que foi aberta.', 'success', 7000);
+        const what = back.done ? `Voltaram ${back.done} ${back.done === 1 ? 'documento' : 'documentos'} ao que eram.` : 'Nada tinha mudado nesse intervalo, então não havia o que voltar.';
+        showToast(late ? '⏱️ O prazo para voltar terminou: o que não tinha voltado fica como está.' : `⏱️ A marca foi consumida. ${what}`, 'success', 7000);
     } catch (err) { showToast(err?.message || 'Não consegui consumir a marca. Tente de novo.', 'error'); }
 }
 
@@ -9765,7 +9802,7 @@ function obvWatchInbox() {
         obvRenderInbox();
         if (obvAppOpen()) renderOblivionPanels();
     }, 'marca temporal');
-    watch(query(collection(db, 'oblivion_impostor_keys'), where('holder', '==', uid)), (s) => { obvUI.impostorKey = s.docs[0] ? { id: s.docs[0].id, ...(s.docs[0].data() || {}) } : null; if (obvAppOpen()) renderOblivionPanels(); }, 'chave da marca');
+    watch(query(collection(db, 'oblivion_impostor_keys'), where('holder', '==', uid)), (s) => { obvUI.impostorKey = s.docs[0] ? { id: s.docs[0].id, ...(s.docs[0].data() || {}) } : null; obvRenderInbox(); if (obvAppOpen()) renderOblivionPanels(); }, 'chave da marca');   // 1h: o cartão e o selo não dependem de qual aviso chega primeiro
     obvUI.inboxTimer = setInterval(() => {   // o que já venceu some da tela
         if (obvEyesShared().length !== (obvUI.shared || []).length) obvRenderInbox();
         if (obvAppOpen() && ((obvUI.eyes || []).length || (obvUI.blackmails || []).length || (obvUI.myIllusions || []).length)) renderOblivionPanels();
@@ -9783,6 +9820,8 @@ function obvUnwatchInbox() {
     obvUI.illusions = {}; obvUI.myIllusion = null; obvUI.myIllusions = []; obvUI.blackmails = []; obvUI.myBlackmail = null; obvUI.leaking = false; obvUI.illusionDismissed = false;
     obvUI.leakRetryAt = {}; obvUI.sweptAt = 0; obvUI.impostor = null; obvUI.impostorKey = null; obvUI.impostorSeen = new Set();
     obvUI.machines = null; obvUI.mcDraft = null;
+    const chip = $('#obv-mark-chip');
+    if (chip) chip.hidden = true;
     for (const u of obvBmUnsubs.values()) { try { u(); } catch { /* segue */ } }
     obvBmUnsubs.clear();
     obvIllusionHide();
@@ -9799,6 +9838,20 @@ function obvOnChannels(s) {
     obvUI.inboxReady = true;
     obvRenderInbox();
 }
+/* O selo da marca temporal: fica no topo, em qualquer tela, para quem abriu a marca e para quem a recebeu. */
+function obvRenderMarkChip() {
+    const chip = $('#obv-mark-chip');
+    if (!chip) return;
+    const m = obvUI.impostor;
+    const mine = obvImpostorMine();
+    const onMe = !!m && !!currentUser && m.target === currentUser.uid;
+    const show = !!m && (!!mine || onMe);
+    chip.hidden = !show;
+    if (!show) return;
+    const txt = $('#obv-mark-chip-text');
+    if (txt) txt.textContent = mine ? '⏱️ Sua marca temporal está aberta' : '⏱️ Uma marca temporal está aberta em você';
+    chip.classList.toggle('low', !$('#obv-pause-chip')?.hidden);   // o selo da pausa fica em cima
+}
 function obvRenderInbox() {
     const box = $('#obv-inbox');
     if (!box) return;
@@ -9808,7 +9861,14 @@ function obvRenderInbox() {
     if (imp && imp.target === currentUser.uid) {   // 1h: a marca temporal aberta em mim
         if (!obvUI.users) void oblivionLoadUsers().then(obvRenderInbox);
         const opts = (obvUI.users || []).map((u) => `<option value="${escapeHtml(u.uid)}"${imp.as?.uid === u.uid ? ' selected' : ''}>${escapeHtml(u.name)}</option>`).join('');
-        cards.push(`<div class="obv-card"><div class="obv-card-main"><strong>⏱️ Marca temporal</strong><small>Alguém abriu uma marca no tempo: o app vai voltar ao que era quando ela foi aberta. Enquanto isso, você pode se passar por outra pessoa — posts e mensagens saem com o nome e a foto dela.</small></div><select class="obv-select" id="obv-imp-as"><option value="">Meu nome de verdade</option>${opts}</select></div>`);
+        cards.push(`<div class="obv-card"><div class="obv-card-main"><strong>⏱️ Marca temporal</strong><small>Alguém abriu uma marca no tempo: o app vai voltar ao que era quando ela foi aberta. Enquanto isso, você pode se passar por outra pessoa — posts, comentários e mensagens saem com o nome e a foto dela.</small></div><select class="obv-select" id="obv-imp-as"><option value="">Meu nome de verdade</option>${opts}</select></div>`);
+    }
+    const mine = obvImpostorMine();
+    if (mine && mine.status === 'open') {   // 1h: quem abriu a marca também pode se passar por outra
+        if (!obvUI.users) void oblivionLoadUsers().then(obvRenderInbox);
+        const cur = obvHolderAs();
+        const opts = (obvUI.users || []).map((u) => `<option value="${escapeHtml(u.uid)}"${cur?.uid === u.uid ? ' selected' : ''}>${escapeHtml(u.name)}</option>`).join('');
+        cards.push(`<div class="obv-card"><div class="obv-card-main"><strong>⏱️ Sua marca temporal${mine.targetName ? ` — em ${escapeHtml(mine.targetName)}` : ''}</strong><small>Tudo o que mudar até você consumir volta ao que era quando ela foi aberta. Você também pode se passar por outra pessoa: posts, comentários e mensagens saem com o nome e a foto dela.</small><div><button class="chip-btn accent" data-obv-imp-end>Consumir a marca</button></div></div><select class="obv-select" id="obv-imp-as-holder"><option value="">Meu nome de verdade</option>${opts}</select></div>`);
     }
     for (const c of obvUI.channels || []) cards.push(`<div class="obv-card"><div class="obv-card-main"><strong>⏱️ Espaço reservado</strong><small>Alguém com o Relógio de Bolso quer falar com você. Só vocês dois veem.</small></div><button class="chip-btn accent" data-obv-chan-open="${escapeHtml(c.id)}">Abrir</button></div>`);
     const mk = obvUI.myMark;
@@ -9834,6 +9894,7 @@ function obvRenderInbox() {
     }
     for (const e of obvEyesShared()) cards.push(`<div class="obv-card"><div class="obv-card-main"><strong>👁️ Olhos em você</strong><small>Você pode ver tudo de ${escapeHtml(e.targetName || 'alguém')} até ${escapeHtml(obvFmtTime(e.untilMs))}.</small></div><button class="chip-btn accent" data-obv-eyes-open="${escapeHtml(e.target)}">Ver</button></div>`);
     box.innerHTML = cards.join('');
+    obvRenderMarkChip();
 }
 
 /* Confere, cobra e salva. O custo só é gasto se o efeito aconteceu. */
@@ -10263,7 +10324,7 @@ document.addEventListener('click', (e) => {
     if (markBreakBtn) { void obvMarkBreak(markBreakBtn.dataset.obvMarkBreak); return; }
 });
 $('#obv-pz-from')?.addEventListener('change', () => { void obvPauseLoadFrom(); });
-document.addEventListener('change', (e) => { if (e.target?.id === 'obv-imp-as') void obvImpostorSetAs(e.target.value); });   // 1h: de quem a pessoa marcada vai se passar
+document.addEventListener('change', (e) => { if (e.target?.id === 'obv-imp-as') void obvImpostorSetAs(e.target.value); else if (e.target?.id === 'obv-imp-as-holder') void obvImpostorSetAsHolder(e.target.value); });   // 1h: de quem a pessoa marcada — e o portador — vão se passar
 $('#obv-pz-go')?.addEventListener('click', () => { void obvPauseTransfer(); });
 $('#obv-chan-send')?.addEventListener('click', () => { void obvChanSend(); });
 $('#obv-chan-text')?.addEventListener('keydown', (e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); void obvChanSend(); } });

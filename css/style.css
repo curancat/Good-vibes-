@@ -2454,6 +2454,9 @@ button.chat-bubble-name:hover { color: #7dd3fc; text-decoration: underline; }
 body.obv-frozen { overflow: hidden; }
 .obv-pause-chip { position: fixed; top: 10px; left: 50%; transform: translateX(-50%); z-index: 9000; display: flex; align-items: center; gap: 10px; padding: 7px 12px; border-radius: 999px; border: 1px solid rgba(245,158,11,.55); background: rgba(15,23,42,.95); font-size: 12.5px; box-shadow: 0 6px 20px rgba(0,0,0,.35); }
 .obv-pause-chip b { color: #fbbf24; font-variant-numeric: tabular-nums; }
+.obv-mark-chip { white-space: nowrap; }
+.obv-mark-chip.low { top: 52px; }   /* o selo da pausa está em cima */
+.obv-card-main .chip-btn { align-self: flex-start; margin-top: 6px; }
 .obv-pz-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 
 /* v11 etapa 4: Repassar (marca) e Réplica */

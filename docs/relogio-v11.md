@@ -33,7 +33,7 @@
 
 ### 1h — Impostor (custo 6)
 Você escolhe uma pessoa e cria uma **marca temporal**.
-- Enquanto a marca existe, a pessoa escolhe de quem vai se passar: posts e mensagens saem com o nome e a foto de quem ela escolher.
+- Enquanto a marca existe, a pessoa escolhe de quem vai se passar: posts, comentários e mensagens saem com o nome e a foto de quem ela escolher. Quem abriu a marca também pode (a escolha dele fica na própria conta, no cartão da marca na tela inicial).
 - Enquanto a marca existe, você não pode se rejuvenecer.
 - Só você consome a marca, quando quiser.
 - Ao consumir, **o app inteiro volta ao momento em que a marca foi ativada**, inclusive o que outras pessoas fizeram no intervalo.

@@ -1,4 +1,4 @@
 {
-  "version": "11.0.0",
-  "notes": "v11.0.0 (etapa 1 de 7) — O Relógio de Bolso foi refeito a partir de uma entrevista hora por hora. Esta etapa entrega a base: item único, forja pelo código do dono (conferido pelas regras do banco), mostrador, energia 10 (+10 por hora), idade que sobe 1 ano por minuto só com o app aberto e, aos 60, o portador perde posts, gold, itens do Baú, o Relógio e os poderes. As outras 11 horas chegam nas próximas etapas."
+  "version": "11.0.1",
+  "notes": "v11.0.1 — 1h (Impostor): quem abre a marca temporal também pode se passar por outra pessoa (a escolha fica na própria conta), um selo no topo mostra a marca aberta para quem abriu e para quem recebeu, comentários também saem com o nome e a foto de quem a pessoa se passa, e o aviso final diz quantos documentos voltaram ao que eram (ou que nada tinha mudado). As regras do banco não mudam."
 }

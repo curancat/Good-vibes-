@@ -56,7 +56,7 @@
     const MECHANISMS = [
         {
             hour: 1, target: true, id: 'impostor', name: 'Impostor', cost: 6, who: 'pessoa escolhida', undo: 'holder',
-            text: 'Cria uma marca temporal numa pessoa. Enquanto a marca existe, ela se passa por quem quiser e você não pode se rejuvenecer. Quando você fecha a marca, o app inteiro volta ao momento em que ela foi criada.'
+            text: 'Cria uma marca temporal numa pessoa. Enquanto a marca existe, ela — e você também — se passa por quem quiser, e você não pode se rejuvenecer. Quando você consome a marca, o app inteiro volta ao momento em que ela foi criada.'
         },
         {
             hour: 2, target: true, id: 'olhos', name: 'Olhos em você', cost: 2, who: 'pessoa escolhida', undo: 'holder',

@@ -1,4 +1,4 @@
-/* Probe v20 (v11.0.0 · etapa 7 + guardar) — RELÓGIO DE BOLSO: a base + as doze horas
+/* Probe v20 (v11.0.1 · etapas 1 a 7 + guardar + 1h) — RELÓGIO DE BOLSO: a base + as doze horas
    base: forja por código (conferida pelas regras), registro de unicidade, mostrador,
    energia 10 (+10 por hora), idade 20→60 (1 ano por minuto só com o app aberto),
    Rejuvenescer grátis, perda de tudo aos 60 e entrega do Relógio;
@@ -16,7 +16,8 @@
    a pessoa vê, e acaba quando ela tenta usar algo que a ilusão mostra);
    1h Impostor (regras v6.5.0 em miniatura: a marca temporal anotada em
    oblivion_impostor_log só aceita o estado real do documento; a pessoa marcada
-   se passa por outra; ao consumir, o portador devolve tudo ao que era — menos
+   se passa por outra — e quem abriu a marca também, com a escolha guardada na
+   própria conta; ao consumir, o portador devolve tudo ao que era — menos
    o Relógio em si e as contas novas — e, sem o Relógio, a marca é cancelada).
 
    9h Mecanismo (regras v6.6.0 em miniatura: só quem tem a 9h monta, no máximo
@@ -847,10 +848,10 @@ console.log('✓ dados: as 12 horas, custos, energia 10 (+10/h), idade 20→60, 
 assert.ok(html.includes('<script src="js/oblivion-data.js"></script>'), 'index.html carrega os dados do Relógio');
 assert.ok(html.includes('id="app-oblivion"') && html.includes('id="oblivion-popup"'), 'app e modal no HTML');
 assert.ok(!html.includes('obv-hit-banner'), 'o aviso de golpe da v10 saiu do HTML');
-assert.ok(sw.includes("'./js/oblivion-data.js'") && sw.includes('good-vibes-v11.0.0'), 'service worker: v11 e o arquivo de dados');
+assert.ok(sw.includes("'./js/oblivion-data.js'") && sw.includes('good-vibes-v11.0.1'), 'service worker: v11 e o arquivo de dados');
 assert.ok(css.includes('.tile-oblivion') && css.includes('.obv-picked') && css.includes('.obv-pips') && css.includes('.obv-stat.danger'), 'CSS do Relógio novo');
 assert.ok(!css.includes('#obv-penumbra') && !css.includes('.post-obv-tag') && !css.includes('.obv-hit-banner'), 'CSS da v10 saiu');
-assert.ok(js.includes("const APP_VERSION = '11.0.0'"), 'versão do app');
+assert.ok(js.includes("const APP_VERSION = '11.0.1'"), 'versão do app');
 const gone = ['oblivionApplyPayload', 'obvApplyHit', 'oblivionRegistryMove', 'oblivionReceiveFrom', 'obvOrderFeed', 'obvPenumbraSync', 'obvHitBannerSync', 'obvConsume', 'normalizeObvHit', 'obvShuffle', 'oblivionCheckLosses', 'obvSenderHoldsWeapon', 'obvPayloadKind', 'oblivionHasWeapon', 'obvSalePct', 'obvBalbucioNow', 'obvDoubleJobNow', 'oblivionArmedNow', 'obvClockNow', 'obvVeilAt', 'oblivionMutedNow', 'OBV.scramble', "buffValue('oblivion_luz')", 'FRAGMENTADO_MODES', 'HIT_TTL_MS', 'obvTraces', 'oblivionLoadCards'];
 assert.deepEqual(gone.filter((k) => js.includes(k)), [], 'nenhum resto da v10 no app');
 assert.ok(rules.includes('v6.4.0') && /match \/oblivion_weapons\/\{weaponId\}/.test(rules), 'regras v6.4.0: registro de unicidade');
@@ -2448,11 +2449,33 @@ if (!FORGE_CODE) {
   await tick();
   console.log('✓ 1h: a portadora abre a marca (custo 6); uma por vez; a 12h fica bloqueada');
 
+  // ---- quem abriu a marca também escolhe de quem se passar (a escolha fica na conta dela; a marca não muda) ----
+  await until(() => $('#obv-imp-as-holder') && [...$('#obv-imp-as-holder').options].some((o) => o.value === 'u777'));
+  assert.ok($('#obv-inbox').textContent.includes('Sua marca temporal'), 'a portadora vê a própria marca na tela inicial');
+  assert.ok($('#obv-inbox [data-obv-imp-end]'), 'com um atalho para consumir');
+  assert.equal($('#obv-mark-chip').hidden, false, 'selo da marca no topo (portadora)');
+  assert.ok($('#obv-mark-chip-text').textContent.includes('Sua marca temporal'), 'o selo diz que a marca é dela');
+  assert.equal($('#obv-imp-as-holder').value, '', 'começa com o nome de verdade');
+  change($('#obv-imp-as-holder'), 'u777');
+  await until(() => biaObv().asHolder?.uid === 'u777');
+  assert.deepEqual(biaObv().asHolder, { markId, uid: 'u777', name: 'Caio', avatarUrl: '' }, 'a portadora escolhe se passar por Caio');
+  assert.equal(imp().as, null, 'a escolha da portadora não mexe na marca: a pessoa marcada continua com o nome de verdade');
+  $('#post-text').value = 'post da portadora impostora';
+  click($('#post-btn'));
+  await until(() => Object.values(store.posts).some((p) => p.text === 'post da portadora impostora'));
+  const holderPost = Object.entries(store.posts).find(([, p]) => p.text === 'post da portadora impostora');
+  assert.ok(holderPost && holderPost[1].userId === 'u999' && holderPost[1].authorName === 'Caio', 'o post da portadora sai com o nome de Caio');
+  assert.equal(logOf('posts', holderPost[0]).before, null, 'diário: o post da portadora não existia');
+  console.log('✓ 1h: quem abriu a marca também se passa por outra; a escolha fica na conta dela e a marca não muda');
+
   // ---- a pessoa marcada: escolhe de quem se passar ----
   await logout();
   await login('u555');
   await until(() => $('#obv-imp-as') && [...$('#obv-imp-as').options].some((o) => o.value === 'u777'));
   assert.ok($('#obv-inbox').textContent.includes('Marca temporal'), 'Davi vê a marca');
+  assert.equal($('#obv-imp-as-holder'), null, 'a pessoa marcada não vê o seletor da portadora');
+  assert.equal($('#obv-mark-chip').hidden, false, 'selo da marca no topo (pessoa marcada)');
+  assert.ok($('#obv-mark-chip-text').textContent.includes('em você'), 'o selo diz que a marca está nela');
   const asSel = $('#obv-imp-as');
   assert.ok(asSel && [...asSel.options].some((o) => o.value === 'u777'), 'com a lista de pessoas');
   change(asSel, 'u777');
@@ -2473,6 +2496,15 @@ if (!FORGE_CODE) {
   assert.equal(fakeDm[1].authorName, 'Caio', 'na conversa privada, com o nome de Caio');
   assert.ok(store['oblivion_impostor_log/current/dm']?.dm_u555_u777, 'a sala ficou marcada no diário');
   assert.ok(store['oblivion_impostor_log/current/dm/dm_u555_u777/messages']?.[fakeDm[0]], 'e a mensagem anotada');
+  await ev("openComments('b1', 'u999')");
+  await sleep(200);
+  $('#new-comment').value = 'comentário do impostor';
+  click($('#submit-comment-btn'));
+  await until(() => Object.values(store['posts/b1/comments'] || {}).some((c) => c.text === 'comentário do impostor'));
+  const fakeComment = Object.values(store['posts/b1/comments']).find((c) => c.text === 'comentário do impostor');
+  assert.ok(fakeComment && fakeComment.userId === 'u555' && fakeComment.authorName === 'Caio', 'o comentário sai com o nome de Caio');
+  $('#comments-modal .close-modal')?.click();
+  await sleep(80);
   assert.ok(fakeMsg && fakeMsg[1].userId === 'u555' && fakeMsg[1].authorName === 'Caio', 'a mensagem sai com o nome de Caio');
   assert.equal(logOf('posts', fakePost[0]).before, null, 'diário: o post não existia');
   assert.equal(logOf('chats_global', fakeMsg[0]).before, null, 'diário: a mensagem não existia');
@@ -2502,7 +2534,7 @@ if (!FORGE_CODE) {
   await login('u999');
   click(icon());
   await sleep(250);
-  await ev("obvSetDoc({ col: 'users', id: 'u999' }, { gold: 42 }, { merge: true })");
+  await ev("obvSetDoc({ col: 'users', id: 'u999' }, { gold: 42, campoNovo: 'x' }, { merge: true })");
   await sleep(200);
   const warns = [];   // o post já estava anotado (por outra conta, antes de trocar de sessão): não pode dar "mudança não anotada"
   const origWarn = window.console.warn;
@@ -2533,11 +2565,16 @@ if (!FORGE_CODE) {
   assert.equal(Object.keys(store['users/u555/ledger'] || {}).length, 0, 'o extrato de Davi voltou');
   assert.ok(store.users[freshId], 'a conta nova não foi apagada');
   assert.equal(store.users.u999.gold, biaGold1, 'o gold da portadora voltou');
+  assert.equal(store.users.u999.campoNovo, undefined, 'o que foi acrescentado na conta da portadora durante a marca saiu');
   assert.equal(biaObv().energy, 4, 'a energia do Relógio não voltou');
+  assert.equal(Object.values(store.posts).find((p) => p.text === 'post da portadora impostora'), undefined, 'o post da portadora impostora sumiu');
+  assert.equal(Object.values(store['posts/b1/comments'] || {}).find((c) => c.text === 'comentário do impostor'), undefined, 'o comentário do impostor sumiu');
   await until(() => ev('window.__eco().gold') === store.users.u999.gold, 5000);
   assert.equal(ev('window.__eco().gold'), store.users.u999.gold, 'o app releu a conta: o que estava na memória também voltou');
-  assert.ok(toasts().some((t) => t.includes('A marca foi consumida')), 'avisa');
+  assert.ok(toasts().some((t) => t.includes('A marca foi consumida') && /Voltaram \d+ documentos? ao que eram/.test(t)), 'avisa quantos documentos voltaram');
   assert.equal($('#obv-panels [data-obv-imp-end]'), null, 'painel: sem marca ativa');
+  assert.equal($('#obv-mark-chip').hidden, true, 'o selo da marca sumiu');
+  assert.equal(biaObv().asHolder, null, 'a escolha da portadora era só da marca');
   console.log('✓ 1h: consumir devolve o app ao momento da abertura (menos o Relógio e as contas novas)');
 
   // ---- as regras v6.5.0 em miniatura ----
@@ -2645,6 +2682,33 @@ if (!FORGE_CODE) {
   await until(() => ev('window.__eco().gold') === store.users.u999.gold, 5000);
   assert.equal(ev('window.__eco().gold'), store.users.u999.gold, 'sem a marca, o app relê a conta');
   console.log('✓ regras v6.5.0: o diário só guarda estados reais; só a portadora devolve, e só ao que foi anotado');
+
+  // ---- marca aberta e consumida sem nada mudar: o aviso diz que não havia o que voltar ----
+  await logout();
+  await login('u999');
+  click(icon());
+  await sleep(250);
+  await ev('oblivionLoadUsers(true)');
+  const biaGold2 = store.users.u999.gold;
+  store.users.u999.oblivion = { ...store.users.u999.oblivion, energy: 10, energyAt: clock };
+  await reload();
+  await tick();
+  await openHour(1);
+  change($('#obv-user'), 'u555');
+  await sleep(150);
+  clearToasts();
+  $('#obv-pop-ok').click();
+  await until(() => imp()?.target === 'u555' && $('#obv-inbox [data-obv-imp-end]'));
+  assert.equal($('#obv-mark-chip').hidden, false, 'selo da marca no topo');
+  click($('#obv-inbox [data-obv-imp-end]'));   // o atalho do cartão da tela inicial
+  await sleep(200);
+  assert.ok($('#confirm-modal').classList.contains('active'), 'o atalho pede confirmação');
+  $('#confirm-ok-btn').click();
+  await until(() => imp() === undefined && impKey() === undefined && logLeft() === 0, 10000);
+  assert.ok(toasts().some((t) => t.includes('Nada tinha mudado')), 'avisa que não havia o que voltar');
+  assert.equal(store.users.u999.gold, biaGold2, 'a conta da portadora ficou como está');
+  assert.equal($('#obv-mark-chip').hidden, true, 'o selo sumiu');
+  console.log('✓ 1h: marca consumida sem nada mudar — o aviso diz que não havia o que voltar');
 
   // ---- sem o Relógio, a marca é cancelada (o que mudou fica) ----
   await logout();
@@ -3153,4 +3217,4 @@ if (!FORGE_CODE) {
   console.log('✓ guardar: com o Relógio guardado, quem tem o código do dono forja de novo');
 }
 
-console.log('✓ probe-v20 (v11.0.0 · etapas 1 a 7 + guardar o Relógio) passou');
+console.log('✓ probe-v20 (v11.0.1 · etapas 1 a 7 + guardar o Relógio + 1h) passou');
