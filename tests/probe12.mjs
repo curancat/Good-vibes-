@@ -1,5 +1,5 @@
 /* Probe 12 (v5.2.0): Livro do Artesão — o app das receitas.
-   Cobre: app na grade/índice, progresso, classificação das 49 receitas
+   Cobre: app na grade/índice, progresso, classificação das 50 receitas
    em 4 seções, regra de revelação (só o que foi forjado) e seed/migração. */
 import { readFileSync } from 'fs';
 import assert from 'assert';
@@ -22,7 +22,7 @@ assert.ok(css.includes('.tile-recipes'), 'tile do ícone estilizado');
 assert.ok(css.includes('.recipe-grid-mini'), 'grade mini das páginas catalogadas');
 console.log('✓ app: registrado na home, abre o livro e tem visual próprio');
 
-/* ---------- 2) As 49 receitas cabem exatamente numa das 4 seções ---------- */
+/* ---------- 2) As 50 receitas cabem exatamente numa das 4 seções ---------- */
 global.window = {};
 eval(readFileSync(`${root}/js/economy-data.js`, 'utf8'));
 eval(readFileSync(`${root}/js/oblivion-data.js`, 'utf8'));
@@ -32,9 +32,9 @@ const relics = E.RECIPES.filter((r) => E.ARENA_RELIC_BY_ID?.[r.out]);
 const cores = E.RECIPES.filter((r) => CORES.includes(r.out));
 const artifacts = E.RECIPES.filter((r) => E.ARTIFACT_BY_ID?.[r.out]);
 const refinery = E.RECIPES.filter((r) => !E.ARENA_RELIC_BY_ID?.[r.out] && !CORES.includes(r.out) && !E.ARTIFACT_BY_ID?.[r.out]);
-assert.deepStrictEqual([relics.length, cores.length, artifacts.length, refinery.length], [4, 2, 7, 36], '4 relíquias + 2 núcleos + 7 artefatos + 36 refinaria');
+assert.deepStrictEqual([relics.length, cores.length, artifacts.length, refinery.length], [4, 2, 7, 37], '4 relíquias + 2 núcleos + 7 artefatos + 37 refinaria');
 assert.strictEqual(relics.length + cores.length + artifacts.length + refinery.length, E.RECIPES.length, 'nenhuma receita fica de fora');
-console.log('✓ seções: 4 relíquias · 2 núcleos · 7 artefatos · 36 refinaria = 49');
+console.log('✓ seções: 4 relíquias · 2 núcleos · 7 artefatos · 37 refinaria = 50');
 
 /* ---------- 3) Regra de revelação existe e craftNow registra descoberta ---------- */
 assert.ok(js.includes('function knownRecipeSet()'), 'conjunto de receitas catalogadas');

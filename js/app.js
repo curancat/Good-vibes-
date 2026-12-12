@@ -32,7 +32,7 @@ const db = getFirestore(app);
    a energia do portador. As conversas (salas dm_*) ficam em current/dm/{sala}/
    messages/{id}, com um marcador em current/dm/{sala} para o portador achá-las. */
 const obvSegs = (ref) => (ref.path ? ref.path.split('/') : [...String(ref.col).split('/'), ref.id]);
-const obvJournalOff = (segs) => segs[0] === 'oblivion_impostor' || segs[0] === 'oblivion_impostor_log' || segs[0] === 'oblivion_impostor_keys' || segs[0] === 'oblivion_weapons';
+const obvJournalOff = (segs) => segs[0] === 'oblivion_impostor' || segs[0] === 'oblivion_impostor_log' || segs[0] === 'oblivion_impostor_keys' || segs[0] === 'oblivion_weapons' || segs[0] === 'oblivion_trails';
 const obvJournalOn = () => !!obvUI.impostor && obvUI.impostor.status === 'open';
 const obvNoteSegs = (segs) => (segs.length === 2 && segs[0].startsWith('dm_') ? ['dm', segs[0], 'messages', segs[1]] : segs);
 async function obvNote(segs, before) {
@@ -558,6 +558,7 @@ const APPS = [
     { id: 'market', label: 'Mercado', icon: '🛒', tile: 'tile-market' },
     { id: 'arena', label: 'Arena', icon: '', iconSvg: 'arena-swords', tile: 'tile-arena' },
     { id: 'oblivion', label: 'Relógio', icon: '⏱️', tile: 'tile-oblivion', weapon: true },   // só aparece para quem está no registro como portador
+    { id: 'clip', label: 'Presilha', icon: '🧷', tile: 'tile-clip', weapon: true },   // a segunda arma do Oblívio: só para quem está com ela
     { id: 'settings', label: 'Ajustes', icon: '⚙️', tile: 'tile-settings' },
 ];
 const DOCK_IDS = ['feed', 'chat', 'notifications', 'profile'];
@@ -576,7 +577,7 @@ function appIconHTML(appDef) {
 function renderHomeIcons() {
     const grid = $('#app-grid');
     const dock = $('#dock');
-    const apps = APPS.filter((a) => !a.weapon || obvIsHolder());
+    const apps = APPS.filter((a) => !a.weapon || (a.id === 'clip' ? clipIsHolder() : obvIsHolder()));
     if (grid) grid.innerHTML = apps.map(appIconHTML).join('');
     if (dock) dock.innerHTML = DOCK_IDS.map((id) => appIconHTML(APPS.find((a) => a.id === id))).join('');
     renderBadges();
@@ -591,6 +592,7 @@ function openApp(appId, pushHistory = true) {
     const target = document.getElementById(`app-${appId}`);
     if (!target) return;
     if (appId === 'oblivion' && !obvIsHolder()) { showToast('O Relógio de Bolso não está com você.', 'warn'); return; }
+    if (appId === 'clip' && !clipIsHolder()) { showToast('A Presilha não está com você.', 'warn'); return; }
 
     const replacing = Boolean($('.app-window.active'));
     closeAllAppWindows();
@@ -619,6 +621,7 @@ function openApp(appId, pushHistory = true) {
     if (appId === 'market') refreshMarket();
     if (appId === 'recipes') renderRecipeBook();
     if (appId === 'oblivion') renderOblivion();
+    if (appId === 'clip') renderClip();
     if (appId === 'work') renderBoard();
     if (appId === 'bank') refreshBank();
     const body = target.querySelector('.app-body');
@@ -1914,6 +1917,14 @@ const obvRegistryRef = () => doc(db, 'oblivion_weapons', OBV.WEAPON_ID);
 const obvIsHolder = () => !!OBV && !!currentUser && obvRegistry?.holder === currentUser.uid;
 /* O estado do Relógio no meu doc (só vale se eu for o portador). */
 const oblivionNow = () => (OBV && obvIsHolder() && economyState?.oblivion?.v === OBV.STATE_VERSION && economyState.oblivion.holder === currentUser.uid ? economyState.oblivion : null);
+/* ---------- Presilha 🧷 (v11.1): quem está com ela ----------
+   O registro de unicidade é oblivion_weapons/arma_presilha: holder = uid de quem está
+   com ela; holder = '' significa guardada (quem montar a receita na Mesa fica com ela). */
+let clipRegistry;                 // { holder, holderName, createdAt, frags, unlocked, lastTrail } | null (não existe) | undefined (ainda não li)
+const clipRegistryRef = () => doc(db, 'oblivion_weapons', OBV.CLIP_ID);
+const clipIsHolder = () => !!OBV && !!currentUser && !!clipRegistry && clipRegistry.holder === currentUser.uid;
+const clipState = () => (OBV && clipRegistry && typeof clipRegistry === 'object' ? OBV.clipNormalize(clipRegistry) : null);
+const clipBornMs = () => { const v = clipRegistry?.createdAt; return (v?.toMillis?.() ?? (typeof v === 'number' ? v : 0)) || 0; };
 const STARTER_GOLD = 250;
 const COLLECT_CAP_MINUTES = 12 * 60; // renda acumula no máximo 12h
 const STAMINA_MAX = 100;
@@ -2253,7 +2264,7 @@ function renderInventory() {
     const materialTypes = ECO.ALL_MATERIALS.filter((m) => !m.weapon).length;   // a Arma do Oblívio não entra na contagem de materiais
     if (grid) {
         grid.innerHTML = ownedEntries.length
-            ? ownedEntries.map((m) => `<div class="inv-cell${m.weapon ? ' inv-weapon' : ''}" title="${escapeHtml(m.name)}${m.weapon ? ' — Arma do Oblívio: item único, abre o app Relógio' : ''}"><span class="inv-emoji">${m.emoji}</span><span class="inv-name">${escapeHtml(m.name)}</span><span class="inv-qty">${m.weapon ? 'único' : `×${matQty(m.id)}`}</span></div>`).join('')
+            ? ownedEntries.map((m) => `<div class="inv-cell${m.weapon ? ' inv-weapon' : ''}" title="${escapeHtml(m.name)}${m.weapon ? (m.id === OBV?.CLIP_ID ? ' — Arma do Oblívio: item único, abre o app Presilha' : ' — Arma do Oblívio: item único, abre o app Relógio') : ''}"><span class="inv-emoji">${m.emoji}</span><span class="inv-name">${escapeHtml(m.name)}</span><span class="inv-qty">${m.weapon ? 'único' : `×${matQty(m.id)}`}</span></div>`).join('')
             : '<p class="inv-empty">Nada no baú ainda. Visite o Trabalho 💼 pra começar a juntar!</p>';
         const count = $('#inv-mat-count'); if (count) count.textContent = `${ownedEntries.filter((m) => !m.weapon).length}/${materialTypes} tipos`;
     }
@@ -2351,8 +2362,12 @@ function renderCraftArea() {
             const artifact = ECO.ARTIFACT_BY_ID?.[match.out];
             resultEl.innerHTML = `${out?.emoji || '📦'}${match.qty > 1 ? `<span class="cell-qty">×${match.qty}</span>` : ''}`;
             resultEl.classList.add('ready');
-            resultName.textContent = artifact ? `${out?.name} · +${artifact.passive} gold/min 🧿` : `${out?.name || match.out} (×${match.qty})`;
-            craftBtn.disabled = false;
+            const clipOut = !!OBV && match.out === OBV.CLIP_ID;
+            const clipWhy = clipOut ? clipCraftBlock() : '';
+            resultName.textContent = artifact ? `${out?.name} · +${artifact.passive} gold/min 🧿`
+                : clipOut ? `${out?.name || match.out} — existe uma só no mundo${clipWhy ? `: ${clipWhy}` : ''}`
+                : `${out?.name || match.out} (×${match.qty})`;
+            craftBtn.disabled = !!clipWhy;
         } else {
             resultEl.innerHTML = '<span class="craft-result-empty">?</span>';
             resultEl.classList.remove('ready');
@@ -2391,8 +2406,13 @@ async function craftNow() {
         showToast(`Você já tem a ${relicOut.name} ${relicOut.emoji} — essa forja não dá nada novo.`, 'info');
         return;
     }
-    const noConsume = Math.random() < buffValue('craft_refund');
-    const doubleYield = Math.random() < buffValue('craft_double');
+    const clipOut = !!OBV && match.out === OBV.CLIP_ID;   // Presilha: item único, quem manda é o registro
+    if (clipOut) {
+        const why = clipCraftBlock();
+        if (why) { showToast(`Não dá: ${why}.`, 'warn'); return; }
+    }
+    const noConsume = !clipOut && Math.random() < buffValue('craft_refund');
+    const doubleYield = !clipOut && Math.random() < buffValue('craft_double');
     const inv = { ...economyState.inv };
     if (!noConsume) {
         for (const id of craftGrid) {
@@ -2434,6 +2454,23 @@ async function craftNow() {
         await saveEconomy(withDiscovery({ inv, artifacts }, match.id));
         vibrate([12, 60, 12, 60, 18]);
         showToast(`🧿 ${artifact.emoji} ${artifact.name} ativado! +${artifact.passive} gold/min para sempre`, 'success', 4500);
+        return;
+    }
+    if (clipOut) {
+        const before = { ...economyState.inv };
+        await saveEconomy(withDiscovery({ inv }, match.id));   // os materiais saem do baú...
+        const claim = await clipClaim();                       // ...e só então ela é criada
+        if (!claim) {   // alguém chegou primeiro, ou as regras não deixam: os materiais voltam
+            await saveEconomy({ inv: before });
+            showToast('Não consegui criar a Presilha: ou outra pessoa acabou de ficar com ela, ou as regras novas (v6.7.0) ainda não foram publicadas no Console. Os materiais voltaram para o baú.', 'error', 8000);
+            renderCraftArea();
+            return;
+        }
+        addLedger('craft', claim.created ? 'Presilha criada na Mesa de Trabalho' : 'Presilha assumida na Mesa de Trabalho', 0);
+        vibrate([12, 60, 12, 60, 18]);
+        showToast(claim.created ? '🧷 Presilha criada! O app Presilha apareceu na tela inicial.' : '🧷 A Presilha estava guardada — agora está com você.', 'success', 6000);
+        await clipOnRegistry();
+        if (claim.created) await clipBirthTrails();
         return;
     }
     const craftedQty = match.qty * (doubleYield ? 2 : 1);
@@ -2496,7 +2533,7 @@ function recipeCardHTML(r, kind, isKnown) {
         const locked = (kind === 'relic' || kind === 'artifact' || kind === 'core');
         const hintSource = kind === 'relic' ? ECO.ARENA_RELIC_BY_ID?.[r.out]
             : kind === 'artifact' ? ECO.ARTIFACT_BY_ID?.[r.out]
-            : kind === 'core' ? ECO.MATERIAL_BY_ID?.[r.out] : null;
+            : ECO.MATERIAL_BY_ID?.[r.out] || null;   // a Presilha tem dica; os outros materiais não
         const hint = hintSource?.hint;
         const title = locked ? '???' : `${out?.emoji || ''} ${escapeHtml(out?.name || r.out)}`;
         const icon = locked ? '🕳️' : (out?.emoji || '📦');
@@ -2505,7 +2542,7 @@ function recipeCardHTML(r, kind, isKnown) {
     const meta = kind === 'artifact'
         ? `+${ECO.ARTIFACT_BY_ID?.[r.out]?.passive || 0} gold/min`
         : kind === 'relic' ? 'equipa na Árvore da carta'
-        : kind === 'core' ? 'moeda de Evolução ✦' : `rende ×${r.qty}`;
+        : kind === 'core' ? 'moeda de Evolução ✦' : (r.out === OBV?.CLIP_ID ? 'existe uma só no mundo' : `rende ×${r.qty}`);
     return `<div class="recipe-card known"><span class="recipe-emoji">${out?.emoji || '📦'}</span><div class="recipe-info"><span class="recipe-name">${escapeHtml(out?.name || r.out)}</span><span class="recipe-hint">${escapeHtml(meta)}</span><div class="recipe-inputs">${recipeInputsHTML(r)}</div></div><div class="recipe-side">${recipeGridMiniHTML(r)}<span class="recipe-state ok">✓ catalogada</span></div></div>`;
 }
 
@@ -3956,6 +3993,7 @@ async function sendGift(toUid, toName) {
                 const have = d.inv && typeof d.inv === 'object' ? (d.inv[materialId] || 0) : 0;
                 if (!materialId) throw new Error('Escolha um material (ou seu baú está vazio).');
                 if (OBV && materialId === OBV.WEAPON_ID) throw new Error('O Relógio de Bolso só pode ser entregue pelo app Relógio (Presentear).');
+                if (OBV && materialId === OBV.CLIP_ID) throw new Error('A Presilha só pode ser entregue pelo app Presilha (Presentear).');
                 if (!Number.isFinite(qty) || qty < 1) throw new Error('Quantidade inválida.');
                 if (have < qty) throw new Error(`Você só tem ${have}× esse material.`);
                 const inv = { ...(d.inv || {}) };
@@ -4015,10 +4053,10 @@ async function claimGifts() {
                             g.type === 'job' ? `Freela pago por ${g.fromName || 'alguém'}`
                                 : g.type === 'market' ? `Venda no Mercado para ${g.fromName || 'alguém'}`
                                     : `Presente de ${g.fromName || 'alguém'}`, gold);
-                    } else if (g.materialId && !(OBV && g.materialId === OBV.WEAPON_ID && !obvIsHolder())) {
+                    } else if (g.materialId && !(OBV && OBV.isUnique(g.materialId) && !(g.materialId === OBV.WEAPON_ID ? obvIsHolder() : clipIsHolder()))) {
                         const inv = { ...(u.inv || {}) };
                         const qty = Number(g.materialQty || 1);
-                        if (OBV && g.materialId === OBV.WEAPON_ID) inv[g.materialId] = 1;   // o Relógio é único: nunca soma
+                        if (OBV && OBV.isUnique(g.materialId)) inv[g.materialId] = 1;   // as armas do Oblívio são únicas: nunca somam
                         else inv[g.materialId] = (inv[g.materialId] || 0) + qty;
                         patch.inv = inv;
                         const m = ECO.MATERIAL_BY_ID[g.materialId];
@@ -4661,6 +4699,7 @@ async function publishMarketListing() {
     const priceEach = Math.floor(Number($('#market-price')?.value) || 0);
     if (!item) { showToast('Escolha um item pra anunciar 🎒', 'warn'); return; }
     if (OBV && id === OBV.WEAPON_ID) { showToast('O Relógio de Bolso não pode ser anunciado no Mercado. Use o app Relógio → Presentear.', 'warn'); return; }
+    if (OBV && id === OBV.CLIP_ID) { showToast('A Presilha não pode ser anunciada no Mercado. Use o app Presilha → Presentear.', 'warn'); return; }
     if (qty < 1) { showToast('Quantidade mínima: 1', 'warn'); return; }
     if (priceEach < 1) { showToast('Preço mínimo: 1 gold por unidade 🪙', 'warn'); return; }
     const have = matQty(id);
@@ -7723,6 +7762,8 @@ onAuthStateChanged(auth, (user) => {
         obvUnwatchInbox();
         if (obvRegistryUnsub) { obvRegistryUnsub(); obvRegistryUnsub = null; }
         obvRegistry = undefined;
+        clipUnwatch();
+        clipRegistry = undefined;
         economyState = null;
         relock();
     }
@@ -7745,7 +7786,7 @@ setInterval(tickClock, 1000);
 /* ================= ATUALIZAÇÃO DO APP (NOVA VERSÃO) ================= */
 // ATENÇÃO: subir junto com version.json/sw.js em CADA release — se ficar pra
 // trás, o app acha que há atualização pra sempre e o aviso não some.
-const APP_VERSION = '11.0.1';
+const APP_VERSION = '11.1.0';
 const appVersionEl = $('#app-version');
 if (appVersionEl) appVersionEl.textContent = `Good Vibes 🌊 · O Refúgio · v${APP_VERSION}`;
 let swRegistration = null;
@@ -8061,11 +8102,17 @@ function oblivionBootstrap() {
         obvWatchInbox();
         obvWatchPause();
         obvWatchRegistry();
+        clipWatchRegistry();
         if (obvRegistry === undefined) {   // primeira leitura agora (o resto chega pelo ouvinte)
             try { const snap = await getDoc(obvRegistryRef()); obvRegistry = snap.exists() ? (snap.data() || {}) : null; }
             catch (err) { console.warn('Relógio: registro indisponível', err?.message); obvRegistry = undefined; }
         }
+        if (clipRegistry === undefined) {   // primeira leitura agora (o resto chega pelo ouvinte)
+            try { const snap = await getDoc(clipRegistryRef()); if (clipRegistry === undefined) clipRegistry = snap.exists() ? (snap.data() || {}) : null; }
+            catch (err) { console.warn('Presilha: registro indisponível', err?.message); }
+        }
         await obvOnRegistry();
+        await clipOnRegistry();
         startOblivionTick();
     });
 }
@@ -8123,6 +8170,7 @@ document.addEventListener('visibilitychange', () => {
 /* Entrega o Relógio: o registro muda de mãos na mesma transação do presente. */
 async function oblivionGiftTo(uid, name) {
     if (!obvIsHolder() || !oblivionNow() || !uid || uid === currentUser.uid) return;
+    if (clipRegistry?.holder === uid) { showToast('Quem está com a Presilha não pode receber o Relógio.', 'warn'); return; }
     const ok = await gvConfirm({ emoji: '⏱️', title: 'Entregar o Relógio?', message: `${name} vai receber o Relógio de Bolso. Você perde o aplicativo e os poderes. A idade e a energia não vão junto: ${name} começa aos ${OBV.AGE_START} anos.`, okLabel: 'Entregar' });
     if (!ok) return;
     await obvCleanupPowers();   // encerra os olhos e desfaz os espaços antes de entregar
@@ -8177,6 +8225,7 @@ async function oblivionForge() {
     const say = (t) => { const el = $('#oblivion-forge-msg'); if (el) el.textContent = t; };
     if (!currentUser || !economyState) return;
     if (!OBV) { say('O arquivo do Relógio não carregou. Atualize a página e tente de novo.'); return; }
+    if (clipIsHolder()) { say('Quem está com a Presilha não pode forjar o Relógio: quem tem uma arma do Oblívio não tem a outra.'); return; }
     const code = OBV.normForgeCode($('#oblivion-code')?.value || '');
     if (!code) { say('Digite o código do dono.'); return; }
     say('Conferindo…');
@@ -8271,7 +8320,7 @@ async function obvDoOlhos(sel) {
         data.rooms = snap.docs.map((d) => d.id);
     } catch (err) { console.warn('Relógio: não consegui listar as conversas da pessoa', err?.message); }
     await obvSetDoc(obvEyesRef(target), data);
-    return { ok: true, text: `👁️ Olhos em você: por 2 h você${c ? ` e ${c.name}` : ''} vê tudo de ${t.name}.` };
+    return { ok: true, text: `👁️ Olhos em você: por 2 h você${c ? ` e ${c.name}` : ''} vê tudo de ${t.name}.`, trail: { col: 'oblivion_eyes', id: target, untilMs: data.untilMs } };
 }
 async function obvEyesEnd(target) {
     if (!target || !(obvUI.eyes || []).some((e) => e.target === target)) return;   // quem abriu o olhar: o portador ou quem tem a 2h emprestada
@@ -8390,7 +8439,7 @@ async function obvDoPirataria(sel) {
     });
     await reloadEconomyFromServer();
     const names = check.items.map((it) => `${ECO?.MATERIAL_BY_ID?.[it.id]?.name || it.id} ×${it.qty}`).join(', ');
-    return { ok: true, text: `🏴‍☠️ Copiado do baú de ${t.name}: ${names}.` };
+    return { ok: true, text: `🏴‍☠️ Copiado do baú de ${t.name}: ${names}.`, trail: { col: 'users', id: target, instant: true } };
 }
 
 /* ---------- 11h: Comunicação ---------- */
@@ -8417,7 +8466,7 @@ async function obvDoComunicacao(sel) {
     const entry = { id, target, targetName: t.name };
     obvUI.myChannels = [...(obvUI.myChannels || []), entry];
     if (obvAppOpen()) renderOblivionPanels();
-    return { ok: true, text: `💬 Espaço reservado aberto com ${t.name}.` };
+    return { ok: true, text: `💬 Espaço reservado aberto com ${t.name}.`, trail: { col: 'oblivion_channels', id, untilMs: null } };
 }
 async function obvSyncMyChannels() {
     const keys = (obvUI.keys || []).map((k) => k.id);
@@ -8492,7 +8541,7 @@ async function obvChanWipe(id) {
     await obvDeleteDoc(doc(db, 'oblivion_channel_keys', id));
 }
 async function obvChanEnd(id) {
-    if (!obvIsHolder() || !(obvUI.keys || []).some((k) => k.id === id)) return;
+    if (!(obvIsHolder() || clipIsHolder()) || !(obvUI.keys || []).some((k) => k.id === id)) return;
     const ok = await gvConfirm({ emoji: '💬', title: 'Desfazer o espaço?', message: 'As mensagens são apagadas para você e para a outra pessoa. Não dá para recuperar.', okLabel: 'Desfazer e apagar' });
     if (!ok) return;
     obvUI.chanEnding = id;
@@ -8648,7 +8697,7 @@ async function obvDoTeletransporte(sel) {
     if (!parts.length) return { ok: false, text: firstErr ? (firestorePermissionMsg(firstErr) || 'Não consegui mover nada.') : 'Não havia nada para mover.' };
     const destName = dest === currentUser.uid ? 'você' : (String((destSnap.data() || {}).name || '') || 'outra conta');
     const tail = stayed ? ` ${stayed} mensagem${stayed > 1 ? 'ns' : ''} privada${stayed > 1 ? 's' : ''} ficou${stayed > 1 ? 'ram' : ''} onde estava.` : '';
-    return { ok: true, text: `🌀 Teletransporte de ${o.name} para ${destName}: ${parts.join(', ')}.${tail}` };
+    return { ok: true, text: `🌀 Teletransporte de ${o.name} para ${destName}: ${parts.join(', ')}.${tail}`, trail: { col: 'users', id: origin, instant: true } };
 }
 
 /* ---------- 5h: Pausa ---------- */
@@ -8659,12 +8708,13 @@ const obvFmtClock = (ms) => { const s = Math.max(0, Math.ceil(ms / 1000)); retur
 let obvPauseUnsub = null;
 async function obvDoPausa() {
     if (obvPauseLive(obvUI.pause)) return { ok: false, text: 'A pausa já está valendo.' };
-    if (await obvReplicaAnnul(obvRegistry?.holder || '', 5)) return { ok: false, text: obvAnnulText(5) };   // a Pausa também pegaria o portador
+    const victim = obvIsHolder() ? currentUser.uid : (obvRegistry?.holder || '');   // a Pausa também pegaria quem está com o Relógio
+    if (await obvReplicaAnnul(victim, 5)) return { ok: false, text: obvAnnulText(5) };
     const now = Date.now();
     const data = { holder: currentUser.uid, holderName: currentUserProfile?.name || '', startedAt: now, untilMs: now + OBV.PAUSE_MS };
     await obvSetDoc(obvPauseRef(), data);
     obvUI.pause = data;
-    return { ok: true, text: '⏸️ Pausa: por 5 min o app congela para todo mundo, menos para você. Transfira pelo painel.' };
+    return { ok: true, text: '⏸️ Pausa: por 5 min o app congela para todo mundo, menos para você. Transfira pelo painel.', trail: { col: 'oblivion_pause', id: 'current', untilMs: data.untilMs } };
 }
 /* Todo mundo escuta a pausa: quem não é o portador congela na hora. */
 function obvWatchPause() {
@@ -8760,7 +8810,7 @@ let obvPzFrom = '';
 const obvPzSay = (t, ok = false) => { const el = $('#obv-pz-msg'); if (el) { el.textContent = t; el.hidden = !t; el.className = ok ? 'obv-pop-note' : 'obv-pop-warn'; } };
 async function obvPauseOpen() {
     const p = obvUI.pause;
-    if (!obvIsHolder() || !obvPauseLive(p) || p.holder !== currentUser.uid) { showToast('A pausa já acabou.', 'info'); return; }
+    if (!obvPauseLive(p) || p.holder !== currentUser?.uid) { showToast('A pausa já acabou.', 'info'); return; }
     await oblivionLoadUsers(true);
     const opts = [{ uid: currentUser.uid, name: 'Eu' }, ...(obvUI.users || [])];
     const fill = (id, cur) => { const el = $(id); if (el) el.innerHTML = opts.map((u) => `<option value="${escapeHtml(u.uid)}"${u.uid === cur ? ' selected' : ''}>${escapeHtml(u.name)}</option>`).join(''); };
@@ -8794,7 +8844,8 @@ async function obvPauseLoadFrom() {
 }
 async function obvPauseTransfer() {
     const p = obvUI.pause;
-    if (!obvIsHolder() || !obvPauseLive(p) || p.holder !== currentUser.uid) { showToast('A pausa já acabou.', 'info'); return; }
+    if (!obvPauseLive(p) || p.holder !== currentUser?.uid) { showToast('A pausa já acabou.', 'info'); return; }
+    if (clipIsHolder() && !OBV.clipUnlocked(clipState(), 8)) { obvPzSay('A Presilha só transfere durante a pausa se a 8h (Teletransporte) estiver liberada.'); return; }
     const from = $('#obv-pz-from')?.value || '';
     const to = $('#obv-pz-to')?.value || '';
     const gold = Math.floor(Number($('#obv-pz-gold')?.value) || 0);
@@ -8817,7 +8868,7 @@ const obvMachineRef = (uid = currentUser?.uid) => doc(db, 'oblivion_machines', u
 const obvMachineLive = (m, now = Date.now()) => !!m && obvMs(m.untilMs) > now;
 const obvMachinesOf = (d = obvUI.machines) => (Array.isArray(d?.machines) ? d.machines : []).filter((m) => m && Array.isArray(m.steps));
 const obvMachinesLive = (now = Date.now()) => obvMachinesOf().filter((m) => obvMachineLive(m, now));
-const obvMachineHasHour = () => obvIsHolder() || obvUI.myMark?.hour === 9;
+const obvMachineHasHour = () => obvIsHolder() || obvUI.myMark?.hour === 9 || (clipIsHolder() && OBV.clipUnlocked(clipState(), 9));
 const obvMachineEveryMin = (m) => Math.max(1, Math.round((Number(m?.everyMs) || 0) / 60000));
 const obvMachineEveryMs = (m) => Math.max(OBV.MACHINE_MIN_EVERY_MS, Number(m?.everyMs) || OBV.MACHINE_MIN_EVERY_MS);
 const OBV_MACHINE_ACTIONS = {
@@ -8969,7 +9020,7 @@ async function obvDoMecanismo(sel) {
     obvUI.machines = data;
     obvUI.mcDraft = null;
     const n = steps.length;
-    return { ok: true, text: `⚙️ Máquina montada: ${n} ${n === 1 ? 'ação' : 'ações'} a cada ${Math.round(everyMs / 60000)} min, por 6 h. Os itens continuam nos baús.` };
+    return { ok: true, text: `⚙️ Máquina montada: ${n} ${n === 1 ? 'ação' : 'ações'} a cada ${Math.round(everyMs / 60000)} min, por 6 h. Os itens continuam nos baús.`, trail: { col: 'oblivion_machines', id: currentUser.uid, untilMs: data.untilMs } };
 }
 /* Os baús de quem emprestou, como estão agora (o meu vem da memória). */
 async function obvMachineLenders(steps) {
@@ -9179,7 +9230,7 @@ async function obvDoRepassar(sel) {
     const now = Date.now();
     const data = { target, targetName: t.name, holder: currentUser.uid, holderName: currentUserProfile?.name || '', hour, energy: OBV.ENERGY_MAX, energyAt: now, createdAt: serverTimestamp() };
     await obvSetDoc(obvMarkRef(target), data);
-    return { ok: true, text: `🤝 ${t.name} recebeu a ${hour}h (${OBV.MECHANISM_BY_HOUR[hour].name}), com ${OBV.ENERGY_MAX} de energia própria.` };
+    return { ok: true, text: `🤝 ${t.name} recebeu a ${hour}h (${OBV.MECHANISM_BY_HOUR[hour].name}), com ${OBV.ENERGY_MAX} de energia própria.`, trail: { col: 'oblivion_marks', id: target, untilMs: null } };
 }
 async function obvMarkEnd(target) {
     if (!obvIsHolder() || !(obvUI.marks || []).some((m) => m.target === target)) return;
@@ -9239,11 +9290,11 @@ async function obvDoReplica(sel, s, source = 'holder') {
     if (obvReplicaLive(obvUI.replica)) return { ok: false, text: 'A Réplica já está valendo.' };
     const now = Date.now();
     const ref = obvReplicaRef(currentUser.uid);
-    const base = { holder: currentUser.uid, holderName: currentUserProfile?.name || '', untilMs: now + OBV.REPLICA_MS, viaMark: source !== 'holder' };
+    const base = { holder: currentUser.uid, holderName: currentUserProfile?.name || '', untilMs: now + OBV.REPLICA_MS, viaMark: source === 'mark' };
     const snap = await getDoc(ref);   // a cópia guardada (se houver) fica; só a validade é renovada
     if (snap.exists()) await obvUpdateDoc(ref, base); else await obvSetDoc(ref, { ...base, copy: null });
     obvUI.replica = { ...(snap.exists() ? (snap.data() || {}) : { copy: null }), ...base };
-    return { ok: true, text: '🛡️ Réplica: por 1 h, o último poder usado contra você é anulado e fica guardado para um uso grátis.' };
+    return { ok: true, text: '🛡️ Réplica: por 1 h, o último poder usado contra você é anulado e fica guardado para um uso grátis.', trail: { col: 'oblivion_replica', id: currentUser.uid, untilMs: base.untilMs } };
 }
 /* ---------- 4h: Chantagem ---------- */
 /* A pessoa lê o ultimato (preço e prazo) sem nunca ver quem mandou: quem
@@ -9283,7 +9334,7 @@ async function obvDoChantagem(sel) {
         if (!cur) { try { await obvDeleteDoc(obvBlackmailKeyRef(target)); } catch { /* segue */ } }   // não existed nada: desfaz a chave também
         throw err;
     }
-    return { ok: true, text: `🕵️ Ultimato enviado a ${t.name}: ${fmtGold(plan.price)} até ${obvFmtTime(plan.untilMs)}. Se não pagar, tudo dela será publicado no feed.` };
+    return { ok: true, text: `🕵️ Ultimato enviado a ${t.name}: ${fmtGold(plan.price)} até ${obvFmtTime(plan.untilMs)}. Se não pagar, tudo dela será publicado no feed.`, trail: { col: 'oblivion_blackmail', id: target, untilMs: plan.untilMs } };
 }
 /* A pessoa paga: o gold sai na hora e fica guardado; ela não descobre quem mandou. */
 async function obvBlackmailPay() {
@@ -9486,7 +9537,7 @@ async function obvDoImpostor(sel) {
         try { await setDoc(obvImpostorRef(), { id, target, targetName: t.name, openedAt: Date.now(), status: 'open', as: null }); }
         catch (err) { try { await deleteDoc(obvImpostorKeyRef()); } catch { /* fica para a próxima */ } throw err; }
     } catch (err) { return { ok: false, text: err?.message || 'Não consegui abrir a marca temporal.' }; }
-    return { ok: true, text: `⏱️ Marca temporal aberta em ${t.name}. Tudo o que mudar até você consumir a marca volta ao que era. Até lá, você também pode se passar por outra pessoa.` };
+    return { ok: true, text: `⏱️ Marca temporal aberta em ${t.name}. Tudo o que mudar até você consumir a marca volta ao que era. Até lá, você também pode se passar por outra pessoa.`, trail: { col: 'oblivion_impostor', id: 'current', untilMs: null } };
 }
 /* A pessoa marcada escolhe de quem se passar (nome e foto) enquanto a marca existe. */
 async function obvImpostorSetAs(uid) {
@@ -9606,12 +9657,12 @@ async function obvImpostorClear() {
     obvRenderMarkChip();
 }
 /* O portador consome a marca: o app inteiro volta ao momento em que ela foi aberta. */
-async function obvImpostorConsume() {
-    const m = obvImpostorMine();
-    if (!m) return;
-    if (m.status === 'open') {
+async function obvImpostorConsume(force = false, ask = true) {
+    const m = force ? obvUI.impostor : obvImpostorMine();   // force: a Presilha desfaz a marca de qualquer um
+    if (!m) return false;
+    if (m.status === 'open' && ask) {
         const ok = await gvConfirm({ emoji: '⏱️', title: 'Consumir a marca temporal?', message: `O app inteiro volta ao que era quando a marca foi aberta em ${m.targetName || 'alguém'} — inclusive o que outras pessoas fizeram. Não tem volta.`, okLabel: 'Consumir a marca' });
-        if (!ok) return;
+        if (!ok) return false;
     }
     showToast('⏱️ Voltando no tempo…', 'info', 4000);
     try {
@@ -9622,12 +9673,13 @@ async function obvImpostorConsume() {
         }
         const late = !(mark.closingAt > Date.now());   // o prazo de voltar terminou
         const back = late ? { failed: 0, done: 0 } : await obvImpostorRollback(mark.id);
-        if (back.failed) { showToast(`Voltou quase tudo, mas faltaram ${back.failed} documentos. Toque em Retomar para tentar de novo.`, 'warn', 8000); return; }
+        if (back.failed) { showToast(`Voltou quase tudo, mas faltaram ${back.failed} documentos. Toque em Retomar para tentar de novo.`, 'warn', 8000); return false; }
         await obvImpostorClear();
         await reloadEconomyFromServer();   // a conta pode ter voltado: o que o app tem em memória também precisa voltar
         const what = back.done ? `Voltaram ${back.done} ${back.done === 1 ? 'documento' : 'documentos'} ao que eram.` : 'Nada tinha mudado nesse intervalo, então não havia o que voltar.';
         showToast(late ? '⏱️ O prazo para voltar terminou: o que não tinha voltado fica como está.' : `⏱️ A marca foi consumida. ${what}`, 'success', 7000);
-    } catch (err) { showToast(err?.message || 'Não consegui consumir a marca. Tente de novo.', 'error'); }
+        return true;
+    } catch (err) { showToast(err?.message || 'Não consegui consumir a marca. Tente de novo.', 'error'); return false; }
 }
 
 /* ---------- 6h: Ilusão ---------- */
@@ -9656,7 +9708,7 @@ async function obvDoIlusao(sel) {
         try { await obvDeleteDoc(obvIllusionPrivRef(target)); } catch { /* segue */ }
         throw err;
     }
-    return { ok: true, text: `🪄 Ilusão montada para ${t.name}: todos veem "${d.name}". Dura até você desfazer ou até ela tentar usar algo da ilusão.` };
+    return { ok: true, text: `🪄 Ilusão montada para ${t.name}: todos veem "${d.name}". Dura até você desfazer ou até ela tentar usar algo da ilusão.`, trail: { col: 'oblivion_illusion', id: target, untilMs: null } };
 }
 async function obvIllusionWipe(target) {
     await obvDeleteDoc(obvIllusionRef(target));
@@ -9741,7 +9793,7 @@ async function obvCleanupPowers() {
         const keys = await getDocs(query(collection(db, 'oblivion_channel_keys'), where('holder', '==', currentUser.uid)));
         for (const k of keys.docs) await obvChanWipe(k.id);
     } catch (err) { console.warn('Relógio: não consegui desfazer os espaços', err?.message); }
-    try { if (obvIsHolder()) await obvDeleteDoc(obvPauseRef()); } catch (err) { console.warn('Relógio: não consegui encerrar a pausa', err?.message); }
+    try { if (obvUI.pause && obvUI.pause.holder === currentUser.uid) await obvDeleteDoc(obvPauseRef()); } catch (err) { console.warn('Relógio: não consegui encerrar a pausa', err?.message); }
     try {
         const marks = await getDocs(query(collection(db, 'oblivion_marks'), where('holder', '==', currentUser.uid)));
         for (const d of marks.docs) {
@@ -9901,6 +9953,7 @@ function obvRenderInbox() {
 async function oblivionUse(hour, sel = {}, source = 'holder') {
     const mech = OBV?.MECHANISM_BY_HOUR[hour];
     if (!mech) return;
+    if (source === 'clip') { await clipUse(hour, sel); return; }
     let s = oblivionNow();
     const viaMark = source === 'mark' || (!s && !!obvUI.myMark);   // a cópia guardada por quem usou a Réplica emprestada
     if (source === 'mark') {
@@ -9925,6 +9978,7 @@ async function oblivionUse(hour, sel = {}, source = 'holder') {
     if (!res || res.ok === false) { if (res?.text) showToast(res.text, 'warn'); return; }
     if (mech.cost > 0 && !free && !OBV.spend(s, hour, Date.now())) { showToast('Faltou energia na hora de gastar.', 'warn'); return; }
     if (viaMark) await obvMarkSave(obvUI.myMark, s); else await oblivionSave(s);
+    if (!free && res.trail) await obvWriteTrail(hour, res.trail);   // a magia que acabou de acontecer deixa um rastro para a Presilha
     if (free) { try { await obvUpdateDoc(obvReplicaRef(currentUser.uid), { copy: null }); } catch (err) { console.warn('Relógio: não consegui gastar a cópia', err?.message); } }
     closeModal('oblivion-popup');
     if (res.text) showToast(res.text, 'success', 5000);
@@ -9992,7 +10046,8 @@ function startOblivionTick() {
 async function oblivionTickOnce() {
     if (!OBV || !currentUser || document.visibilityState !== 'visible') return;   // app fechado: o tempo congela
     void obvBlackmailSweep();   // 4h: o prazo passou sem pagamento? (vale para qualquer conta, não só para o portador)
-    void obvMachineTick();   // 9h: as máquinas de quem tem a 9h (o portador ou quem a recebeu emprestada) trabalham com o app aberto
+    void obvMachineTick();   // 9h: as máquinas de quem tem a 9h (o portador, quem a recebeu emprestada ou a Presilha) trabalham com o app aberto
+    clipTickOnce();   // Presilha: redesenha o app quando algo muda
     const s = oblivionNow();
     if (!s) return;
     const now = Date.now();
@@ -10104,6 +10159,7 @@ function renderOblivionPanels() {
 /* ---------- aviso (popup) da hora escolhida ---------- */
 function obvCostLine(hour, source = 'holder') {
     const m = OBV.MECHANISM_BY_HOUR[hour];
+    if (source === 'clip') return `Gasta 1 fragmento da ${hour}h · você tem ${OBV.clipFrags(clipState(), hour)}`;
     if (source === 'copy') return 'Grátis — é a cópia guardada';
     if (source === 'mark') {
         const have = obvUI.myMark ? OBV.energyNow(obvMarkState(obvUI.myMark)).energy : 0;
@@ -10276,6 +10332,7 @@ async function openOblivionPopup(hour, source = 'holder') {
     if (source === 'mark' && obvUI.myMark?.hour !== hour) { showToast('Esse poder não está mais com você.', 'info'); return; }
     if (source === 'copy' && obvUI.replica?.copy?.hour !== hour) { showToast('A cópia não está mais guardada.', 'info'); return; }
     if (source === 'holder' && !oblivionNow()) return;
+    if (source === 'clip' && !OBV.clipCanUse(clipState(), hour)) { showToast('Essa hora ainda não está liberada na Presilha (ou você não tem fragmento).', 'warn'); return; }
     obvUI.popupHour = hour;
     obvUI.popupSource = source;
     obvUI.popTarget = obvUI.lastTarget[hour] || '';
@@ -10284,7 +10341,7 @@ async function openOblivionPopup(hour, source = 'holder') {
     if (hour === 9) { obvUI.mcDraft = null; await oblivionLoadUsers(true); }   // 9h: os baús de todo mundo, como estão agora
     await oblivionLoadUsers();
     const title = $('#obv-pop-title');
-    if (title) title.textContent = `${hour}h — ${mech.name}${source === 'mark' ? ' (emprestada)' : (source === 'copy' ? ' (cópia grátis)' : '')}`;
+    if (title) title.textContent = `${hour}h — ${mech.name}${source === 'mark' ? ' (emprestada)' : (source === 'copy' ? ' (cópia grátis)' : (source === 'clip' ? ' (Presilha)' : ''))}`;
     const text = $('#obv-pop-text');
     if (text) text.textContent = mech.text;
     await obvRenderOptions(hour);
@@ -10336,3 +10393,481 @@ $('#obv-pop-ok')?.addEventListener('click', () => {
     void oblivionUse(hour, sel, obvUI.popupSource);
 });
 $('#oblivion-forge-btn')?.addEventListener('click', () => { void oblivionForge(); });
+
+/* =====================================================================
+   PRESILHA 🧷 (v11.1) — a segunda arma do Oblívio
+   Existe uma só no mundo. Não tem energia nem idade: cada hora liberada é
+   usada como se você fosse o portador do Relógio (ou é desfeita), e cada
+   uso gasta 1 fragmento da hora. Os fragmentos vêm do rastro que a magia
+   deixa (oblivion_trails) — e a magia que já estava ativa quando ela
+   nasceu vale mais, quanto mais velha. Quem tem uma arma do Oblívio não
+   tem a outra. O registro de unicidade é oblivion_weapons/arma_presilha
+   (regras v6.7.0): holder = quem está com ela; '' = guardada.
+   ===================================================================== */
+const clipAppOpen = () => $('#app-clip')?.classList.contains('active') === true;
+const clipFreshWorld = () => ({ trails: [], eyes: [], marks: [], blackmails: [], illusions: [], machines: [], replicas: [], channels: [] });
+const clipUI = { world: clipFreshWorld(), sig: '', collecting: '' };
+let clipRegistryUnsub = null;
+let clipWorldUnsubs = [];
+const clipName = (uid) => (uid === currentUser?.uid ? 'você' : ((obvUI.users || []).find((u) => u.uid === uid)?.name || 'alguém'));
+
+/* ---------- o registro: quem está com ela ---------- */
+function clipWatchRegistry() {
+    if (clipRegistryUnsub || !currentUser || !OBV) return;
+    try {
+        clipRegistryUnsub = onSnapshot(clipRegistryRef(), (snap) => {
+            clipRegistry = snap.exists() ? (snap.data() || {}) : null;
+            void oblivionLock(clipOnRegistry);
+        }, (err) => {
+            console.warn('Presilha: registro indisponível', err?.message);
+            clipRegistry = undefined;
+            clipUnwatchWorld();
+            renderHomeIcons();
+        });
+    } catch (err) { console.warn('Presilha: registro indisponível', err?.message); }
+}
+/* O registro mudou (ou chegou a primeira leitura): abre ou fecha o app. */
+async function clipOnRegistry() {
+    renderHomeIcons();
+    if (!currentUser || !economyState) return;
+    if (clipIsHolder()) {
+        if (economyState.inv?.[OBV.CLIP_ID] !== 1) {
+            try { await saveEconomy({ inv: { ...(economyState.inv || {}), [OBV.CLIP_ID]: 1 } }); }   // o item acompanha o registro
+            catch (err) { console.warn('Presilha: não consegui guardar o item no baú', err?.message); }
+        }
+        clipWatchWorld();
+        if (clipAppOpen()) renderClip();
+    } else {
+        clipUnwatchWorld();
+        if (clipAppOpen()) closeApp();
+        const root = $('#clip-root');
+        if (root) root.innerHTML = '';
+        // O registro é a verdade: quem não está com ela não fica com o item no baú.
+        if (clipRegistry !== undefined && economyState.inv?.[OBV.CLIP_ID]) {
+            const inv = { ...economyState.inv };
+            delete inv[OBV.CLIP_ID];
+            try { await saveEconomy({ inv }); } catch (err) { console.warn('Presilha: não consegui tirar o item do baú', err?.message); }
+        }
+    }
+}
+function clipUnwatch() {
+    if (clipRegistryUnsub) { try { clipRegistryUnsub(); } catch { /* segue */ } clipRegistryUnsub = null; }
+    clipUnwatchWorld();
+    clipUI.sig = '';
+    clipUI.collecting = '';
+}
+/* Quem está com a Presilha enxerga a magia do mundo inteiro (é o que ela desfaz) e os rastros. */
+function clipWatchWorld() {
+    if (clipWorldUnsubs.length || !currentUser || !OBV) return;
+    const quiet = (what) => (err) => { console.info(`Presilha: ${what} indisponível (regras v6.7.0 publicadas?)`, err?.message || ''); };
+    const watch = (col, key, what) => {
+        try {
+            clipWorldUnsubs.push(onSnapshot(collection(db, col), (s) => { clipUI.world[key] = s.docs.map((d) => ({ id: d.id, ...(d.data() || {}) })); clipRenderSoon(); }, quiet(what)));
+        } catch (err) { quiet(what)(err); }
+    };
+    watch('oblivion_trails', 'trails', 'rastros');
+    watch('oblivion_eyes', 'eyes', 'olhos');
+    watch('oblivion_marks', 'marks', 'marcas');
+    watch('oblivion_blackmail', 'blackmails', 'ultimatos');
+    watch('oblivion_illusion', 'illusions', 'ilusões');
+    watch('oblivion_machines', 'machines', 'máquinas');
+    watch('oblivion_replica', 'replicas', 'réplicas');
+    watch('oblivion_channels', 'channels', 'espaços');
+}
+function clipUnwatchWorld() {
+    clipWorldUnsubs.forEach((u) => { try { u(); } catch { /* segue */ } });
+    clipWorldUnsubs = [];
+    clipUI.world = clipFreshWorld();
+}
+function clipRenderSoon() { clipUI.sig = ''; clipTickOnce(); }
+/* Uma vez por segundo, com o app aberto: redesenha só se algo mudou. */
+function clipTickOnce() {
+    // O item acompanha o registro: se o baú ficou sem ele (a conta voltou no tempo, ou a Pausa congelou a escrita), repõe.
+    if (clipIsHolder() && economyState && economyState.inv?.[OBV.CLIP_ID] !== 1 && !obvIsFrozen() && Date.now() >= (clipUI.itemRetryAt || 0)) {
+        clipUI.itemRetryAt = Date.now() + 10000;
+        void clipOnRegistry();
+    }
+    if (!clipAppOpen()) return;
+    const sig = clipSig();
+    if (sig === clipUI.sig) return;
+    clipUI.sig = sig;
+    renderClipPanels();
+}
+const clipSig = () => {
+    const c = clipState();
+    if (!c || !clipIsHolder()) return 'none';
+    const w = clipUI.world;
+    return JSON.stringify([c.frags, c.unlocked, c.lastTrail, w.trails.map((t) => `${t.id}:${t.collectedBy || ''}`), w.eyes.length, w.marks.length, w.blackmails.length, w.illusions.length, w.machines.length, w.replicas.length, w.channels.length, obvUI.pause?.untilMs || 0, obvUI.impostor?.id || '', obvUI.impostor?.status || '', obvIsFrozen(), clipUI.collecting]);
+};
+
+/* ---------- Mesa de Trabalho: criar (ou assumir) a Presilha ---------- */
+/* Por que não dá para criar agora ('' = pode). */
+function clipCraftBlock() {
+    if (!OBV || !currentUser || !economyState) return 'o app ainda não carregou';
+    if (obvIsHolder()) return 'quem está com o Relógio de Bolso não pode criar a Presilha (quem tem uma arma do Oblívio não tem a outra)';
+    if (clipRegistry && clipRegistry.holder === currentUser.uid) return 'ela já está com você';
+    if (clipRegistry && clipRegistry.holder) return `ela já existe e está com ${clipRegistry.holderName || 'alguém'}`;
+    return '';
+}
+/* O registro é a verdade: cria se não existe, assume se está guardada. Diz se acabou de nascer. */
+async function clipClaim() {
+    if (!OBV || !currentUser) return null;
+    let claim;
+    try {
+        claim = await obvRunTransaction(db, async (tx) => {
+            const ref = clipRegistryRef();
+            const snap = await tx.get(ref);
+            const name = String(currentUserProfile?.name || '').slice(0, 60);
+            if (!snap.exists()) {
+                await tx.set(ref, { holder: currentUser.uid, holderName: name, createdAt: serverTimestamp(), ...OBV.clipFresh() });
+                return { created: true };
+            }
+            const d = snap.data() || {};
+            if (d.holder) throw new Error(d.holder === currentUser.uid ? 'A Presilha já está com você.' : 'A Presilha já está com outra pessoa.');
+            await tx.update(ref, { holder: currentUser.uid, holderName: name });
+            return { created: false };
+        });
+    } catch (err) { console.warn('Presilha: não consegui criar', err?.message); return null; }
+    try {   // o registro como ficou no servidor (com o instante do nascimento resolvido)
+        const s = await getDoc(clipRegistryRef());
+        clipRegistry = s.exists() ? (s.data() || {}) : null;
+    } catch (err) { console.warn('Presilha: registro indisponível', err?.message); }
+    return claim;
+}
+/* O passado: a magia que estava ATIVA quando a Presilha nasceu entra como rastro ('birth_...'),
+   com a idade que tinha. Cada efeito entra uma vez só (o id é fixo). */
+async function clipBirthTrails() {
+    if (!OBV || !currentUser) return 0;
+    let born = 0;
+    try {
+        const s = await getDoc(clipRegistryRef());
+        const d = s.exists() ? (s.data() || {}) : {};
+        if (d.holder !== currentUser.uid) return 0;
+        born = obvMs(d.createdAt);
+    } catch (err) { console.warn('Presilha: registro indisponível', err?.message); return 0; }
+    if (!born) return 0;
+    const list = async (col) => {
+        try { return (await getDocs(collection(db, col))).docs.map((d) => ({ id: d.id, ...(d.data() || {}) })); }
+        catch (err) { console.warn(`Presilha: ${col} indisponível`, err?.message); return []; }
+    };
+    const one = async (ref) => { try { const s = await getDoc(ref); return s.exists() ? (s.data() || {}) : null; } catch { return null; } };
+    const jobs = [];
+    const add = (hour, col, id, at, untilMs = null) => {
+        const a = obvMs(at);
+        const u = untilMs == null ? null : obvMs(untilMs);
+        if (!(a > 0) || a > born || (u !== null && u <= born)) return;   // só o que estava ativo no nascimento
+        jobs.push({ hour: String(hour), at: a, untilMs: u, src: { col, id } });
+    };
+    const imp = await one(obvImpostorRef());
+    if (imp && imp.status === 'open') add(1, 'oblivion_impostor', 'current', imp.openedAt);
+    for (const e of await list('oblivion_eyes')) add(2, 'oblivion_eyes', e.id, e.createdAt, e.untilMs);
+    for (const m of await list('oblivion_marks')) add(3, 'oblivion_marks', m.id, m.createdAt);
+    for (const b of await list('oblivion_blackmail')) if (b.status === 'open') add(4, 'oblivion_blackmail', b.id, b.createdAt, b.untilMs);
+    const p = await one(obvPauseRef());
+    if (p) add(5, 'oblivion_pause', 'current', p.startedAt, p.untilMs);
+    for (const il of await list('oblivion_illusion')) add(6, 'oblivion_illusion', il.id, il.createdAt);
+    for (const mc of await list('oblivion_machines')) add(9, 'oblivion_machines', mc.id, mc.startedAt, mc.untilMs);
+    for (const r of await list('oblivion_replica')) add(10, 'oblivion_replica', r.id, obvMs(r.untilMs) - OBV.REPLICA_MS, r.untilMs);   // a Réplica não guarda quando abriu: vale a duração dela
+    for (const ch of await list('oblivion_channels')) add(11, 'oblivion_channels', ch.id, ch.createdAt);
+    let n = 0;
+    for (const j of jobs) {
+        try { await setDoc(doc(db, 'oblivion_trails', `birth_${j.src.col}_${j.src.id}`), { ...j, collectedBy: null, gained: null }); n++; }
+        catch (err) { console.warn('Presilha: não consegui registrar a magia que já existia', j.src.col, j.src.id, err?.message); }
+    }
+    return n;
+}
+
+/* ---------- o rastro que cada uso deixa (escrito pelo app de quem usou a hora) ---------- */
+async function obvWriteTrail(hour, tr) {
+    if (!OBV || !currentUser || !tr) return;
+    const at = Date.now();
+    const data = { hour: String(hour), at, untilMs: tr.instant ? at : (tr.untilMs ?? null), src: { col: tr.col, id: tr.id }, collectedBy: null, gained: null };
+    try { await addDoc(collection(db, 'oblivion_trails'), data); }
+    catch (err) { console.warn('Presilha: não consegui deixar o rastro', err?.message); }   // sem as regras v6.7.0 o rastro não entra; a hora funcionou
+}
+
+/* ---------- usar a hora como se fosse o portador ---------- */
+async function clipUse(hour, sel = {}) {
+    if (!OBV || !clipIsHolder()) { showToast('A Presilha não está com você.', 'warn'); return; }
+    if (!OBV.clipCanUse(clipState(), hour)) { showToast('Essa hora ainda não está liberada na Presilha (ou você não tem fragmento).', 'warn'); return; }
+    if (obvIsFrozen()) { showToast('O app está congelado pela Pausa.', 'warn'); return; }
+    const handler = OBV_HANDLERS[hour];
+    if (!handler) { showToast('Esta hora não é da Presilha.', 'info'); return; }
+    await oblivionLoadUsers();
+    let res;
+    try { res = await handler(sel, null, 'clip'); }
+    catch (err) { console.warn('Presilha:', err); showToast(err?.message || 'Não consegui usar esta hora.', 'error'); return; }
+    if (!res || res.ok === false) { if (res?.text) showToast(res.text, 'warn'); return; }
+    const spent = await clipSpend(hour);   // o fragmento só é gasto se o efeito aconteceu
+    closeModal('oblivion-popup');
+    if (res.text) showToast(`${res.text}${spent ? '' : ' (não consegui gastar o fragmento)'}`, 'success', 5000);
+    clipRenderSoon();
+}
+/* Gasta 1 fragmento de uma hora liberada (o registro confere). */
+async function clipSpend(hour) {
+    const k = OBV.clipKey(hour);
+    try {
+        await obvRunTransaction(db, async (tx) => {
+            const ref = clipRegistryRef();
+            const d = (await tx.get(ref)).data() || {};
+            const c = OBV.clipNormalize(d);
+            if (d.holder !== currentUser.uid || !OBV.clipUnlocked(c, k) || OBV.clipFrags(c, k) < 1) throw new Error('Sem fragmento para gastar.');
+            await tx.update(ref, { frags: { ...c.frags, [k]: OBV.clipFrags(c, k) - 1 } });
+        });
+        return true;
+    } catch (err) { console.warn('Presilha: não consegui gastar o fragmento', err?.message); return false; }
+}
+
+/* ---------- desfazer a magia em andamento ---------- */
+/* O que está ativo no mundo e pode ser desfeito pela Presilha em cada hora. */
+function clipActive(hour) {
+    const w = clipUI.world;
+    const now = Date.now();
+    const out = [];
+    if (hour === 1) {
+        const m = obvUI.impostor;
+        if (m) out.push({ id: 'current', label: m.status === 'closing' ? 'a marca temporal (voltando no tempo…)' : `a marca temporal${m.targetName ? ` em ${m.targetName}` : ''}` });
+    } else if (hour === 2) {
+        for (const e of w.eyes) if (OBV.eyesOpen(e, now)) out.push({ id: e.id, label: `os olhos em ${e.targetName || clipName(e.id)}` });
+    } else if (hour === 3) {
+        for (const m of w.marks) out.push({ id: m.id, label: `a marca da ${m.hour}h em ${m.targetName || clipName(m.id)}` });
+    } else if (hour === 4) {
+        for (const b of w.blackmails) {
+            if (obvBlackmailOpen(b, now)) out.push({ id: b.id, label: `o ultimato para ${clipName(b.id)} (${fmtGold(b.price)})` });
+            else if (b.status === 'paid' && (Number(b.escrow) || 0) === 0) out.push({ id: b.id, label: `o ultimato pago para ${clipName(b.id)}` });
+        }
+    } else if (hour === 5) {
+        const p = obvUI.pause;
+        if (obvPauseLive(p, now)) out.push({ id: 'current', label: p.holder === currentUser?.uid ? 'a pausa que você abriu' : `a pausa de ${clipName(p.holder)}`, transfer: p.holder === currentUser?.uid && OBV.clipUnlocked(clipState(), 8) });
+    } else if (hour === 6) {
+        for (const il of w.illusions) out.push({ id: il.id, label: `a ilusão em ${il.targetName || clipName(il.id)}` });
+    } else if (hour === 9) {
+        for (const d of w.machines) if (obvMachinesOf(d).some((m) => obvMachineLive(m, now))) out.push({ id: d.id, label: `as máquinas de ${d.holderName || clipName(d.id)}` });
+    } else if (hour === 10) {
+        for (const r of w.replicas) if (obvReplicaLive(r, now)) out.push({ id: r.id, label: `a Réplica de ${r.holderName || clipName(r.id)}` });
+    } else if (hour === 11) {
+        for (const ch of w.channels) out.push({ id: ch.id, label: `o espaço com ${ch.targetName || clipName(ch.target)}` });
+    }
+    return out;
+}
+async function clipUndo(hour, target) {
+    if (!OBV || !clipIsHolder()) return;
+    if (!OBV.clipCanUndo(clipState(), hour)) { showToast('Essa hora ainda não está liberada na Presilha (ou você não tem fragmento).', 'warn'); return; }
+    if (hour !== 5 && obvIsFrozen()) { showToast('O app está congelado pela Pausa.', 'warn'); return; }
+    const what = clipActive(hour).find((a) => a.id === target);
+    if (!what) { showToast('Essa magia já não existe.', 'info'); return; }
+    const ok = await gvConfirm({ emoji: '🧷', title: 'Desfazer com a Presilha?', message: `A Presilha desfaz ${what.label}. Gasta 1 fragmento da ${hour}h.`, okLabel: 'Desfazer' });
+    if (!ok) return;
+    try { await clipUndoRun(hour, target); }
+    catch (err) { showToast(err?.message || 'Não consegui desfazer.', 'error'); return; }
+    const spent = await clipSpend(hour);
+    if (hour !== 1) showToast(`🧷 Desfeito: ${what.label}.${spent ? '' : ' (não consegui gastar o fragmento)'}`, 'info', 5000);   // a 1h já avisa o que voltou
+    clipRenderSoon();
+}
+async function clipUndoRun(hour, target) {
+    if (hour === 1) {   // a marca de qualquer um: o app inteiro volta ao que era quando ela foi aberta
+        if (!(await obvImpostorConsume(true, false))) throw new Error('Não consegui consumir a marca temporal.');
+        return;
+    }
+    if (hour === 2) { await obvDeleteDoc(obvEyesRef(target)); return; }
+    if (hour === 3) {
+        try { await obvDeleteDoc(obvReplicaRef(target)); } catch { /* sem Réplica emprestada */ }
+        try { await obvDeleteDoc(obvMachineRef(target)); } catch { /* sem máquinas */ }
+        await obvDeleteDoc(obvMarkRef(target));
+        return;
+    }
+    if (hour === 4) {
+        await obvDeleteDoc(obvBlackmailRef(target));
+        try { await obvDeleteDoc(obvBlackmailKeyRef(target)); } catch { /* já não existe */ }
+        return;
+    }
+    if (hour === 5) { await obvDeleteDoc(obvPauseRef()); return; }
+    if (hour === 6) { await obvIllusionWipe(target); return; }
+    if (hour === 9) {
+        await obvDeleteDoc(obvMachineRef(target));
+        if (target === currentUser.uid) { obvMachineGen++; obvUI.machines = null; }   // um ciclo que já estava rodando não acontece
+        return;
+    }
+    if (hour === 10) { await obvDeleteDoc(obvReplicaRef(target)); return; }
+    if (hour === 11) {
+        obvUI.chanEnding = target;
+        try { await obvChanWipe(target); } finally { obvUI.chanEnding = null; }
+        return;
+    }
+    throw new Error('Essa hora não pode ser desfeita.');
+}
+
+/* ---------- coletar os rastros ---------- */
+async function clipCollect(trailId) {
+    if (!OBV || !clipIsHolder() || !trailId || clipUI.collecting) return;
+    clipUI.collecting = trailId;
+    clipRenderSoon();
+    try {
+        const got = await obvRunTransaction(db, async (tx) => {
+            const tref = doc(db, 'oblivion_trails', trailId);
+            const cref = clipRegistryRef();
+            const [ts, cs] = await Promise.all([tx.get(tref), tx.get(cref)]);
+            if (!ts.exists()) throw new Error('Esse rastro não existe mais.');
+            const t = ts.data() || {};
+            if (t.collectedBy) throw new Error('Esse rastro já foi coletado.');
+            const d = cs.data() || {};
+            if (d.holder !== currentUser.uid) throw new Error('A Presilha não está com você.');
+            const c = OBV.clipNormalize(d);
+            const worth = OBV.clipTrailWorth(t, obvMs(d.createdAt));
+            if (worth < 1) throw new Error('Esse rastro não vale nada: a magia já tinha acabado quando a Presilha nasceu.');
+            const next = OBV.clipGain(c, t.hour, worth);
+            await tx.update(tref, { collectedBy: currentUser.uid, collectedAt: serverTimestamp(), gained: worth });
+            await tx.update(cref, { frags: next.frags, unlocked: next.unlocked, lastTrail: trailId });
+            return { hour: OBV.clipKey(t.hour), worth, unlocked: !OBV.clipUnlocked(c, t.hour) && OBV.clipUnlocked(next, t.hour) };
+        });
+        const local = clipUI.world.trails.find((t) => t.id === trailId);
+        if (local) local.collectedBy = currentUser.uid;
+        const mech = OBV.MECHANISM_BY_HOUR[Number(got.hour)];
+        showToast(`✨ +${got.worth} ${got.worth === 1 ? 'fragmento' : 'fragmentos'} da ${got.hour}h${mech ? ` (${mech.name})` : ''}${got.unlocked ? ` — a ${got.hour}h foi liberada de vez!` : ''}`, 'success', got.unlocked ? 7000 : 4000);
+        if (got.unlocked) vibrate([12, 50, 12, 50, 18]);
+    } catch (err) { showToast(err?.message || 'Não consegui coletar o rastro.', 'error'); }
+    finally { clipUI.collecting = ''; clipRenderSoon(); }
+}
+async function clipCollectAll() {
+    if (clipUI.collecting) return;
+    const born = clipBornMs();
+    const ids = clipUI.world.trails.filter((t) => !t.collectedBy && OBV.clipTrailWorth(t, born) >= 1).map((t) => t.id);
+    for (const id of ids) await clipCollect(id);
+}
+
+/* ---------- trocar de mãos ---------- */
+async function clipGiftTo(uid, name) {
+    if (!clipIsHolder() || !uid || uid === currentUser.uid) return;
+    if (obvRegistry?.holder === uid) { showToast('Quem está com o Relógio não pode receber a Presilha.', 'warn'); return; }
+    const ok = await gvConfirm({ emoji: '🧷', title: 'Entregar a Presilha?', message: `${name} vai receber a Presilha. Você perde o aplicativo e os poderes; os fragmentos e as horas liberadas vão junto.`, okLabel: 'Entregar' });
+    if (!ok) return;
+    await obvCleanupPowers();   // encerra o que estava ativo em seu nome antes de entregar
+    try {
+        await obvRunTransaction(db, async (tx) => {
+            const cref = clipRegistryRef();
+            const c = (await tx.get(cref)).data() || {};
+            if (c.holder !== currentUser.uid) throw new Error('A Presilha não está mais com você.');
+            const ref = ecoUserRef();
+            const d = (await tx.get(ref)).data() || {};
+            const inv = { ...(d.inv || {}) };
+            delete inv[OBV.CLIP_ID];
+            await tx.set(ref, { inv }, { merge: true });
+            await tx.set(doc(collection(db, 'gifts')), { from: currentUser.uid, fromName: currentUserProfile.name || 'Alguém', to: uid, status: 'pending', createdAt: serverTimestamp(), materialId: OBV.CLIP_ID, materialQty: 1 });
+            await tx.update(cref, { holder: uid, holderName: String(name || '').slice(0, 60) });
+        });
+        clipRegistry = { ...(clipRegistry || {}), holder: uid, holderName: name || '' };
+        await reloadEconomyFromServer();
+        await clipOnRegistry();
+        showToast(`🧷 Presilha entregue a ${name}. O app sumiu da sua tela.`, 'info', 6000);
+    } catch (err) { showToast(err?.message || 'Não consegui entregar a Presilha.', 'error'); }
+}
+/* Guardar: quem está com ela abre mão sem entregar a ninguém. O registro fica sem portador
+   e quem montar a receita na Mesa de Trabalho fica com ela (os fragmentos continuam lá). */
+async function clipStore() {
+    if (!clipIsHolder()) return;
+    const ok = await gvConfirm({ emoji: '🧷', title: 'Guardar a Presilha?', message: 'Você fica sem a Presilha e sem os poderes, e a sua conta continua como está. Qualquer pessoa pode criar a Presilha de novo na Mesa de Trabalho: quem montar a receita fica com ela.', okLabel: 'Guardar' });
+    if (!ok) return;
+    await obvCleanupPowers();
+    try {
+        await obvRunTransaction(db, async (tx) => {
+            const cref = clipRegistryRef();
+            const c = (await tx.get(cref)).data() || {};
+            if (c.holder !== currentUser.uid) throw new Error('A Presilha não está mais com você.');
+            const ref = ecoUserRef();
+            const d = (await tx.get(ref)).data() || {};
+            const inv = { ...(d.inv || {}) };
+            delete inv[OBV.CLIP_ID];
+            await tx.set(ref, { inv }, { merge: true });
+            await tx.update(cref, { holder: '', holderName: '' });
+        });
+        clipRegistry = { ...(clipRegistry || {}), holder: '', holderName: '' };
+        await reloadEconomyFromServer();
+        await clipOnRegistry();
+        showToast('🧷 Presilha guardada. Quem montar a receita na Mesa de Trabalho fica com ela.', 'info', 6000);
+    } catch (err) { showToast(err?.message || 'Não consegui guardar a Presilha.', 'error'); }
+}
+
+/* ---------- o app ---------- */
+function renderClip() {
+    const root = $('#clip-root');
+    if (!root) return;
+    if (!clipIsHolder()) { root.innerHTML = ''; return; }
+    root.innerHTML = `<div id="clip-status"></div><div id="clip-panels"></div>
+        <h3 class="eco-h3">🤝 Passar a Presilha adiante</h3>
+        <p class="obv-line">A Presilha é um item único: existe uma só no mundo. Quem ficar com ela abre o aplicativo; você perde o app e os poderes. Os fragmentos e as horas liberadas vão junto.</p>
+        <div class="obv-actions"><button class="secondary-btn" id="clip-gift-btn">Presentear</button></div>
+        <div class="obv-gift" id="clip-gift-box" hidden><select class="obv-select" id="clip-gift-user"></select><button class="primary-btn compact" id="clip-gift-go">Entregar</button></div>
+        <p class="obv-line">Guardar é abrir mão da Presilha sem entregar a ninguém: a sua conta continua como está, e quem montar a receita na Mesa de Trabalho fica com ela.</p>
+        <div class="obv-actions"><button class="secondary-btn" id="clip-store-btn">Guardar a Presilha</button></div>`;
+    $('#clip-gift-btn')?.addEventListener('click', async () => {
+        await oblivionLoadUsers();
+        const g = $('#clip-gift-box');
+        const sel = $('#clip-gift-user');
+        if (!g || !sel) return;
+        g.hidden = false;
+        sel.innerHTML = (obvUI.users || []).length ? obvUI.users.map((u) => `<option value="${escapeHtml(u.uid)}">${escapeHtml(u.name)}</option>`).join('') : '<option value="">Ninguém para presentear</option>';
+    });
+    $('#clip-gift-go')?.addEventListener('click', () => { const uid = $('#clip-gift-user')?.value; const u = (obvUI.users || []).find((x) => x.uid === uid); if (uid && u) void clipGiftTo(uid, u.name); });
+    $('#clip-store-btn')?.addEventListener('click', () => { void clipStore(); });
+    clipUI.sig = '';
+    renderClipPanels();
+    void oblivionLoadUsers().then(clipRenderSoon);
+}
+function renderClipPanels() {
+    const status = $('#clip-status');
+    const box = $('#clip-panels');
+    const c = clipState();
+    if (!status || !box || !c || !clipIsHolder()) return;
+    const born = clipBornMs();
+    const mechOf = (h) => OBV.MECHANISM_BY_HOUR[Number(h)];
+    const pending = clipUI.world.trails
+        .map((t) => ({ t, worth: OBV.clipTrailWorth(t, born) }))
+        .filter((x) => !x.t.collectedBy && x.worth >= 1)
+        .sort((a, b) => obvMs(b.t.at) - obvMs(a.t.at));
+    const total = OBV.CLIP_FRAG_KEYS.reduce((n, k) => n + OBV.clipFrags(c, k), 0);
+    const hoursWith = OBV.CLIP_FRAG_KEYS.filter((k) => OBV.clipFrags(c, k) > 0).length;
+    status.innerHTML = `<div class="obv-stats">
+        <div class="obv-stat"><span>Fragmentos</span><strong id="clip-frags">${total}</strong><small>em ${hoursWith} ${hoursWith === 1 ? 'hora' : 'horas'}</small></div>
+        <div class="obv-stat"><span>Liberadas</span><strong id="clip-unlocked">${c.unlocked.length}</strong><small>de ${OBV.CLIP_USE_HOURS.length} horas</small></div>
+    </div>
+    <p class="obv-line">A Presilha não tem energia nem idade. Cada uso (ou cada desfazer) gasta <b>1 fragmento</b> da hora; com <b>${OBV.CLIP_UNLOCK_N}</b> fragmentos da mesma hora ela fica liberada de vez.</p>`;
+    const trailRows = pending.map(({ t, worth }) => {
+        const mech = mechOf(t.hour);
+        const old = born > 0 && obvMs(t.at) <= born;
+        const age = old ? Math.floor((born - obvMs(t.at)) / OBV.CLIP_AGE_STEP_MS) : 0;
+        return `<div class="obv-row"><div class="obv-row-main"><strong>${escapeHtml(String(mech?.hour ?? t.hour))}h · ${escapeHtml(mech?.name || '?')}</strong><small>${escapeHtml(obvFmtTime(obvMs(t.at)))} · ${old ? `magia que já estava no mundo${age ? ` há ${age} h` : ''}` : 'uso novo'}</small></div><span class="obv-cost">+${worth}</span><button class="chip-btn accent" data-clip-collect="${escapeHtml(t.id)}"${clipUI.collecting ? ' disabled' : ''}>Coletar</button></div>`;
+    }).join('');
+    const hourRows = OBV.CLIP_FRAG_KEYS.map((k) => {
+        const mech = mechOf(k);
+        const n = OBV.clipFrags(c, k);
+        const unlocked = OBV.clipUnlocked(c, k);
+        const canUse = OBV.clipCanUse(c, k);
+        const usable = OBV.CLIP_USE_HOURS.includes(Number(k));
+        const note = !usable ? 'A 3h é do Relógio: a Presilha só desfaz a marca.' : (OBV.CLIP_UNDO_HOURS.includes(Number(k)) ? '' : 'Sem volta: a 7h e a 8h não podem ser desfeitas.');
+        return `<div class="obv-row${canUse ? '' : ' obv-row-off'}"><div class="obv-row-main"><strong>${k}h · ${escapeHtml(mech?.name || '?')}</strong> <span class="obv-cost">${unlocked ? `${n} ${n === 1 ? 'fragmento' : 'fragmentos'}` : `${n}/${OBV.CLIP_UNLOCK_N} para liberar`}</span><small>${escapeHtml(mech?.who || '')}${note ? ` ${note}` : ''}</small></div>${usable ? `<button class="chip-btn" data-clip-use="${k}"${canUse ? '' : ' disabled'}>Usar</button>` : ''}</div>`;
+    }).join('');
+    const undoRows = [];
+    for (const h of OBV.CLIP_UNDO_HOURS) {
+        if (!OBV.clipCanUndo(c, h)) continue;
+        for (const a of clipActive(h)) undoRows.push(`<div class="obv-row"><div class="obv-row-main"><strong>${h}h · ${escapeHtml(mechOf(h)?.name || '?')}</strong><small>${escapeHtml(a.label)}</small></div>${a.transfer ? '<button class="chip-btn" data-obv-pause-open>Transferir</button>' : ''}<button class="chip-btn" data-clip-undo="${h}" data-clip-target="${escapeHtml(a.id)}">Desfazer</button></div>`);
+    }
+    box.innerHTML = `
+        <h3 class="eco-h3">✨ Rastros para coletar (${pending.length})</h3>
+        ${pending.length ? `${pending.length > 1 ? `<div class="obv-actions"><button class="secondary-btn" id="clip-collect-all"${clipUI.collecting ? ' disabled' : ''}>Coletar todos</button></div>` : ''}${trailRows}` : '<p class="obv-line">Nenhum rastro agora. Cada hora usada no app — por você ou por qualquer outra pessoa — deixa um rastro aqui.</p>'}
+        <h3 class="eco-h3">↩️ Desfazer a magia</h3>
+        ${undoRows.length ? undoRows.join('') : '<p class="obv-line">Nada para desfazer agora (ou as horas que desfazem ainda não estão liberadas).</p>'}
+        <h3 class="eco-h3">🕛 As horas</h3>${hourRows}
+        <p class="obv-line">A 12h (Rejuvenescer) é a idade do próprio Relógio: não é da Presilha.</p>`;
+    $('#clip-collect-all')?.addEventListener('click', () => { void clipCollectAll(); });
+}
+
+/* ---------- wiring ---------- */
+document.addEventListener('click', (e) => {
+    const t = e.target;
+    const use = t.closest?.('[data-clip-use]');
+    if (use && !use.disabled) { void openOblivionPopup(Number(use.dataset.clipUse), 'clip'); return; }
+    const undo = t.closest?.('[data-clip-undo]');
+    if (undo && !undo.disabled) { void clipUndo(Number(undo.dataset.clipUndo), undo.dataset.clipTarget || ''); return; }
+    const col = t.closest?.('[data-clip-collect]');
+    if (col && !col.disabled) { void clipCollect(col.dataset.clipCollect); return; }
+});

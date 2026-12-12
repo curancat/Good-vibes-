@@ -70,10 +70,10 @@ assert.ok($('#app-recipes').classList.contains('active'), 'livro abriu');
 // Conta as páginas trancadas x abertas
 const cards = $$('#recipes-book .recipe-card');
 const lockedCount = $$('#recipes-book .recipe-card.locked').length;
-assert.strictEqual(cards.length, 49, `49 páginas (veio: ${cards.length})`);
-assert.strictEqual(lockedCount, 49, `nenhuma catalogada ainda (veio: ${lockedCount})`);
-assert.ok($('#recipes-progress-text').textContent.includes('0 de 49'), 'progresso 0 de 49');
-console.log('✓ abertura: 49 páginas trancadas, progresso 0/49');
+assert.strictEqual(cards.length, 50, `50 páginas (veio: ${cards.length})`);
+assert.strictEqual(lockedCount, 50, `nenhuma catalogada ainda (veio: ${lockedCount})`);
+assert.ok($('#recipes-progress-text').textContent.includes('0 de 50'), 'progresso 0 de 50');
+console.log('✓ abertura: 50 páginas trancadas, progresso 0/50');
 
 // Seções presentes
 for (const t of ['Relíquias da Arena', 'Núcleos de Evolução', 'Artefatos', 'Refinaria & Bancada']) {
@@ -98,7 +98,7 @@ console.log('✓ forja: Placa de Aço consumiu as 2 ligas e catalogou a página'
 const recipesIcon = $$('#app-grid .app-icon').find((el) => el.getAttribute('aria-label') === 'Abrir Livro do Artesão');
 recipesIcon.click();
 await new Promise((r) => setTimeout(r, 50));
-assert.ok($('#recipes-progress-text').textContent.includes('1 de 49'), `progresso 1 de 49 (veio: ${$('#recipes-progress-text').textContent})`);
+assert.ok($('#recipes-progress-text').textContent.includes('1 de 50'), `progresso 1 de 50 (veio: ${$('#recipes-progress-text').textContent})`);
 const knownCards = $$('#recipes-book .recipe-card.known');
 assert.strictEqual(knownCards.length, 1, `exatamente 1 página aberta (veio: ${knownCards.length})`);
 assert.ok(knownCards[0].textContent.includes('Placa de Aço'), 'página aberta é a Placa de Aço');

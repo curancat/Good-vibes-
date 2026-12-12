@@ -2366,6 +2366,8 @@ button.chat-bubble-name:hover { color: #7dd3fc; text-decoration: underline; }
 
 /* ---------- Relógio de Bolso (v11) ---------- */
 .tile-oblivion { background: linear-gradient(135deg, #f59e0b, #b45309); }
+/* ---------- Presilha (v11.1): a segunda arma do Oblívio ---------- */
+.tile-clip { background: linear-gradient(135deg, #a78bfa, #6d28d9); }
 .obv-dial-wrap { display: flex; flex-direction: column; align-items: center; gap: 8px; margin: 4px 0 12px; }
 #obv-dial { width: min(300px, 82vw); height: auto; touch-action: none; user-select: none; cursor: grab; }
 .obv-face { fill: #0b1220; stroke: #f59e0b; stroke-width: 3; }

@@ -1,7 +1,7 @@
-# Relógio de Bolso — desenho da v11.0.0
+# Relógio de Bolso e Presilha — desenho da v11.1.0
 
 > Resultado da entrevista hora por hora. Este desenho **substitui todos os mecanismos da v10.0.0**.
-> **As sete etapas foram construídas** (v11.0.0): as doze horas funcionam no app.
+> **As sete etapas foram construídas** (v11.0.0): as doze horas funcionam no app. A **Presilha**, a segunda arma do Oblívio, entrou na v11.1.0 (seção 7).
 
 ## 1. Base
 
@@ -126,3 +126,16 @@ Cada etapa termina com testes automáticos e um commit. As sete estão concluíd
 5. **Interface:** 6h e 4h.
 6. **Volta no tempo:** 1h.
 7. **Automação:** 9h.
+
+## 7. Presilha (v11.1.0) — a segunda arma do Oblívio
+
+A Presilha 🧷 é a outra arma do Oblívio. O dono escolheu: **existe uma só no mundo**, é **barata** de criar e cada hora se libera com **3 fragmentos**.
+
+- **Como nasce:** na Mesa de Trabalho, com 2 barras de prata e 1 cristal lapidado (duas barras lado a lado; o cristal embaixo, à direita). O registro de unicidade (`oblivion_weapons/arma_presilha`) guarda quem está com ela, os 11 contadores de fragmentos, as horas liberadas e o último rastro coletado.
+- **Uma arma exclui a outra:** quem está com o Relógio não cria a Presilha; quem está com a Presilha não forja o Relógio; a Presilha não é entregue a quem está com o Relógio.
+- **Rastros:** cada uso de uma hora deixa um rastro (a hora, quando começou, até quando vale e qual documento é o efeito), escrito pelo app de quem usou. A magia que já estava ativa quando a Presilha nasce também vira rastro, com a idade que tinha: vale 1 + 1 por hora de idade (até 5). O que já tinha acabado não entra. Rastro nunca é apagado.
+- **Fragmentos:** quem está com a Presilha coleta os rastros. Com 3 fragmentos da mesma hora, a hora fica liberada de vez.
+- **Usar:** as horas liberadas 1h, 2h, 4h, 5h, 6h, 7h, 8h, 9h, 10h e 11h podem ser usadas como se fosse o portador. Custa 1 fragmento, não gasta a energia do Relógio e não deixa rastro. A 3h não se usa (a Presilha não empresta horas) e a 12h é a idade do próprio Relógio.
+- **Desfazer:** 1h, 2h, 3h, 4h, 5h, 6h, 9h, 10h e 11h — a magia em andamento de qualquer um, por 1 fragmento. Inclusive a marca temporal aberta por outra pessoa.
+- **Trocar de mãos:** só pelo app Presilha (*Presentear* ou *Guardar a Presilha*). Guardada, quem montar a receita de novo fica com ela; os fragmentos e as horas liberadas vão junto.
+- **Regras do banco (v6.7.0):** a coleção `oblivion_trails`, o registro da Presilha e `isClipHolder()` nas regras que já existiam. Sem publicar, a Presilha não é criada.
