@@ -1,5 +1,5 @@
 /* =====================================================================
-   GOOD VIBES 🌊 — Relógio de Bolso (v11.1.0): dados e regras puras
+   GOOD VIBES 🌊 — Relógio de Bolso (v11.2.0): dados e regras puras
    window.GV_OBLIVION. Sem DOM e sem Firebase: tudo aqui é testável sozinho.
 
    O Relógio é um item único. Quem está no registro de unicidade como
@@ -7,11 +7,11 @@
    Cada hora é um poder. A 12h (Rejuvenescer) segura a idade: 1 ano por
    minuto com o app aberto; aos 60, o portador perde tudo.
 
-   A Presilha (v11.1) é a segunda arma do Oblívio: existe uma só no mundo,
+   A Presilha (v11.2) é a segunda arma do Oblívio: existe uma só no mundo,
    é criada na Mesa de Trabalho e não pode ficar com quem tem o Relógio.
-   Ela não gasta energia: junta fragmentos da magia que o Relógio (e quem
-   recebeu uma hora emprestada) deixa pelo caminho. Com N fragmentos da
-   mesma hora, a skill fica liberada de vez; cada uso gasta 1 fragmento.
+   Ela não gasta energia: cada rastro da magia que o Relógio (e quem recebeu
+   uma hora emprestada) deixa pelo caminho vale 1 uso da hora. Usar (ou
+   desfazer) gasta o uso, e a hora volta a ficar bloqueada até a próxima coleta.
    ===================================================================== */
 (function () {
     const WEAPON_ID = 'arma_relogio_de_bolso';
@@ -49,7 +49,6 @@
     const MACHINE_MAX = 3;                          // 9h: máquinas por pessoa ao mesmo tempo
     const LENDABLE_HOURS = [2, 4, 6, 7, 8, 9, 10, 11];   // 3h: o que pode ser repassado
     const UNIQUE_ITEMS = [WEAPON_ID, CLIP_ID];    // não podem ser copiados nem movidos
-    const IMPOSTOR_CLOSE_MS = 30 * 60 * 1000;   // 1h: por quanto tempo o portador pode devolver os documentos depois de consumir a marca
     const LEAK_TEXT_MAX = 900;                    // 4h: cada post do vazamento (o app aceita 1000)
     const LEAK_FEED_UID = 'relogio_de_bolso';     // 4h: o vazamento sai em nome do Relógio, não de quem mandou
     const LEAK_FEED_NAME = 'Relógio de Bolso';
@@ -114,9 +113,7 @@
     const MECHANISM_BY_ID = Object.fromEntries(MECHANISMS.map((m) => [m.id, m]));
 
     /* ---------- Presilha (v11.1): a segunda arma do Oblívio ---------- */
-    const CLIP_UNLOCK_N = 3;                          // fragmentos da mesma hora para liberar a skill de vez
-    const CLIP_AGE_STEP_MS = 60 * 60 * 1000;          // magia que estava ativa quando a Presilha nasceu: +1 por hora de idade
-    const CLIP_AGE_BONUS_MAX = 4;                     // ...até este tanto
+    // Uso único por coleta: cada rastro vale 1 uso; gastar o uso bloqueia a hora de novo (não existe "liberação de vez").
     // O que a Presilha pode usar como se fosse o portador. A 3h empresta horas do Relógio (a Presilha
     // não empresta) e a 12h é a idade do próprio Relógio: nenhuma das duas entra.
     const CLIP_USE_HOURS = [1, 2, 4, 5, 6, 7, 8, 9, 10, 11];
@@ -448,25 +445,23 @@
 
     /* ---------- Presilha: estado e fragmentos ----------
        O estado fica no registro de unicidade (oblivion_weapons/arma_presilha):
-       frags = { '1': n, ..., '11': n }, unlocked = ['2', '4', ...] (as horas liberadas de vez),
+       frags = { '1': n, ..., '11': n } (quantos usos de cada hora ainda não foram gastos) e
        lastTrail = id do último rastro coletado. As regras do banco conferem cada mudança. */
     const clipKey = (hour) => String(Math.floor(num(hour, 0)));
     function clipFresh() {
-        return { frags: Object.fromEntries(CLIP_FRAG_KEYS.map((k) => [k, 0])), unlocked: [], lastTrail: '' };
+        return { frags: Object.fromEntries(CLIP_FRAG_KEYS.map((k) => [k, 0])), lastTrail: '' };
     }
     function clipNormalize(raw) {
         const out = clipFresh();
         const frags = raw && typeof raw.frags === 'object' && raw.frags ? raw.frags : {};
         for (const k of CLIP_FRAG_KEYS) out.frags[k] = clamp(Math.floor(num(frags[k], 0)), 0, 99999);
-        const un = Array.isArray(raw?.unlocked) ? raw.unlocked : [];
-        out.unlocked = [...new Set(un.map(clipKey).filter((k) => CLIP_FRAG_KEYS.includes(k)))].sort((a, b) => Number(a) - Number(b));
         out.lastTrail = String(raw?.lastTrail || '');
         return out;
     }
-    /* Quantos fragmentos um rastro vale para a Presilha (as regras do banco usam a mesma conta).
+    /* Quanto um rastro vale para a Presilha (as regras do banco usam a mesma conta).
        trail = { hour, at, untilMs } · bornMs = quando a Presilha foi criada.
-         - uso novo (depois da criação): 1 fragmento;
-         - magia que estava ATIVA quando a Presilha nasceu: 1 + 1 por hora de idade (até +4);
+         - uso novo (depois da criação): 1 uso;
+         - magia que estava ATIVA quando a Presilha nasceu: 1 uso;
          - magia antiga que já tinha acabado: nada (ela não pega o que não está mais no mundo). */
     function clipTrailWorth(trail, bornMs) {
         const at = num(trail?.at, 0);
@@ -474,36 +469,32 @@
         if (!(at > 0) || !(born > 0)) return 0;
         if (at > born) return 1;
         const until = trail?.untilMs == null ? null : num(trail.untilMs, 0);
-        if (until !== null && until <= born) return 0;
-        let w = 1;
-        for (let i = 1; i <= CLIP_AGE_BONUS_MAX; i++) if (born - at >= i * CLIP_AGE_STEP_MS) w++;
-        return w;
+        return until !== null && until <= born ? 0 : 1;
     }
-    const clipUnlocked = (c, hour) => !!c && Array.isArray(c.unlocked) && c.unlocked.includes(clipKey(hour));
     const clipFrags = (c, hour) => Math.max(0, Math.floor(num(c?.frags?.[clipKey(hour)], 0)));
-    const clipCanUse = (c, hour) => CLIP_USE_HOURS.includes(Number(hour)) && clipUnlocked(c, hour) && clipFrags(c, hour) >= 1;
-    const clipCanUndo = (c, hour) => CLIP_UNDO_HOURS.includes(Number(hour)) && clipUnlocked(c, hour) && clipFrags(c, hour) >= 1;
+    /* Uso único por coleta: a hora só funciona com um fragmento para gastar; depois de gasto, bloqueia de novo. */
+    const clipCanUse = (c, hour) => CLIP_USE_HOURS.includes(Number(hour)) && clipFrags(c, hour) >= 1;
+    const clipCanUndo = (c, hour) => CLIP_UNDO_HOURS.includes(Number(hour)) && clipFrags(c, hour) >= 1;
     /* O que muda no registro quando um rastro é coletado. */
     function clipGain(c, hour, worth) {
         const k = clipKey(hour);
         const frags = { ...clipFresh().frags, ...(c?.frags || {}) };
         frags[k] = clipFrags(c, k) + Math.max(0, Math.floor(num(worth, 0)));
-        const unlocked = [...new Set([...(c?.unlocked || []), ...(frags[k] >= CLIP_UNLOCK_N ? [k] : [])])].sort((a, b) => Number(a) - Number(b));
-        return { frags, unlocked };
+        return { frags };
     }
 
     window.GV_OBLIVION = {
-        VERSION: '11.1.0', STATE_VERSION, WEAPON_ID, CLIP_ID,
+        VERSION: '11.2.0', STATE_VERSION, WEAPON_ID, CLIP_ID,
         ENERGY_MAX, ENERGY_REGEN_MS,
         AGE_START, AGE_LIMIT, AGE_MS, AGE_WARN, AGE_DANGER, REJUVENATE_YEARS,
         EYES_MS, PAUSE_MS, MACHINE_MS, REPLICA_MS, PIRACY_MAX, TELEPORT_POSTS_MAX, TELEPORT_MSGS_MAX, TELEPORT_DM_MAX,
         CHANT_MIN_MS, CHANT_MAX_MS, CHANT_MAX_GOLD, CHANNEL_TEXT_MAX, POST_TEXT_MAX,
         MACHINE_MAX_STEPS, MACHINE_MIN_EVERY_MS, MACHINE_MAX, LENDABLE_HOURS, UNIQUE_ITEMS,
-        IMPOSTOR_CLOSE_MS, LEAK_TEXT_MAX, LEAK_FEED_UID, LEAK_FEED_NAME, ILLUSION_POSTS_MAX, ILLUSION_MSGS_MAX, ILLUSION_TEXT_MAX, ILLUSION_NAME_MAX, ILLUSION_QTY_MAX,
-        CLIP_UNLOCK_N, CLIP_AGE_STEP_MS, CLIP_AGE_BONUS_MAX, CLIP_USE_HOURS, CLIP_UNDO_HOURS, CLIP_FRAG_KEYS,
+        LEAK_TEXT_MAX, LEAK_FEED_UID, LEAK_FEED_NAME, ILLUSION_POSTS_MAX, ILLUSION_MSGS_MAX, ILLUSION_TEXT_MAX, ILLUSION_NAME_MAX, ILLUSION_QTY_MAX,
+        CLIP_USE_HOURS, CLIP_UNDO_HOURS, CLIP_FRAG_KEYS,
         MECHANISMS, MECHANISM_BY_HOUR, MECHANISM_BY_ID,
         isLendable, isUnique, fmtLeft, eyesOpen, planPiracy, planTransfer, pauseActive, shiftTimers, planChantagem, leakTexts, planIllusion,
-        clipKey, clipFresh, clipNormalize, clipTrailWorth, clipUnlocked, clipFrags, clipCanUse, clipCanUndo, clipGain,
+        clipKey, clipFresh, clipNormalize, clipTrailWorth, clipFrags, clipCanUse, clipCanUndo, clipGain,
         freshState, normalizeState,
         energyNow, refreshEnergy, costOf, canUse, spend,
         ageTick, reopenClock, rejuvenate, isYoung, yearsLeft,

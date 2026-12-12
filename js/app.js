@@ -59,6 +59,11 @@ async function obvJournal(ref, segs, before) {
         const snap = await getDoc(doc(db, 'oblivion_impostor_log', 'current', ...obvNoteSegs(segs)));
         if (snap.exists() && snap.data()?.markId === obvUI.impostor?.id) { obvUI.impostorSeen.add(key); return; }
     } catch { /* só o portador lê o diário */ }
+    // A marca não está mais aberta no banco (o portador começou a consumir, ou já acabou): o que muda a
+    // partir daqui não entra no diário e não volta atrás — então esta mudança não acontece.
+    let live = null;
+    try { const s = await getDoc(obvImpostorRef()); live = s.exists() ? (s.data() || {}) : null; } catch { /* sem leitura: segue */ }
+    if (!live || live.status !== 'open' || live.id !== obvUI.impostor?.id) throw new Error('A marca temporal mudou: essa alteração não entrou. Tente de novo.');
     obvUI.impostorSeen.add(key);
     console.warn('Relógio: mudança não anotada', key);
 }
@@ -1917,10 +1922,10 @@ const obvRegistryRef = () => doc(db, 'oblivion_weapons', OBV.WEAPON_ID);
 const obvIsHolder = () => !!OBV && !!currentUser && obvRegistry?.holder === currentUser.uid;
 /* O estado do Relógio no meu doc (só vale se eu for o portador). */
 const oblivionNow = () => (OBV && obvIsHolder() && economyState?.oblivion?.v === OBV.STATE_VERSION && economyState.oblivion.holder === currentUser.uid ? economyState.oblivion : null);
-/* ---------- Presilha 🧷 (v11.1): quem está com ela ----------
+/* ---------- Presilha 🧷 (v11.2): quem está com ela ----------
    O registro de unicidade é oblivion_weapons/arma_presilha: holder = uid de quem está
    com ela; holder = '' significa guardada (quem montar a receita na Mesa fica com ela). */
-let clipRegistry;                 // { holder, holderName, createdAt, frags, unlocked, lastTrail } | null (não existe) | undefined (ainda não li)
+let clipRegistry;                 // { holder, holderName, createdAt, frags, lastTrail } | null (não existe) | undefined (ainda não li)
 const clipRegistryRef = () => doc(db, 'oblivion_weapons', OBV.CLIP_ID);
 const clipIsHolder = () => !!OBV && !!currentUser && !!clipRegistry && clipRegistry.holder === currentUser.uid;
 const clipState = () => (OBV && clipRegistry && typeof clipRegistry === 'object' ? OBV.clipNormalize(clipRegistry) : null);
@@ -2462,7 +2467,7 @@ async function craftNow() {
         const claim = await clipClaim();                       // ...e só então ela é criada
         if (!claim) {   // alguém chegou primeiro, ou as regras não deixam: os materiais voltam
             await saveEconomy({ inv: before });
-            showToast('Não consegui criar a Presilha: ou outra pessoa acabou de ficar com ela, ou as regras novas (v6.7.0) ainda não foram publicadas no Console. Os materiais voltaram para o baú.', 'error', 8000);
+            showToast('Não consegui criar a Presilha: ou outra pessoa acabou de ficar com ela, ou as regras novas (v6.8.0) ainda não foram publicadas no Console. Os materiais voltaram para o baú.', 'error', 8000);
             renderCraftArea();
             return;
         }
@@ -7786,7 +7791,7 @@ setInterval(tickClock, 1000);
 /* ================= ATUALIZAÇÃO DO APP (NOVA VERSÃO) ================= */
 // ATENÇÃO: subir junto com version.json/sw.js em CADA release — se ficar pra
 // trás, o app acha que há atualização pra sempre e o aviso não some.
-const APP_VERSION = '11.1.0';
+const APP_VERSION = '11.2.0';
 const appVersionEl = $('#app-version');
 if (appVersionEl) appVersionEl.textContent = `Good Vibes 🌊 · O Refúgio · v${APP_VERSION}`;
 let swRegistration = null;
@@ -8396,12 +8401,27 @@ async function obvEyesOpen(target) {
             obvLatestByUser('chats_groups', target, 40)
         ]);
         let rooms = Array.isArray(eyes.rooms) ? eyes.rooms.slice(0, 20) : [];
-        if (mine) {   // o portador mantém a lista de conversas em dia para quem olha junto
-            const snap = await getDocs(query(collection(db, 'dms'), where('members', 'array-contains', target), limit(20)));
-            const fresh = snap.docs.map((d) => d.id);
-            if (fresh.join('|') !== rooms.join('|')) { rooms = fresh; await obvUpdateDoc(obvEyesRef(target), { rooms }); }
-        }
-        const dms = await Promise.all(rooms.map((room) => getDocs(query(collection(db, room), orderBy('timestamp', 'desc'), limit(30))).then((s) => s.docs, () => [])));
+        const readRoom = (room) => getDocs(query(collection(db, room), orderBy('timestamp', 'desc'), limit(30))).then((s) => s.docs, () => []);
+        let dms;
+        if (mine) {   // quem abriu o olhar mantém a lista de conversas em dia para quem olha junto
+            const before = rooms.join('|');
+            let listed = true;
+            try {
+                rooms = (await getDocs(query(collection(db, 'dms'), where('members', 'array-contains', target), limit(20)))).docs.map((d) => d.id);
+            } catch (err) {
+                /* A Presilha já gastou o fragmento da 2h (e quem entregou o Relógio já não é portador): as regras
+                   não provam essa lista para quem não é o portador. Procura sala por sala — o nome da sala é
+                   dm_{uidA}_{uidB}, com os dois uids em ordem (a da própria portadora com a pessoa olhada
+                   vem primeiro) — e fica com as que têm mensagens. No máximo 40 salas, para o aparelho
+                   não disparar uma consulta por pessoa cadastrada. */
+                listed = false;
+                console.info('Olhos: lista de conversas indisponível, procurando sala por sala', err?.message || '');
+                rooms = [currentUser.uid, ...(await oblivionLoadUsers()).map((u) => u.uid)].filter((u) => u && u !== target).slice(0, 40).map((u) => `dm_${[target, u].sort().join('_')}`);
+            }
+            dms = await Promise.all(rooms.map(readRoom));
+            if (!listed) rooms = rooms.filter((room, i) => dms[i].length);
+            if (rooms.join('|') !== before) { try { await obvUpdateDoc(obvEyesRef(target), { rooms: rooms.slice(0, 20) }); } catch { /* segue: a lista fica a que já estava */ } }
+        } else dms = await Promise.all(rooms.map(readRoom));
         const u = uSnap.exists() ? (uSnap.data() || {}) : {};
         const inv = u.inv && typeof u.inv === 'object' ? u.inv : {};
         const mats = ECO ? ECO.ALL_MATERIALS.filter((m) => (inv[m.id] || 0) > 0).map((m) => `${m.emoji} ${escapeHtml(m.name)} ×${inv[m.id]}`) : [];
@@ -8820,6 +8840,7 @@ async function obvPauseOpen() {
     const g = $('#obv-pz-gold');
     if (g) g.value = '0';
     obvPzSay('');
+    if (clipIsHolder()) obvPzSay(`Presilha: cada transferência gasta 1 fragmento da 8h (você tem ${OBV.clipFrags(clipState(), 8)}).`, true);
     openModal('obv-pause-modal');
     await obvPauseLoadFrom();
 }
@@ -8845,7 +8866,8 @@ async function obvPauseLoadFrom() {
 async function obvPauseTransfer() {
     const p = obvUI.pause;
     if (!obvPauseLive(p) || p.holder !== currentUser?.uid) { showToast('A pausa já acabou.', 'info'); return; }
-    if (clipIsHolder() && !OBV.clipUnlocked(clipState(), 8)) { obvPzSay('A Presilha só transfere durante a pausa se a 8h (Teletransporte) estiver liberada.'); return; }
+    const byClip = clipIsHolder();   // a Presilha: cada transferência é um uso da 8h (1 fragmento)
+    if (byClip && OBV.clipFrags(clipState(), 8) < 1) { obvPzSay('A Presilha só transfere durante a pausa com 1 fragmento da 8h (Teletransporte).'); return; }
     const from = $('#obv-pz-from')?.value || '';
     const to = $('#obv-pz-to')?.value || '';
     const gold = Math.floor(Number($('#obv-pz-gold')?.value) || 0);
@@ -8857,7 +8879,8 @@ async function obvPauseTransfer() {
         const parts = [];
         if (plan.gold) parts.push(fmtGold(plan.gold));
         if (plan.items.length) parts.push(`${plan.items.length} ite${plan.items.length > 1 ? 'ns' : 'm'}`);
-        obvPzSay(`Transferido de ${name(from)} para ${name(to)}: ${parts.join(', ')}.`, true);
+        const cost = byClip && !(await clipSpend(8)) ? ' (não consegui gastar o fragmento da 8h)' : '';
+        obvPzSay(`Transferido de ${name(from)} para ${name(to)}: ${parts.join(', ')}.${cost}`, true);
         const g = $('#obv-pz-gold');
         if (g) g.value = '0';
         await obvPauseLoadFrom();
@@ -8868,7 +8891,8 @@ const obvMachineRef = (uid = currentUser?.uid) => doc(db, 'oblivion_machines', u
 const obvMachineLive = (m, now = Date.now()) => !!m && obvMs(m.untilMs) > now;
 const obvMachinesOf = (d = obvUI.machines) => (Array.isArray(d?.machines) ? d.machines : []).filter((m) => m && Array.isArray(m.steps));
 const obvMachinesLive = (now = Date.now()) => obvMachinesOf().filter((m) => obvMachineLive(m, now));
-const obvMachineHasHour = () => obvIsHolder() || obvUI.myMark?.hour === 9 || (clipIsHolder() && OBV.clipUnlocked(clipState(), 9));
+/* A Presilha monta máquina com um fragmento da 9h para gastar — e continua mexendo nas que já montou (elas valem por 6 h). */
+const obvMachineHasHour = () => obvIsHolder() || obvUI.myMark?.hour === 9 || (clipIsHolder() && (OBV.clipFrags(clipState(), 9) >= 1 || obvMachinesLive().length > 0));
 const obvMachineEveryMin = (m) => Math.max(1, Math.round((Number(m?.everyMs) || 0) / 60000));
 const obvMachineEveryMs = (m) => Math.max(OBV.MACHINE_MIN_EVERY_MS, Number(m?.everyMs) || OBV.MACHINE_MIN_EVERY_MS);
 const OBV_MACHINE_ACTIONS = {
@@ -8984,6 +9008,7 @@ function obvBindMachine() {
 }
 async function obvDoMecanismo(sel) {
     if (!obvMachineHasHour()) return { ok: false, text: 'A 9h só funciona com o Relógio ou com a 9h emprestada.' };
+    if (clipIsHolder() && !obvIsHolder() && OBV.clipFrags(clipState(), 9) < 1) return { ok: false, text: 'Você não tem fragmento da 9h para montar uma máquina.' };
     const now = Date.now();
     const steps = (sel.mcSteps || []).slice(0, OBV.MACHINE_MAX_STEPS).filter((st) => st && OBV_MACHINE_ACTIONS[st.action] && st.item && st.from && !OBV.isUnique(st.item));
     if (!steps.length) return { ok: false, text: 'Escolha pelo menos um item para a máquina.' };
@@ -9531,12 +9556,15 @@ async function obvDoImpostor(sel) {
     catch { /* segue: quem decide é a regra */ }
     if (await obvReplicaAnnul(target, 1)) return { ok: false, text: obvAnnulText(1) };
     const id = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
+    const openedAt = Date.now();
     try {
         try { await deleteDoc(obvImpostorKeyRef()); } catch { /* sem chave de uma marca que não chegou a abrir */ }
         await setDoc(obvImpostorKeyRef(), { id, holder: currentUser.uid });
-        try { await setDoc(obvImpostorRef(), { id, target, targetName: t.name, openedAt: Date.now(), status: 'open', as: null }); }
+        try { await setDoc(obvImpostorRef(), { id, target, targetName: t.name, openedAt, status: 'open', as: null }); }
         catch (err) { try { await deleteDoc(obvImpostorKeyRef()); } catch { /* fica para a próxima */ } throw err; }
     } catch (err) { return { ok: false, text: err?.message || 'Não consegui abrir a marca temporal.' }; }
+    obvUI.impostor = { id, target, targetName: t.name, openedAt, status: 'open', as: null };   // o diário já vale: o que o portador mudar a partir daqui é anotado
+    obvUI.impostorSeen = new Set();
     return { ok: true, text: `⏱️ Marca temporal aberta em ${t.name}. Tudo o que mudar até você consumir a marca volta ao que era. Até lá, você também pode se passar por outra pessoa.`, trail: { col: 'oblivion_impostor', id: 'current', untilMs: null } };
 }
 /* A pessoa marcada escolhe de quem se passar (nome e foto) enquanto a marca existe. */
@@ -9572,26 +9600,35 @@ const OBV_IMPOSTOR_COLLS = ['users', 'posts', 'loans', 'jobs', 'gifts', 'market'
     'oblivion_eyes', 'oblivion_channels', 'oblivion_channel_keys', 'oblivion_pause', 'oblivion_marks', 'oblivion_replica', 'oblivion_blackmail', 'oblivion_blackmail_keys', 'oblivion_illusion', 'oblivion_illusion_private', 'oblivion_machines'];
 const OBV_IMPOSTOR_SUBS = { users: ['ledger'], posts: ['comments'], oblivion_channels: ['messages'] };
 /* As salas de conversa com anotações: cada uma tem um marcador em current/dm/{sala}. */
-async function obvImpostorRooms() {
+/* A lista do diário. Com strict (a volta no tempo), se uma leitura falhar a lista não vale: é melhor
+   tentar de novo do que apagar o diário com documentos de fora. Sem strict (cancelar a marca), o que
+   não der para ler fica de fora. */
+async function obvImpostorRooms(strict = true) {
     try { return (await getDocs(collection(db, 'oblivion_impostor_log', 'current', 'dm'))).docs.map((d) => d.id); }
-    catch (err) { console.warn('Relógio: diário das conversas indisponível', err?.message); return []; }
+    catch (err) { if (strict) throw err; console.warn('Relógio: diário das conversas indisponível', err?.message); return []; }
 }
-async function obvImpostorEntries() {   // { segs: caminho do documento, log: caminho da anotação, before, markId }
+async function obvImpostorEntries(strict = true) {   // { segs: caminho do documento, log: caminho da anotação, before, markId }
     const out = [];
     for (const coll of OBV_IMPOSTOR_COLLS) {
         let snap;
-        try { snap = await getDocs(collection(db, 'oblivion_impostor_log', 'current', coll)); } catch (err) { console.warn('Relógio: diário indisponível', coll, err?.message); continue; }
+        try { snap = await getDocs(collection(db, 'oblivion_impostor_log', 'current', coll)); }
+        catch (err) { if (strict) throw err; console.warn('Relógio: diário indisponível', coll, err?.message); continue; }
         for (const d of snap.docs) {
             out.push({ segs: [coll, d.id], log: [coll, d.id], before: d.data()?.before ?? null, markId: d.data()?.markId || '' });
             for (const sub of OBV_IMPOSTOR_SUBS[coll] || []) {
-                try { for (const x of (await getDocs(collection(db, 'oblivion_impostor_log', 'current', coll, d.id, sub))).docs) out.push({ segs: [coll, d.id, sub, x.id], log: [coll, d.id, sub, x.id], before: x.data()?.before ?? null, markId: x.data()?.markId || '' }); }
-                catch (err) { console.warn('Relógio: diário indisponível', `${coll}/${d.id}/${sub}`, err?.message); }
+                let subSnap;
+                try { subSnap = await getDocs(collection(db, 'oblivion_impostor_log', 'current', coll, d.id, sub)); }
+                catch (err) { if (strict) throw err; console.warn('Relógio: diário indisponível', `${coll}/${d.id}/${sub}`, err?.message); continue; }
+                for (const x of subSnap.docs) out.push({ segs: [coll, d.id, sub, x.id], log: [coll, d.id, sub, x.id], before: x.data()?.before ?? null, markId: x.data()?.markId || '' });
             }
         }
     }
-    for (const room of await obvImpostorRooms()) {   // mensagens de conversa: current/dm/{sala}/messages/{id}
-        try { for (const x of (await getDocs(collection(db, 'oblivion_impostor_log', 'current', 'dm', room, 'messages'))).docs) out.push({ segs: [room, x.id], log: ['dm', room, 'messages', x.id], before: x.data()?.before ?? null, markId: x.data()?.markId || '' }); }
-        catch (err) { console.warn('Relógio: diário indisponível', room, err?.message); }
+    const rooms = await obvImpostorRooms(strict);
+    for (const room of rooms) {   // mensagens de conversa: current/dm/{sala}/messages/{id}
+        let snap;
+        try { snap = await getDocs(collection(db, 'oblivion_impostor_log', 'current', 'dm', room, 'messages')); }
+        catch (err) { if (strict) throw err; console.warn('Relógio: diário indisponível', room, err?.message); continue; }
+        for (const x of snap.docs) out.push({ segs: [room, x.id], log: ['dm', room, 'messages', x.id], before: x.data()?.before ?? null, markId: x.data()?.markId || '' });
     }
     return out;
 }
@@ -9606,20 +9643,25 @@ const obvStable = (v) => {
 /* Devolve um documento ao que era. Diz se precisou mexer nele. */
 async function obvImpostorRestore(e, holder) {
     const ref = doc(db, ...e.segs);
-    if (e.before == null) { await deleteDoc(ref); return true; }   // criado durante a marca
+    let cur = null, read = true;
+    try { cur = (await getDoc(ref)).data() || null; } catch { read = false; }   // sem leitura: devolve assim mesmo
+    if (e.before == null) {   // criado durante a marca
+        if (read && cur === null) return false;   // já não existe: nada a fazer
+        await deleteDoc(ref);
+        return true;
+    }
     if (e.segs.length === 2 && e.segs[0] === 'users' && e.segs[1] === holder) {
-        let cur = null;
-        try { cur = (await getDoc(ref)).data() || null; } catch { cur = null; }
         const keep = cur?.oblivion !== undefined ? cur.oblivion : (oblivionNow() || null);   // idade e energia do Relógio não voltam
         const want = { ...e.before, oblivion: keep };   // todo o resto volta (o que foi acrescentado no intervalo sai)
-        if (cur && obvStable(cur) === obvStable(want)) return false;   // a conta não mudou no intervalo: não há o que devolver
+        if (read && cur && obvStable(cur) === obvStable(want)) return false;   // a conta não mudou no intervalo: não há o que devolver
         await setDoc(ref, want);
         return true;
     }
+    if (read && cur && obvStable(cur) === obvStable(e.before)) return false;   // já está como era
     await setDoc(ref, e.before);
     return true;
 }
-/* Devolve cada documento do diário ao que era. Devolve quantos não voltaram. */
+/* Devolve cada documento do diário ao que era. Diz quantos não voltaram e quantos precisaram mudar. */
 async function obvImpostorRollback(markId) {
     obvMachineGen++; obvUI.machines = null;   // 9h: as máquinas voltam ao que eram; um ciclo que já estava rodando não acontece
     const holder = currentUser.uid;
@@ -9631,17 +9673,23 @@ async function obvImpostorRollback(markId) {
         if (e.segs.length === 2 && e.before == null) fresh.add(e.segs[1]);
         else if (!fresh.has(e.segs[1])) jobs.push(e);
     }
-    let failed = 0, done = 0;
-    for (let i = 0; i < jobs.length; i += 20) {
-        const res = await Promise.allSettled(jobs.slice(i, i + 20).map((e) => obvImpostorRestore(e, holder)));
-        for (const r of res) { if (r.status === 'rejected') { failed++; console.warn('Relógio: não consegui voltar', r.reason?.message); } else if (r.value) done++; }
+    let done = 0;
+    let left = jobs;
+    for (let attempt = 0; attempt < 3 && left.length; attempt++) {   // o que falha (rede, aparelho) é tentado de novo antes de desistir
+        if (attempt) await new Promise((r) => setTimeout(r, 1500));
+        const again = [];
+        for (let i = 0; i < left.length; i += 20) {
+            const res = await Promise.allSettled(left.slice(i, i + 20).map((e) => obvImpostorRestore(e, holder)));
+            res.forEach((r, k) => { if (r.status === 'rejected') { again.push(left[i + k]); console.warn('Relógio: não consegui voltar', r.reason?.message); } else if (r.value) done++; });
+        }
+        left = again;
     }
-    return { failed, done };
+    return { failed: left.length, done };
 }
 /* Apaga o diário, a marca e a chave. */
-async function obvImpostorClear() {
-    const entries = await obvImpostorEntries();
-    const rooms = await obvImpostorRooms();
+async function obvImpostorClear(strict = true) {
+    const entries = await obvImpostorEntries(strict);
+    const rooms = await obvImpostorRooms(strict);
     let failed = 0;
     for (let i = 0; i < entries.length; i += 20) {
         const res = await Promise.allSettled(entries.slice(i, i + 20).map((e) => deleteDoc(doc(db, 'oblivion_impostor_log', 'current', ...e.log))));
@@ -9656,30 +9704,45 @@ async function obvImpostorClear() {
     if (s?.asHolder) { s.asHolder = null; await oblivionSave(s); }
     obvRenderMarkChip();
 }
-/* O portador consome a marca: o app inteiro volta ao momento em que ela foi aberta. */
+let obvImpostorBusy = false;
+/* O portador consome a marca: o app inteiro volta ao momento em que ela foi aberta.
+   A volta não tem prazo. Se for interrompida (aba fechada, internet caiu), a marca fica "voltando" e o
+   app de quem a abriu termina sozinho assim que puder. O diário só é apagado depois que tudo voltou:
+   nada do que foi feito durante a marca fica para trás. */
 async function obvImpostorConsume(force = false, ask = true) {
     const m = force ? obvUI.impostor : obvImpostorMine();   // force: a Presilha desfaz a marca de qualquer um
-    if (!m) return false;
+    if (!m || obvImpostorBusy || (m.status !== 'open' && m.status !== 'closing')) return false;
     if (m.status === 'open' && ask) {
         const ok = await gvConfirm({ emoji: '⏱️', title: 'Consumir a marca temporal?', message: `O app inteiro volta ao que era quando a marca foi aberta em ${m.targetName || 'alguém'} — inclusive o que outras pessoas fizeram. Não tem volta.`, okLabel: 'Consumir a marca' });
         if (!ok) return false;
     }
+    obvImpostorBusy = true;
     showToast('⏱️ Voltando no tempo…', 'info', 4000);
     try {
-        let mark = m;
         if (m.status === 'open') {
-            mark = { ...m, status: 'closing', closingAt: Date.now() + OBV.IMPOSTOR_CLOSE_MS };
-            await updateDoc(obvImpostorRef(), { status: 'closing', closingAt: mark.closingAt });
+            try { await updateDoc(obvImpostorRef(), { status: 'closing', closingAt: Date.now() }); }
+            catch (err) {   // outro aparelho já começou: a marca já está voltando
+                const s = await getDoc(obvImpostorRef());
+                const cur = s.exists() ? (s.data() || {}) : null;
+                if (!cur || cur.status !== 'closing' || cur.id !== m.id) throw err;
+            }
         }
-        const late = !(mark.closingAt > Date.now());   // o prazo de voltar terminou
-        const back = late ? { failed: 0, done: 0 } : await obvImpostorRollback(mark.id);
-        if (back.failed) { showToast(`Voltou quase tudo, mas faltaram ${back.failed} documentos. Toque em Retomar para tentar de novo.`, 'warn', 8000); return false; }
+        const back = await obvImpostorRollback(m.id);
+        if (back.failed) { showToast(`Voltou quase tudo, mas faltaram ${back.failed} documentos. Vou tentar de novo em instantes.`, 'warn', 8000); return false; }
         await obvImpostorClear();
         await reloadEconomyFromServer();   // a conta pode ter voltado: o que o app tem em memória também precisa voltar
         const what = back.done ? `Voltaram ${back.done} ${back.done === 1 ? 'documento' : 'documentos'} ao que eram.` : 'Nada tinha mudado nesse intervalo, então não havia o que voltar.';
-        showToast(late ? '⏱️ O prazo para voltar terminou: o que não tinha voltado fica como está.' : `⏱️ A marca foi consumida. ${what}`, 'success', 7000);
+        showToast(`⏱️ A marca foi consumida. ${what}`, 'success', 7000);
         return true;
     } catch (err) { showToast(err?.message || 'Não consegui consumir a marca. Tente de novo.', 'error'); return false; }
+    finally { obvImpostorBusy = false; }
+}
+/* A volta que ficou pela metade continua sozinha: quem abriu a marca (a chave) termina o que falta. */
+function obvImpostorResume() {
+    const m = obvUI.impostor;
+    if (!m || m.status !== 'closing' || obvImpostorBusy || !obvImpostorMine() || Date.now() < (obvUI.impostorRetryAt || 0)) return;
+    obvUI.impostorRetryAt = Date.now() + 30000;   // se falhar de novo, tenta de novo em 30 s (o botão Retomar tenta na hora)
+    void obvImpostorConsume(false, false);
 }
 
 /* ---------- 6h: Ilusão ---------- */
@@ -9781,9 +9844,16 @@ function obvIllusionHide() { const root = $('#obv-illusion-app'); if (root) root
 /* Ao perder o Relógio (entrega ou 60 anos): encerra os olhos, desfaz os espaços e a pausa, tira as marcas, a Réplica, os ultimatos, as ilusões e as máquinas. */
 async function obvCleanupPowers() {
     if (!currentUser) return;
-    try {   // 1h: sem o Relógio, a marca não tem quem a consuma: é cancelada (o que mudou fica)
+    try {   // 1h: a marca que já estava voltando termina de voltar; a marca aberta, sem quem a consuma, é cancelada (o que mudou fica)
         const keys = await getDocs(query(collection(db, 'oblivion_impostor_keys'), where('holder', '==', currentUser.uid)));
-        if (!keys.empty) await obvImpostorClear();
+        if (!keys.empty) {
+            const s = await getDoc(obvImpostorRef());
+            const m = s.exists() ? (s.data() || {}) : null;
+            if (m && m.status === 'closing') {
+                obvUI.impostor = m; obvUI.impostorKey = { id: keys.docs[0].id, ...(keys.docs[0].data() || {}) };
+                if (!(await obvImpostorConsume(false, false))) console.warn('Relógio: a marca ficou voltando; ela termina quando o app abrir de novo');
+            } else await obvImpostorClear(false);
+        }
     } catch (err) { console.warn('Relógio: não consegui cancelar a marca temporal', err?.message); }
     try {
         const eyes = await getDocs(query(collection(db, 'oblivion_eyes'), where('holder', '==', currentUser.uid)));
@@ -9851,11 +9921,13 @@ function obvWatchInbox() {
         if ((m?.id || '') !== (obvUI.impostor?.id || '')) obvUI.impostorSeen = new Set();
         if (obvUI.impostor && !m) void reloadEconomyFromServer();   // a marca sumiu: o portador pode ter devolvido o que este app tinha em memória
         obvUI.impostor = m;
+        obvImpostorResume();
         obvRenderInbox();
         if (obvAppOpen()) renderOblivionPanels();
     }, 'marca temporal');
-    watch(query(collection(db, 'oblivion_impostor_keys'), where('holder', '==', uid)), (s) => { obvUI.impostorKey = s.docs[0] ? { id: s.docs[0].id, ...(s.docs[0].data() || {}) } : null; obvRenderInbox(); if (obvAppOpen()) renderOblivionPanels(); }, 'chave da marca');   // 1h: o cartão e o selo não dependem de qual aviso chega primeiro
+    watch(query(collection(db, 'oblivion_impostor_keys'), where('holder', '==', uid)), (s) => { obvUI.impostorKey = s.docs[0] ? { id: s.docs[0].id, ...(s.docs[0].data() || {}) } : null; obvImpostorResume(); obvRenderInbox(); if (obvAppOpen()) renderOblivionPanels(); }, 'chave da marca');   // 1h: o cartão e o selo não dependem de qual aviso chega primeiro
     obvUI.inboxTimer = setInterval(() => {   // o que já venceu some da tela
+        obvImpostorResume();   // 1h: a volta que ficou pela metade continua sozinha
         if (obvEyesShared().length !== (obvUI.shared || []).length) obvRenderInbox();
         if (obvAppOpen() && ((obvUI.eyes || []).length || (obvUI.blackmails || []).length || (obvUI.myIllusions || []).length)) renderOblivionPanels();
         if (obvUI.myBlackmail || (obvUI.blackmails || []).length || (obvUI.myIllusions || []).length || obvMachinesLive().length) obvRenderInbox();
@@ -10332,7 +10404,7 @@ async function openOblivionPopup(hour, source = 'holder') {
     if (source === 'mark' && obvUI.myMark?.hour !== hour) { showToast('Esse poder não está mais com você.', 'info'); return; }
     if (source === 'copy' && obvUI.replica?.copy?.hour !== hour) { showToast('A cópia não está mais guardada.', 'info'); return; }
     if (source === 'holder' && !oblivionNow()) return;
-    if (source === 'clip' && !OBV.clipCanUse(clipState(), hour)) { showToast('Essa hora ainda não está liberada na Presilha (ou você não tem fragmento).', 'warn'); return; }
+    if (source === 'clip' && !OBV.clipCanUse(clipState(), hour)) { showToast('Essa hora está bloqueada na Presilha: colete um rastro dela para usar.', 'warn'); return; }
     obvUI.popupHour = hour;
     obvUI.popupSource = source;
     obvUI.popTarget = obvUI.lastTarget[hour] || '';
@@ -10395,14 +10467,16 @@ $('#obv-pop-ok')?.addEventListener('click', () => {
 $('#oblivion-forge-btn')?.addEventListener('click', () => { void oblivionForge(); });
 
 /* =====================================================================
-   PRESILHA 🧷 (v11.1) — a segunda arma do Oblívio
-   Existe uma só no mundo. Não tem energia nem idade: cada hora liberada é
-   usada como se você fosse o portador do Relógio (ou é desfeita), e cada
-   uso gasta 1 fragmento da hora. Os fragmentos vêm do rastro que a magia
-   deixa (oblivion_trails) — e a magia que já estava ativa quando ela
-   nasceu vale mais, quanto mais velha. Quem tem uma arma do Oblívio não
-   tem a outra. O registro de unicidade é oblivion_weapons/arma_presilha
-   (regras v6.7.0): holder = quem está com ela; '' = guardada.
+   PRESILHA 🧷 (v11.2) — a segunda arma do Oblívio
+   Existe uma só no mundo. Não tem energia nem idade: cada hora é usada
+   como se você fosse o portador do Relógio (ou é desfeita), e cada uso
+   gasta 1 fragmento da hora. Os fragmentos vêm do rastro que a magia
+   deixa (oblivion_trails): cada rastro coletado vale 1 uso, e gastar o
+   uso bloqueia a hora de novo até a próxima coleta (não existe liberação
+   de vez). A magia que estava ativa quando ela nasceu também vale 1 uso.
+   Quem tem uma arma do Oblívio não tem a outra. O registro de unicidade
+   é oblivion_weapons/arma_presilha (regras v6.8.0): holder = quem está
+   com ela; '' = guardada.
    ===================================================================== */
 const clipAppOpen = () => $('#app-clip')?.classList.contains('active') === true;
 const clipFreshWorld = () => ({ trails: [], eyes: [], marks: [], blackmails: [], illusions: [], machines: [], replicas: [], channels: [] });
@@ -10459,7 +10533,7 @@ function clipUnwatch() {
 /* Quem está com a Presilha enxerga a magia do mundo inteiro (é o que ela desfaz) e os rastros. */
 function clipWatchWorld() {
     if (clipWorldUnsubs.length || !currentUser || !OBV) return;
-    const quiet = (what) => (err) => { console.info(`Presilha: ${what} indisponível (regras v6.7.0 publicadas?)`, err?.message || ''); };
+    const quiet = (what) => (err) => { console.info(`Presilha: ${what} indisponível (regras v6.8.0 publicadas?)`, err?.message || ''); };
     const watch = (col, key, what) => {
         try {
             clipWorldUnsubs.push(onSnapshot(collection(db, col), (s) => { clipUI.world[key] = s.docs.map((d) => ({ id: d.id, ...(d.data() || {}) })); clipRenderSoon(); }, quiet(what)));
@@ -10497,7 +10571,7 @@ const clipSig = () => {
     const c = clipState();
     if (!c || !clipIsHolder()) return 'none';
     const w = clipUI.world;
-    return JSON.stringify([c.frags, c.unlocked, c.lastTrail, w.trails.map((t) => `${t.id}:${t.collectedBy || ''}`), w.eyes.length, w.marks.length, w.blackmails.length, w.illusions.length, w.machines.length, w.replicas.length, w.channels.length, obvUI.pause?.untilMs || 0, obvUI.impostor?.id || '', obvUI.impostor?.status || '', obvIsFrozen(), clipUI.collecting]);
+    return JSON.stringify([c.frags, c.lastTrail, w.trails.map((t) => `${t.id}:${t.collectedBy || ''}`), w.eyes.length, w.marks.length, w.blackmails.length, w.illusions.length, w.machines.length, w.replicas.length, w.channels.length, obvUI.pause?.untilMs || 0, obvUI.impostor?.id || '', obvUI.impostor?.status || '', obvIsFrozen(), clipUI.collecting]);
 };
 
 /* ---------- Mesa de Trabalho: criar (ou assumir) a Presilha ---------- */
@@ -10583,13 +10657,13 @@ async function obvWriteTrail(hour, tr) {
     const at = Date.now();
     const data = { hour: String(hour), at, untilMs: tr.instant ? at : (tr.untilMs ?? null), src: { col: tr.col, id: tr.id }, collectedBy: null, gained: null };
     try { await addDoc(collection(db, 'oblivion_trails'), data); }
-    catch (err) { console.warn('Presilha: não consegui deixar o rastro', err?.message); }   // sem as regras v6.7.0 o rastro não entra; a hora funcionou
+    catch (err) { console.warn('Presilha: não consegui deixar o rastro', err?.message); }   // sem as regras v6.8.0 o rastro não entra; a hora funcionou
 }
 
 /* ---------- usar a hora como se fosse o portador ---------- */
 async function clipUse(hour, sel = {}) {
     if (!OBV || !clipIsHolder()) { showToast('A Presilha não está com você.', 'warn'); return; }
-    if (!OBV.clipCanUse(clipState(), hour)) { showToast('Essa hora ainda não está liberada na Presilha (ou você não tem fragmento).', 'warn'); return; }
+    if (!OBV.clipCanUse(clipState(), hour)) { showToast('Essa hora está bloqueada na Presilha: colete um rastro dela para usar.', 'warn'); return; }
     if (obvIsFrozen()) { showToast('O app está congelado pela Pausa.', 'warn'); return; }
     const handler = OBV_HANDLERS[hour];
     if (!handler) { showToast('Esta hora não é da Presilha.', 'info'); return; }
@@ -10607,13 +10681,16 @@ async function clipUse(hour, sel = {}) {
 async function clipSpend(hour) {
     const k = OBV.clipKey(hour);
     try {
-        await obvRunTransaction(db, async (tx) => {
+        const frags = await obvRunTransaction(db, async (tx) => {
             const ref = clipRegistryRef();
             const d = (await tx.get(ref)).data() || {};
             const c = OBV.clipNormalize(d);
-            if (d.holder !== currentUser.uid || !OBV.clipUnlocked(c, k) || OBV.clipFrags(c, k) < 1) throw new Error('Sem fragmento para gastar.');
-            await tx.update(ref, { frags: { ...c.frags, [k]: OBV.clipFrags(c, k) - 1 } });
+            if (d.holder !== currentUser.uid || OBV.clipFrags(c, k) < 1) throw new Error('Sem fragmento para gastar.');
+            const next = { ...c.frags, [k]: OBV.clipFrags(c, k) - 1 };
+            await tx.update(ref, { frags: next });
+            return next;
         });
+        clipRegistry = { ...(clipRegistry || {}), frags };   // o app já sabe: um segundo clique não gasta duas vezes
         return true;
     } catch (err) { console.warn('Presilha: não consegui gastar o fragmento', err?.message); return false; }
 }
@@ -10624,9 +10701,9 @@ function clipActive(hour) {
     const w = clipUI.world;
     const now = Date.now();
     const out = [];
-    if (hour === 1) {
+    if (hour === 1) {   // só a marca aberta: a que já está voltando termina sozinha (com quem a abriu)
         const m = obvUI.impostor;
-        if (m) out.push({ id: 'current', label: m.status === 'closing' ? 'a marca temporal (voltando no tempo…)' : `a marca temporal${m.targetName ? ` em ${m.targetName}` : ''}` });
+        if (m && m.status === 'open') out.push({ id: 'current', label: `a marca temporal${m.targetName ? ` em ${m.targetName}` : ''}` });
     } else if (hour === 2) {
         for (const e of w.eyes) if (OBV.eyesOpen(e, now)) out.push({ id: e.id, label: `os olhos em ${e.targetName || clipName(e.id)}` });
     } else if (hour === 3) {
@@ -10638,7 +10715,7 @@ function clipActive(hour) {
         }
     } else if (hour === 5) {
         const p = obvUI.pause;
-        if (obvPauseLive(p, now)) out.push({ id: 'current', label: p.holder === currentUser?.uid ? 'a pausa que você abriu' : `a pausa de ${clipName(p.holder)}`, transfer: p.holder === currentUser?.uid && OBV.clipUnlocked(clipState(), 8) });
+        if (obvPauseLive(p, now)) out.push({ id: 'current', label: p.holder === currentUser?.uid ? 'a pausa que você abriu' : `a pausa de ${clipName(p.holder)}`, transfer: p.holder === currentUser?.uid && OBV.clipFrags(clipState(), 8) >= 1 });
     } else if (hour === 6) {
         for (const il of w.illusions) out.push({ id: il.id, label: `a ilusão em ${il.targetName || clipName(il.id)}` });
     } else if (hour === 9) {
@@ -10652,7 +10729,7 @@ function clipActive(hour) {
 }
 async function clipUndo(hour, target) {
     if (!OBV || !clipIsHolder()) return;
-    if (!OBV.clipCanUndo(clipState(), hour)) { showToast('Essa hora ainda não está liberada na Presilha (ou você não tem fragmento).', 'warn'); return; }
+    if (!OBV.clipCanUndo(clipState(), hour)) { showToast('Essa hora está bloqueada na Presilha: colete um rastro dela para usar.', 'warn'); return; }
     if (hour !== 5 && obvIsFrozen()) { showToast('O app está congelado pela Pausa.', 'warn'); return; }
     const what = clipActive(hour).find((a) => a.id === target);
     if (!what) { showToast('Essa magia já não existe.', 'info'); return; }
@@ -10665,7 +10742,8 @@ async function clipUndo(hour, target) {
     clipRenderSoon();
 }
 async function clipUndoRun(hour, target) {
-    if (hour === 1) {   // a marca de qualquer um: o app inteiro volta ao que era quando ela foi aberta
+    if (hour === 1) {   // a marca aberta de qualquer um: o app inteiro volta ao que era quando ela foi aberta
+        if (obvUI.impostor?.status !== 'open') throw new Error('Essa marca já está voltando no tempo.');
         if (!(await obvImpostorConsume(true, false))) throw new Error('Não consegui consumir a marca temporal.');
         return;
     }
@@ -10717,14 +10795,14 @@ async function clipCollect(trailId) {
             if (worth < 1) throw new Error('Esse rastro não vale nada: a magia já tinha acabado quando a Presilha nasceu.');
             const next = OBV.clipGain(c, t.hour, worth);
             await tx.update(tref, { collectedBy: currentUser.uid, collectedAt: serverTimestamp(), gained: worth });
-            await tx.update(cref, { frags: next.frags, unlocked: next.unlocked, lastTrail: trailId });
-            return { hour: OBV.clipKey(t.hour), worth, unlocked: !OBV.clipUnlocked(c, t.hour) && OBV.clipUnlocked(next, t.hour) };
+            await tx.update(cref, { frags: next.frags, lastTrail: trailId });
+            return { hour: OBV.clipKey(t.hour), worth, frags: next.frags };
         });
+        clipRegistry = { ...(clipRegistry || {}), frags: got.frags, lastTrail: trailId };
         const local = clipUI.world.trails.find((t) => t.id === trailId);
         if (local) local.collectedBy = currentUser.uid;
         const mech = OBV.MECHANISM_BY_HOUR[Number(got.hour)];
-        showToast(`✨ +${got.worth} ${got.worth === 1 ? 'fragmento' : 'fragmentos'} da ${got.hour}h${mech ? ` (${mech.name})` : ''}${got.unlocked ? ` — a ${got.hour}h foi liberada de vez!` : ''}`, 'success', got.unlocked ? 7000 : 4000);
-        if (got.unlocked) vibrate([12, 50, 12, 50, 18]);
+        showToast(`✨ +${got.worth} ${got.worth === 1 ? 'uso' : 'usos'} da ${got.hour}h${mech ? ` (${mech.name})` : ''}`, 'success', 4000);
     } catch (err) { showToast(err?.message || 'Não consegui coletar o rastro.', 'error'); }
     finally { clipUI.collecting = ''; clipRenderSoon(); }
 }
@@ -10739,7 +10817,7 @@ async function clipCollectAll() {
 async function clipGiftTo(uid, name) {
     if (!clipIsHolder() || !uid || uid === currentUser.uid) return;
     if (obvRegistry?.holder === uid) { showToast('Quem está com o Relógio não pode receber a Presilha.', 'warn'); return; }
-    const ok = await gvConfirm({ emoji: '🧷', title: 'Entregar a Presilha?', message: `${name} vai receber a Presilha. Você perde o aplicativo e os poderes; os fragmentos e as horas liberadas vão junto.`, okLabel: 'Entregar' });
+    const ok = await gvConfirm({ emoji: '🧷', title: 'Entregar a Presilha?', message: `${name} vai receber a Presilha. Você perde o aplicativo e os poderes; os fragmentos vão junto.`, okLabel: 'Entregar' });
     if (!ok) return;
     await obvCleanupPowers();   // encerra o que estava ativo em seu nome antes de entregar
     try {
@@ -10794,7 +10872,7 @@ function renderClip() {
     if (!clipIsHolder()) { root.innerHTML = ''; return; }
     root.innerHTML = `<div id="clip-status"></div><div id="clip-panels"></div>
         <h3 class="eco-h3">🤝 Passar a Presilha adiante</h3>
-        <p class="obv-line">A Presilha é um item único: existe uma só no mundo. Quem ficar com ela abre o aplicativo; você perde o app e os poderes. Os fragmentos e as horas liberadas vão junto.</p>
+        <p class="obv-line">A Presilha é um item único: existe uma só no mundo. Quem ficar com ela abre o aplicativo; você perde o app e os poderes. Os fragmentos vão junto.</p>
         <div class="obv-actions"><button class="secondary-btn" id="clip-gift-btn">Presentear</button></div>
         <div class="obv-gift" id="clip-gift-box" hidden><select class="obv-select" id="clip-gift-user"></select><button class="primary-btn compact" id="clip-gift-go">Entregar</button></div>
         <p class="obv-line">Guardar é abrir mão da Presilha sem entregar a ninguém: a sua conta continua como está, e quem montar a receita na Mesa de Trabalho fica com ela.</p>
@@ -10827,24 +10905,21 @@ function renderClipPanels() {
     const total = OBV.CLIP_FRAG_KEYS.reduce((n, k) => n + OBV.clipFrags(c, k), 0);
     const hoursWith = OBV.CLIP_FRAG_KEYS.filter((k) => OBV.clipFrags(c, k) > 0).length;
     status.innerHTML = `<div class="obv-stats">
-        <div class="obv-stat"><span>Fragmentos</span><strong id="clip-frags">${total}</strong><small>em ${hoursWith} ${hoursWith === 1 ? 'hora' : 'horas'}</small></div>
-        <div class="obv-stat"><span>Liberadas</span><strong id="clip-unlocked">${c.unlocked.length}</strong><small>de ${OBV.CLIP_USE_HOURS.length} horas</small></div>
+        <div class="obv-stat"><span>Usos</span><strong id="clip-frags">${total}</strong><small>em ${hoursWith} ${hoursWith === 1 ? 'hora' : 'horas'}</small></div>
     </div>
-    <p class="obv-line">A Presilha não tem energia nem idade. Cada uso (ou cada desfazer) gasta <b>1 fragmento</b> da hora; com <b>${OBV.CLIP_UNLOCK_N}</b> fragmentos da mesma hora ela fica liberada de vez.</p>`;
+    <p class="obv-line">A Presilha não tem energia nem idade. Cada rastro coletado é <b>1 uso</b> da hora: usar (ou desfazer) gasta o uso, e a hora volta a ficar bloqueada até você coletar outro rastro.</p>`;
     const trailRows = pending.map(({ t, worth }) => {
         const mech = mechOf(t.hour);
         const old = born > 0 && obvMs(t.at) <= born;
-        const age = old ? Math.floor((born - obvMs(t.at)) / OBV.CLIP_AGE_STEP_MS) : 0;
-        return `<div class="obv-row"><div class="obv-row-main"><strong>${escapeHtml(String(mech?.hour ?? t.hour))}h · ${escapeHtml(mech?.name || '?')}</strong><small>${escapeHtml(obvFmtTime(obvMs(t.at)))} · ${old ? `magia que já estava no mundo${age ? ` há ${age} h` : ''}` : 'uso novo'}</small></div><span class="obv-cost">+${worth}</span><button class="chip-btn accent" data-clip-collect="${escapeHtml(t.id)}"${clipUI.collecting ? ' disabled' : ''}>Coletar</button></div>`;
+        return `<div class="obv-row"><div class="obv-row-main"><strong>${escapeHtml(String(mech?.hour ?? t.hour))}h · ${escapeHtml(mech?.name || '?')}</strong><small>${escapeHtml(obvFmtTime(obvMs(t.at)))} · ${old ? 'magia que já estava no mundo' : 'uso novo'}</small></div><span class="obv-cost">+${worth}</span><button class="chip-btn accent" data-clip-collect="${escapeHtml(t.id)}"${clipUI.collecting ? ' disabled' : ''}>Coletar</button></div>`;
     }).join('');
     const hourRows = OBV.CLIP_FRAG_KEYS.map((k) => {
         const mech = mechOf(k);
         const n = OBV.clipFrags(c, k);
-        const unlocked = OBV.clipUnlocked(c, k);
         const canUse = OBV.clipCanUse(c, k);
         const usable = OBV.CLIP_USE_HOURS.includes(Number(k));
         const note = !usable ? 'A 3h é do Relógio: a Presilha só desfaz a marca.' : (OBV.CLIP_UNDO_HOURS.includes(Number(k)) ? '' : 'Sem volta: a 7h e a 8h não podem ser desfeitas.');
-        return `<div class="obv-row${canUse ? '' : ' obv-row-off'}"><div class="obv-row-main"><strong>${k}h · ${escapeHtml(mech?.name || '?')}</strong> <span class="obv-cost">${unlocked ? `${n} ${n === 1 ? 'fragmento' : 'fragmentos'}` : `${n}/${OBV.CLIP_UNLOCK_N} para liberar`}</span><small>${escapeHtml(mech?.who || '')}${note ? ` ${note}` : ''}</small></div>${usable ? `<button class="chip-btn" data-clip-use="${k}"${canUse ? '' : ' disabled'}>Usar</button>` : ''}</div>`;
+        return `<div class="obv-row${canUse ? '' : ' obv-row-off'}"><div class="obv-row-main"><strong>${k}h · ${escapeHtml(mech?.name || '?')}</strong> <span class="obv-cost">${n ? `${n} ${n === 1 ? 'uso' : 'usos'}` : 'bloqueada'}</span><small>${escapeHtml(mech?.who || '')}${note ? ` ${note}` : ''}</small></div>${usable ? `<button class="chip-btn" data-clip-use="${k}"${canUse ? '' : ' disabled'}>Usar</button>` : ''}</div>`;
     }).join('');
     const undoRows = [];
     for (const h of OBV.CLIP_UNDO_HOURS) {
@@ -10855,7 +10930,7 @@ function renderClipPanels() {
         <h3 class="eco-h3">✨ Rastros para coletar (${pending.length})</h3>
         ${pending.length ? `${pending.length > 1 ? `<div class="obv-actions"><button class="secondary-btn" id="clip-collect-all"${clipUI.collecting ? ' disabled' : ''}>Coletar todos</button></div>` : ''}${trailRows}` : '<p class="obv-line">Nenhum rastro agora. Cada hora usada no app — por você ou por qualquer outra pessoa — deixa um rastro aqui.</p>'}
         <h3 class="eco-h3">↩️ Desfazer a magia</h3>
-        ${undoRows.length ? undoRows.join('') : '<p class="obv-line">Nada para desfazer agora (ou as horas que desfazem ainda não estão liberadas).</p>'}
+        ${undoRows.length ? undoRows.join('') : '<p class="obv-line">Nada para desfazer agora (ou você não tem fragmento da hora).</p>'}
         <h3 class="eco-h3">🕛 As horas</h3>${hourRows}
         <p class="obv-line">A 12h (Rejuvenescer) é a idade do próprio Relógio: não é da Presilha.</p>`;
     $('#clip-collect-all')?.addEventListener('click', () => { void clipCollectAll(); });

@@ -1,7 +1,7 @@
-# Relógio de Bolso e Presilha — desenho da v11.1.0
+# Relógio de Bolso e Presilha — desenho da v11.2.0
 
 > Resultado da entrevista hora por hora. Este desenho **substitui todos os mecanismos da v10.0.0**.
-> **As sete etapas foram construídas** (v11.0.0): as doze horas funcionam no app. A **Presilha**, a segunda arma do Oblívio, entrou na v11.1.0 (seção 7).
+> **As sete etapas foram construídas** (v11.0.0): as doze horas funcionam no app. A **Presilha**, a segunda arma do Oblívio, entrou na v11.1.0 e foi ajustada na v11.2.0 (seção 7).
 
 ## 1. Base
 
@@ -37,6 +37,7 @@ Você escolhe uma pessoa e cria uma **marca temporal**.
 - Enquanto a marca existe, você não pode se rejuvenecer.
 - Só você consome a marca, quando quiser.
 - Ao consumir, **o app inteiro volta ao momento em que a marca foi ativada**, inclusive o que outras pessoas fizeram no intervalo.
+- A volta **não tem prazo**: se o app fechar no meio, ela continua sozinha quando o app de quem abriu a marca abrir de novo (e, com o app aberto, de 30 em 30 segundos). O que é feito durante a volta não volta atrás.
 
 ### 2h — Olhos em você (custo 2)
 Você escolhe uma pessoa. Por 2 h, ou até você encerrar, **você e quem você escolher** leem tudo dela: posts, baú, extrato e mensagens, inclusive as privadas. Somente leitura. Ela não fica sabendo.
@@ -127,15 +128,19 @@ Cada etapa termina com testes automáticos e um commit. As sete estão concluíd
 6. **Volta no tempo:** 1h.
 7. **Automação:** 9h.
 
-## 7. Presilha (v11.1.0) — a segunda arma do Oblívio
+## 7. Presilha (v11.2.0) — a segunda arma do Oblívio
 
-A Presilha 🧷 é a outra arma do Oblívio. O dono escolheu: **existe uma só no mundo**, é **barata** de criar e cada hora se libera com **3 fragmentos**.
+A Presilha 🧷 é a outra arma do Oblívio. O dono escolheu: **existe uma só no mundo**, é **barata** de criar e cada hora vale **1 uso por rastro coletado** — não existe liberação de vez.
 
-- **Como nasce:** na Mesa de Trabalho, com 2 barras de prata e 1 cristal lapidado (duas barras lado a lado; o cristal embaixo, à direita). O registro de unicidade (`oblivion_weapons/arma_presilha`) guarda quem está com ela, os 11 contadores de fragmentos, as horas liberadas e o último rastro coletado.
+- **Como nasce:** na Mesa de Trabalho, com 2 barras de prata e 1 cristal lapidado (duas barras lado a lado; o cristal embaixo, à direita). O registro de unicidade (`oblivion_weapons/arma_presilha`) guarda quem está com ela, os 11 contadores de usos e o último rastro coletado.
 - **Uma arma exclui a outra:** quem está com o Relógio não cria a Presilha; quem está com a Presilha não forja o Relógio; a Presilha não é entregue a quem está com o Relógio.
-- **Rastros:** cada uso de uma hora deixa um rastro (a hora, quando começou, até quando vale e qual documento é o efeito), escrito pelo app de quem usou. A magia que já estava ativa quando a Presilha nasce também vira rastro, com a idade que tinha: vale 1 + 1 por hora de idade (até 5). O que já tinha acabado não entra. Rastro nunca é apagado.
-- **Fragmentos:** quem está com a Presilha coleta os rastros. Com 3 fragmentos da mesma hora, a hora fica liberada de vez.
-- **Usar:** as horas liberadas 1h, 2h, 4h, 5h, 6h, 7h, 8h, 9h, 10h e 11h podem ser usadas como se fosse o portador. Custa 1 fragmento, não gasta a energia do Relógio e não deixa rastro. A 3h não se usa (a Presilha não empresta horas) e a 12h é a idade do próprio Relógio.
-- **Desfazer:** 1h, 2h, 3h, 4h, 5h, 6h, 9h, 10h e 11h — a magia em andamento de qualquer um, por 1 fragmento. Inclusive a marca temporal aberta por outra pessoa.
-- **Trocar de mãos:** só pelo app Presilha (*Presentear* ou *Guardar a Presilha*). Guardada, quem montar a receita de novo fica com ela; os fragmentos e as horas liberadas vão junto.
-- **Regras do banco (v6.7.0):** a coleção `oblivion_trails`, o registro da Presilha e `isClipHolder()` nas regras que já existiam. Sem publicar, a Presilha não é criada.
+- **Rastros:** cada uso de uma hora deixa um rastro (a hora, quando começou, até quando vale e qual documento é o efeito), escrito pelo app de quem usou. A magia que já estava ativa quando a Presilha nasce também vira rastro, e vale 1 uso. O que já tinha acabado não entra. Rastro nunca é apagado.
+- **Usos:** quem está com a Presilha **coleta os rastros** (um a um, ou todos de uma vez). Cada rastro coletado dá **1 uso** da hora. Usar a hora (ou desfazer) gasta 1 uso, e a hora volta a ficar bloqueada até a próxima coleta.
+- **Usar:** as horas 1h, 2h, 4h, 5h, 6h, 7h, 8h, 9h, 10h e 11h podem ser usadas como se fosse o portador, tendo 1 uso para gastar. Não gasta a energia do Relógio e não deixa rastro. A 3h não se usa (a Presilha não empresta horas) e a 12h é a idade do próprio Relógio.
+- **Ler tudo:** quem segura um uso da 2h ou da 8h (sem gastar) lê as conversas privadas e os extratos de todo mundo. Ler não gasta.
+- **2h depois de gastar o último uso:** o olhar continua funcionando. Sem a lista geral de conversas, o app procura sala por sala (até 40 salas, a da própria portadora primeiro) e guarda para quem olha junto só as que têm mensagens (no máximo 20).
+- **8h:** move gold, itens, posts e mensagens — inclusive as privadas. Na pausa aberta pela Presilha, **cada transferência gasta 1 uso da 8h**.
+- **9h:** com uso da 9h, a Presilha monta máquinas; sem uso, só mexe nas que já montou (um ciclo roda, uma acaba).
+- **Desfazer:** 1h, 2h, 3h, 4h, 5h, 6h, 9h, 10h e 11h — a magia em andamento de qualquer um, por 1 uso. Na 1h, só a marca **aberta**; a que já está voltando termina sozinha com quem a abriu.
+- **Trocar de mãos:** só pelo app Presilha (*Presentear* ou *Guardar a Presilha*). Guardada, quem montar a receita de novo fica com ela; os usos vão junto.
+- **Regras do banco (v6.8.0):** a coleção `oblivion_trails`, o registro da Presilha e `isClipHolder()` nas regras que já existiam. Sem publicar, a Presilha não é criada.
