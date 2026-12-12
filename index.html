@@ -1,0 +1,1561 @@
+<!DOCTYPE html>
+<html lang="pt-BR" data-theme="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <meta name="robots" content="noindex, nofollow">
+    <meta name="theme-color" content="#0b1020">
+    <meta name="description" content="Good Vibes 🌊 — o refúgio: uma rede social privada e positiva entre amigos. Publique, converse e espalhe boas vibrações.">
+    <title>Good Vibes 🌊 — O Refúgio</title>
+
+    <!-- PWA -->
+    <link rel="manifest" href="manifest.json">
+    <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">
+    <link rel="icon" type="image/png" sizes="64x64" href="icons/favicon-64.png">
+    <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="Good Vibes">
+
+    <!-- Aplica tema e cor salvos ANTES da primeira pintura (sem flash) -->
+    <script>
+        (function () {
+            try {
+                var savedTheme = localStorage.getItem('gv_theme');
+                var savedColor = localStorage.getItem('gv_primary_color');
+                if (savedTheme) document.documentElement.setAttribute('data-theme', savedTheme);
+                if (savedColor) document.documentElement.style.setProperty('--primary-color', savedColor);
+            } catch (e) { /* modo privado etc. */ }
+        })();
+    </script>
+
+    <link rel="preconnect" href="https://cdnjs.cloudflare.com" crossorigin>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@200;300;400;500;600;700;800;900&family=Cinzel:wght@500;700;800;900&family=Alegreya:ital,wght@0,500;0,600;0,700;1,500&display=swap" rel="stylesheet">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/crypto-js/4.1.1/crypto-js.min.js"></script>
+    <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+
+<div id="stage">
+    <!-- Moldura do telefone (vezada só no desktop; no celular vira tela cheia) -->
+    <div id="phone" aria-label="Good Vibes — telefone">
+        <div class="phone-btn phone-btn-power"></div>
+        <div class="phone-btn phone-btn-vol-up"></div>
+        <div class="phone-btn phone-btn-vol-down"></div>
+
+        <div id="screen">
+            <!-- Papel de parede animado -->
+            <div class="wallpaper" aria-hidden="true">
+                <div class="blob blob-1"></div>
+                <div class="blob blob-2"></div>
+                <div class="blob blob-3"></div>
+                <div class="stars"></div>
+            </div>
+
+            <!-- Ilha dinâmica -->
+            <div class="dynamic-island" aria-hidden="true"><div class="island-camera"></div></div>
+
+            <!-- Barra de status -->
+            <div id="statusbar" aria-hidden="true">
+                <span id="sb-time">00:00</span>
+                <span class="sb-icons">
+                    <svg viewBox="0 0 20 14" class="sb-svg"><rect x="0" y="9" width="3.4" height="4.4" rx="1"/><rect x="5.4" y="6.2" width="3.4" height="7.2" rx="1"/><rect x="10.8" y="3.2" width="3.4" height="10.2" rx="1"/><rect x="16.2" y="0" width="3.4" height="13.4" rx="1"/></svg>
+                    <svg viewBox="0 0 18 14" class="sb-svg"><path d="M9 12.6 6.4 9.8a3.9 3.9 0 0 1 5.2 0L9 12.6z"/><path d="M4.2 7.6a7 7 0 0 1 9.6 0l-1.9 2a4.6 4.6 0 0 0-5.8 0l-1.9-2z" opacity=".85"/><path d="M1.2 4.5a11.4 11.4 0 0 1 15.6 0l-1.9 2a9 9 0 0 0-11.8 0l-1.9-2z" opacity=".6"/></svg>
+                    <svg viewBox="0 0 27 14" class="sb-svg battery"><rect x="0.8" y="0.8" width="21" height="12.4" rx="3.4" fill="none" stroke="currentColor" stroke-width="1.4" opacity=".6"/><rect x="3" y="3" width="13" height="8" rx="1.8"/><path d="M24.5 5v4a2.2 2.2 0 0 0 0-4z" opacity=".7"/></svg>
+                </span>
+            </div>
+
+            <!-- Lanterna (modo clarão) -->
+            <div id="flashlight-overlay" aria-hidden="true"></div>
+
+            <!-- ============ TELA DE BLOQUEIO ============ -->
+            <section id="lockscreen" aria-label="Tela de bloqueio">
+                <div class="lock-top">
+                    <div class="lock-logo"><img src="icons/icon-192.png" alt="Good Vibes"></div>
+                    <div class="lock-date" id="lock-date">Carregando…</div>
+                    <div class="lock-time" id="lock-time">00:00</div>
+                    <div class="lock-quote" id="lock-quote">espalhe boas vibrações ✨</div>
+                </div>
+
+                <div class="lock-bottom">
+                    <button class="lock-shortcut" id="flashlight-btn" aria-label="Lanterna">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 2h6l1 5-2 3v9a3 3 0 0 1-4 0V10L8 7l1-5z"/><line x1="12" y1="15" x2="12" y2="18"/></svg>
+                    </button>
+                    <button class="lock-shortcut" id="lock-camera-btn" aria-label="Abrir câmera (mídia)">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h3l2-2.4A1.5 1.5 0 0 1 10.2 4h3.6A1.5 1.5 0 0 1 15 4.6L17 7h3a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2z"/><circle cx="12" cy="13" r="3.6"/></svg>
+                    </button>
+                </div>
+
+                <button class="unlock-hint" id="unlock-btn" aria-label="Desbloquear">
+                    <span class="unlock-chevron">⌃</span>
+                    <span class="unlock-text">Toque ou deslize para cima para desbloquear</span>
+                </button>
+            </section>
+
+            <!-- ============ TELA DE LOGIN ============ -->
+            <section id="auth-screen" aria-label="Entrar no Good Vibes">
+                <form class="auth-card" id="auth-form" data-mode="login" novalidate>
+                    <img class="auth-logo" src="icons/icon-192.png" alt="Good Vibes">
+                    <h1 class="auth-title">Good Vibes</h1>
+                    <p class="auth-tagline" id="auth-tagline">eu te conheço? 🌊</p>
+
+                    <div class="auth-tabs" role="tablist" aria-label="Entrar ou criar conta">
+                        <button type="button" class="auth-tab active" id="tab-login" role="tab" aria-selected="true">Entrar</button>
+                        <button type="button" class="auth-tab" id="tab-signup" role="tab" aria-selected="false">Criar conta</button>
+                    </div>
+
+                    <div class="only-signup">
+                        <label class="auth-label" for="auth-name">Nome de exibição</label>
+                        <div class="auth-field">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="12" cy="8" r="3.6"/><path d="M5 20c1.4-3.4 4-5 7-5s5.6 1.6 7 5"/></svg>
+                            <input type="text" id="auth-name" placeholder="Como quer ser chamado?" autocomplete="nickname" maxlength="60">
+                        </div>
+                    </div>
+
+                    <label class="auth-label" for="email">E-mail</label>
+                    <div class="auth-field">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="m4 7 8 6 8-6"/></svg>
+                        <input type="email" id="email" placeholder="voce@exemplo.com" autocomplete="email" required>
+                    </div>
+
+                    <label class="auth-label" for="password">Senha</label>
+                    <div class="auth-field">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><rect x="4" y="10" width="16" height="10" rx="2.5"/><path d="M8 10V7.5a4 4 0 0 1 8 0V10"/></svg>
+                        <input type="password" id="password" placeholder="Sua senha" autocomplete="current-password" required>
+                        <button type="button" class="toggle-pass" id="toggle-pass" aria-label="Mostrar senha">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.5-6.5 10-6.5S22 12 22 12s-3.5 6.5-10 6.5S2 12 2 12z"/><circle cx="12" cy="12" r="3.2"/></svg>
+                        </button>
+                    </div>
+
+                    <p class="auth-error" id="auth-error" role="alert"></p>
+
+                    <button type="submit" class="auth-submit" id="login-btn">
+                        <span class="btn-label">Entrar</span>
+                        <span class="btn-spinner" aria-hidden="true"></span>
+                    </button>
+
+                    <button type="button" class="auth-forgot only-login" id="forgot-pass-btn">Esqueci minha senha</button>
+                    <p class="auth-note" id="auth-note">Bem-vindo de volta ao Refúgio 🌊</p>
+                </form>
+            </section>
+
+            <!-- ============ TELA INICIAL (HOME) ============ -->
+            <section id="home-screen" aria-label="Tela inicial">
+                <!-- Widget de relógio / saudação -->
+                <div class="home-widget">
+                    <div class="hw-greeting"><span id="hw-greeting-text">Boa noite</span><span id="hw-greeting-emoji">🌙</span></div>
+                    <div class="hw-name" id="hw-name">Good Vibes</div>
+                    <div class="hw-time" id="hw-time">00:00</div>
+                    <div class="hw-date" id="hw-date">—</div>
+                    <div class="hw-quote"><span class="hw-quote-mark">“</span><span id="hw-quote">espalhe boas vibrações ✨</span></div>
+                </div>
+
+
+                <!-- Recados do Relógio de Bolso: espaço reservado, olhar compartilhado -->
+                <div id="obv-inbox"></div>
+
+                <!-- Grade de aplicativos -->
+                <div class="app-grid" id="app-grid"></div>
+
+                <!-- Marcador de página -->
+                <div class="page-dots" aria-hidden="true"><span class="page-dot active"></span></div>
+
+                <!-- Dock -->
+                <div class="dock" id="dock"></div>
+            </section>
+
+            <!-- ============ APP: FEED ============ -->
+            <section class="app-window" id="app-feed" data-app="feed" aria-label="Feed">
+                <header class="app-header">
+                    <button class="app-back" data-close-app aria-label="Voltar para a tela inicial">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg>
+                        <span>Início</span>
+                    </button>
+                    <h2 class="app-title">🏠 Feed</h2>
+                    <span class="app-header-spacer"></span>
+                </header>
+                <div class="app-body">
+                    <div class="create-post card">
+                        <textarea id="post-text" rows="3" maxlength="500" placeholder="O que está rolando de bom hoje?"></textarea>
+                        <div class="composer-row">
+                            <input type="url" id="post-media-url" placeholder="🔗 Cole um link de imagem, GIF ou vídeo…" inputmode="url">
+                            <button class="composer-gallery-btn" id="gallery-post-btn" aria-label="Escolher foto da galeria" title="Escolher foto da galeria">
+                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="9" cy="10" r="1.6"/><path d="m4 17 5-5 4 4 3.5-3.5L21 17"/></svg>
+                                <span>Foto</span>
+                            </button>
+                            <button class="composer-gallery-btn composer-video-btn" id="video-post-btn" aria-label="Escolher vídeo da galeria" title="Escolher vídeo da galeria">
+                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="6" width="14" height="12" rx="3"/><path d="m16.5 10.5 5-3v9l-5-3"/></svg>
+                                <span>Vídeo</span>
+                            </button>
+                        </div>
+                        <div class="post-media-preview" id="post-media-preview" hidden>
+                            <img id="post-media-preview-img" alt="Pré-visualização da mídia">
+                            <video id="post-media-preview-video" controls muted playsinline preload="metadata" hidden></video>
+                            <div class="pmp-info"><strong>Mídia anexada ✅</strong><span>O link foi colado automaticamente.</span></div>
+                            <button class="pmp-remove" id="post-media-preview-remove" aria-label="Remover mídia">✕</button>
+                        </div>
+                        <label class="nsfw-check">
+                            <input type="checkbox" id="post-nsfw">
+                            <span class="nsfw-box"></span>
+                            🔞 Marcar como Conteúdo Sensível
+                        </label>
+                        <div class="composer-footer">
+                            <span class="char-counter" id="post-char-counter">0/500</span>
+                            <button id="post-btn" class="primary-btn"><span class="btn-label">Publicar</span><span class="btn-spinner" aria-hidden="true"></span></button>
+                        </div>
+                        <p class="poll-hint">💡 Enquete? Use <code>(option:a{Opção A}) (option:b{Opção B})</code> no texto.</p>
+                    </div>
+                    <div id="feed-container" aria-live="polite"></div>
+                </div>
+            </section>
+
+            <!-- ============ APP: CHAT ============ -->
+            <section class="app-window" id="app-chat" data-app="chat" aria-label="Mensagens">
+                <header class="app-header">
+                    <button class="app-back" data-close-app aria-label="Voltar para a tela inicial">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg>
+                        <span>Início</span>
+                    </button>
+                    <h2 class="app-title">💬 Mensagens</h2>
+                    <span class="app-header-spacer"></span>
+                </header>
+                <div class="app-body chat-body">
+                    <div class="chat-tabs" role="tablist">
+                        <button id="tab-global" class="chat-tab active" role="tab" onclick="openChat('global')">🌐 Global</button>
+                        <button id="tab-groups" class="chat-tab" role="tab" onclick="openChat('groups')">👥 Grupos</button>
+                        <button id="tab-private" class="chat-tab" role="tab" onclick="openChat('private')">👤 Privado</button>
+                    </div>
+                    <div class="chat-window">
+                        <div class="chat-messages" id="chat-messages" aria-live="polite">
+                            <p class="chat-placeholder">Carregando chat…</p>
+                        </div>
+                        <div class="chat-input-area" id="chat-input-area">
+                            <button class="chat-attach-btn" id="gallery-chat-btn" aria-label="Enviar foto da galeria" title="Enviar foto da galeria">
+                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="9" cy="10" r="1.6"/><path d="m4 17 5-5 4 4 3.5-3.5L21 17"/></svg>
+                            </button>
+                            <input type="text" id="chat-input" maxlength="800" placeholder="Mensagem ou link de imagem…" autocomplete="off">
+                            <button class="chat-send-btn" id="chat-send-btn" aria-label="Enviar mensagem">
+                                <svg viewBox="0 0 24 24" fill="currentColor"><path d="M3.4 20.4 21.6 12 3.4 3.6 3.4 10l13 2-13 2 0 6.4z"/></svg>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- ============ APP: NOTIFICAÇÕES ============ -->
+            <section class="app-window" id="app-notifications" data-app="notifications" aria-label="Notificações">
+                <header class="app-header">
+                    <button class="app-back" data-close-app aria-label="Voltar para a tela inicial">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg>
+                        <span>Início</span>
+                    </button>
+                    <h2 class="app-title">🔔 Notificações</h2>
+                    <span class="app-header-spacer"></span>
+                </header>
+                <div class="app-body">
+                    <div class="notif-toolbar card">
+                        <div class="notif-toolbar-text">
+                            <strong>Central de avisos</strong>
+                            <span>Tudo o que aconteceu enquanto você estava fora.</span>
+                        </div>
+                        <div class="notif-toolbar-actions">
+                            <button class="chip-btn" id="notif-markall-btn">✓ Ler todas</button>
+                            <button class="chip-btn danger" id="notif-clear-btn">🗑️ Limpar</button>
+                        </div>
+                    </div>
+                    <div class="notif-filters" role="tablist">
+                        <button class="notif-filter active" data-filter="all">Todas</button>
+                        <button class="notif-filter" data-filter="unread">Não lidas</button>
+                    </div>
+                    <button class="notif-permission" id="notif-permission-btn" hidden>
+                        🔕 Ativar notificações do sistema neste aparelho
+                    </button>
+                    <div id="notifications-list" class="notifications-list" aria-live="polite"></div>
+                </div>
+            </section>
+
+            <!-- ============ APP: MÍDIA ============ -->
+            <section class="app-window" id="app-media" data-app="media" aria-label="Buscar mídia">
+                <header class="app-header">
+                    <button class="app-back" data-close-app aria-label="Voltar para a tela inicial">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg>
+                        <span>Início</span>
+                    </button>
+                    <h2 class="app-title">🖼️ Buscar Mídia</h2>
+                    <span class="app-header-spacer"></span>
+                </header>
+                <div class="app-body">
+                    <p class="app-subtitle">Toque em um GIF para <strong>copiar o link</strong> — ou envie direto da galeria para o seu post.</p>
+                    <div class="search-row">
+                        <input type="text" id="media-search-input" placeholder="Buscar memes, reações, paisagens…" autocomplete="off">
+                        <button id="media-search-btn" class="primary-btn compact"><span class="btn-label">Buscar</span></button>
+                    </div>
+                    <div id="media-results" class="image-grid"></div>
+
+                    <div class="card media-tool-card">
+                        <h3>📤 Foto da galeria → link</h3>
+                        <p class="card-sub">A imagem é enviada e o link vai <strong>direto para o input do post</strong>.</p>
+                        <button class="big-upload-btn" id="imgbb-upload-label">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4"/><path d="m7 9 5-5 5 5"/><path d="M4 17v2a3 3 0 0 0 3 3h10a3 3 0 0 0 3-3v-2"/></svg>
+                            Escolher da galeria
+                        </button>
+                        <input type="file" id="imgbb-upload" accept="image/*" hidden>
+                        <div id="upload-status" class="upload-status" hidden>Convertendo… aguarde.</div>
+                    </div>
+
+                    <div class="card media-tool-card">
+                        <h3>🎬 Central de Mídia</h3>
+                        <p class="card-sub">Converta vídeos ou imagens do aparelho em link direto.</p>
+                        <input type="file" id="media-tool-input" accept="video/*,image/*" hidden>
+                        <button id="tool-btn" class="primary-btn wide">📁 Selecionar Arquivo</button>
+                        <div id="tool-result-container" class="tool-result" hidden>
+                            <span class="tool-result-label">Link gerado:</span>
+                            <div id="tool-link-display" class="tool-link"></div>
+                            <button id="copy-tool-link-btn" class="chip-btn">📋 Copiar Link</button>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- ============ APP: PESSOAS ============ -->
+            <section class="app-window" id="app-people" data-app="people" aria-label="Explorar pessoas">
+                <header class="app-header">
+                    <button class="app-back" data-close-app aria-label="Voltar para a tela inicial">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg>
+                        <span>Início</span>
+                    </button>
+                    <h2 class="app-title">🔍 Pessoas</h2>
+                    <span class="app-header-spacer"></span>
+                </header>
+                <div class="app-body">
+                    <div class="search-row">
+                        <input type="text" id="search-input" placeholder="Buscar usuários pelo nome…" autocomplete="off">
+                        <button id="search-btn" class="primary-btn compact"><span class="btn-label">Buscar</span></button>
+                    </div>
+                    <div id="search-results" class="people-results"><p class="muted">Digite algo acima para encontrar pessoas.</p></div>
+                </div>
+            </section>
+
+            <!-- ============ APP: PERFIL ============ -->
+            <section class="app-window" id="app-profile" data-app="profile" aria-label="Meu perfil">
+                <header class="app-header">
+                    <button class="app-back" data-close-app aria-label="Voltar para a tela inicial">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg>
+                        <span>Início</span>
+                    </button>
+                    <h2 class="app-title">👤 Perfil</h2>
+                    <span class="app-header-spacer"></span>
+                </header>
+                <div class="app-body">
+                    <div class="profile-card card">
+                        <div class="profile-cover" id="profile-cover" hidden></div>
+                        <div class="profile-avatar-wrap">
+                            <div id="my-avatar-display" class="profile-avatar">GV</div>
+                            <button class="avatar-camera-btn" id="profile-gallery-btn" aria-label="Trocar foto pela galeria" title="Trocar foto pela galeria">
+                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h3l2-2.4A1.5 1.5 0 0 1 10.2 4h3.6A1.5 1.5 0 0 1 15 4.6L17 7h3a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2z"/><circle cx="12" cy="13" r="3.4"/></svg>
+                            </button>
+                        </div>
+                        <h3 id="my-name-display" class="profile-name">Usuário</h3>
+                        <p class="profile-tagline">Pronto para espalhar boas vibrações. ✨</p>
+                        <div class="profile-stats">
+                            <div class="pstat"><strong id="stat-posts">–</strong><span>posts</span></div>
+                            <div class="pstat-divider"></div>
+                            <div class="pstat"><strong id="stat-member">2026</strong><span>na casa</span></div>
+                        </div>
+                        <button class="primary-btn wide" data-open-app="settings">✏️ Editar Perfil</button>
+                    </div>
+                </div>
+            </section>
+
+            <!-- ============ APP: AJUSTES ============ -->
+            <section class="app-window" id="app-settings" data-app="settings" aria-label="Ajustes">
+                <header class="app-header">
+                    <button class="app-back" data-close-app aria-label="Voltar para a tela inicial">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg>
+                        <span>Início</span>
+                    </button>
+                    <h2 class="app-title">⚙️ Ajustes</h2>
+                    <span class="app-header-spacer"></span>
+                </header>
+                <div class="app-body">
+
+                    <div class="settings-card card" id="install-card" hidden>
+                        <div class="settings-row">
+                            <div class="settings-icon install">📲</div>
+                            <div class="settings-text">
+                                <strong>Instalar o Good Vibes</strong>
+                                <span>Vire um app de verdade na tela inicial do seu celular.</span>
+                            </div>
+                            <button class="chip-btn accent" id="install-app-btn">Instalar</button>
+                        </div>
+                    </div>
+
+                    <div class="settings-card card">
+                        <h3>🎨 Aparência</h3>
+                        <label class="switch-row" for="dark-mode-toggle">
+                            <div class="settings-text"><strong>Modo Escuro</strong><span>Visual noturno e aconchegante.</span></div>
+                            <span class="switch"><input type="checkbox" id="dark-mode-toggle"><span class="slider"></span></span>
+                        </label>
+                        <label class="color-row" for="site-color">
+                            <div class="settings-text"><strong>Cor principal</strong><span>Mude a cor de destaque do app.</span></div>
+                            <input type="color" id="site-color" value="#6366f1">
+                        </label>
+                    </div>
+
+                    <div class="settings-card card">
+                        <h3>🔔 Notificações</h3>
+                        <label class="switch-row" for="setting-browser-notif">
+                            <div class="settings-text"><strong>Notificações do sistema</strong><span>Avise mesmo com o app fechado/minimizado.</span></div>
+                            <span class="switch"><input type="checkbox" id="setting-browser-notif"><span class="slider"></span></span>
+                        </label>
+                        <label class="switch-row" for="setting-sound-notif">
+                            <div class="settings-text"><strong>Sons de alerta</strong><span>Um “ding” suave a cada notificação.</span></div>
+                            <span class="switch"><input type="checkbox" id="setting-sound-notif" checked><span class="slider"></span></span>
+                        </label>
+                    </div>
+
+                    <div class="settings-card card">
+                        <h3>👤 Dados da Conta</h3>
+                        <label class="field-label" for="set-name">Nome de exibição</label>
+                        <input type="text" id="set-name" placeholder="Como quer ser chamado?" maxlength="60">
+
+                        <label class="field-label" for="set-avatar-url">Foto de perfil (URL)</label>
+                        <div class="avatar-url-row">
+                            <input type="url" id="set-avatar-url" placeholder="Cole o link direto da imagem…" inputmode="url">
+                            <button class="composer-gallery-btn small" id="set-avatar-gallery-btn" aria-label="Enviar foto da galeria">
+                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="9" cy="10" r="1.6"/><path d="m4 17 5-5 4 4 3.5-3.5L21 17"/></svg>
+                            </button>
+                        </div>
+                        <small class="field-hint">Dica: “🖼️ Buscar Mídia” encontra um GIF legal, ou envie direto da galeria.</small>
+
+                        <label class="field-label" for="set-pix">Chave PIX</label>
+                        <input type="text" id="set-pix" placeholder="Sua chave PIX (para receber Super Likes 💸)" maxlength="140">
+
+                        <button id="save-profile-btn" class="primary-btn wide">💾 Salvar Alterações</button>
+                    </div>
+
+                    <div class="settings-card card">
+                        <h3>🔐 Segurança</h3>
+                        <label class="field-label" for="new-password-input">Nova senha</label>
+                        <input type="password" id="new-password-input" placeholder="Digite a nova senha…" autocomplete="new-password">
+                        <button id="change-pass-btn" class="secondary-btn wide">Atualizar senha</button>
+                        <p class="field-hint warn">⚠️ Por segurança, faça login de novo antes de trocar a senha.</p>
+                    </div>
+
+                    <div class="settings-card card">
+                        <h3>🌊 Comunidade</h3>
+                        <p class="field-hint">Antes de postar, confira o que é permitido para manter as boas vibrações.</p>
+                        <button class="primary-btn wide" data-open-app="rules">📜 Ver Regras e Diretrizes</button>
+                        <a class="report-link" href="https://wa.me/5584999528925" target="_blank" rel="noopener">🚩 (Clique para denunciar)</a>
+                        <label class="switch-row" for="setting-blur-nsfw">
+                            <div class="settings-text"><strong>Embaçar conteúdos sensíveis</strong><span>Borra posts marcados como 18+ até você tocar.</span></div>
+                            <span class="switch"><input type="checkbox" id="setting-blur-nsfw" checked><span class="slider"></span></span>
+                        </label>
+                    </div>
+
+                    <div class="settings-card card">
+                        <h3>⏱️ Relógio de Bolso</h3>
+                        <p class="field-hint">Item único: quem está com ele abre o aplicativo. O código do dono é conferido pelas regras do banco — sem as regras v6.0.0 publicadas, a forja não abre.</p>
+                        <label class="field-label" for="oblivion-code">Código do dono</label>
+                        <div class="avatar-url-row">
+                            <input type="text" id="oblivion-code" placeholder="Digite o código…" autocomplete="off">
+                            <button class="chip-btn accent" id="oblivion-forge-btn">Forjar</button>
+                        </div>
+                        <p class="field-hint" id="oblivion-forge-msg"></p>
+                    </div>
+
+                    <div class="settings-card danger-card">
+                        <h3>⚠️ Zona de Perigo</h3>
+                        <button id="logout-btn" class="danger-outline-btn wide">Sair da conta</button>
+                        <button id="delete-account-btn" class="danger-btn wide">🗑️ Deletar conta definitivamente</button>
+                    </div>
+                    <p class="app-version" id="app-version">Good Vibes 🌊 · O Refúgio</p>
+                </div>
+            </section>
+
+            <!-- ============ APP: REGRAS ============ -->
+            <section class="app-window" id="app-rules" data-app="rules" aria-label="Regras e diretrizes">
+                <header class="app-header">
+                    <button class="app-back" data-close-app aria-label="Voltar para a tela inicial">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg>
+                        <span>Início</span>
+                    </button>
+                    <h2 class="app-title">📜 Regras</h2>
+                    <span class="app-header-spacer"></span>
+                </header>
+                <div class="app-body">
+                    <div class="rules-hero">
+                        <span class="rules-hero-emoji">🌊</span>
+                        <h3>Diretrizes do Refúgio</h3>
+                        <p>Espaço privado e invisível. Para ele continuar existindo, seguimos alguns combinados:</p>
+                    </div>
+                    <div class="rules-list">
+                        <div class="rule-item card"><span class="rule-emoji">🧹</span><div><strong>Respeito ao Feed</strong><p>Se o conteúdo for pesado ou artístico (Furry, NSFW, gore…), ative o aviso “🔞 Conteúdo Sensível” abaixo do texto. Não quer ver? Ligue <em>Embaçar conteúdos sensíveis</em> nos Ajustes.</p></div></div>
+                        <div class="rule-item card"><span class="rule-emoji">🕶️</span><div><strong>Anonimato</strong><p>Eu sou o único que sabe quem é quem. Não revele a identidade real dos amigos sem permissão — não estrague a brincadeira.</p></div></div>
+                        <div class="rule-item card"><span class="rule-emoji">🚫</span><div><strong>Tolerância Zero</strong><p>Conteúdos criminosos (fascismo, pedofilia, apologia à violência, estupro…) resultam em <strong>punição</strong> e, em casos extremos, <strong>exclusão sem aviso</strong>. Denunciou, a gente intervém.</p></div></div>
+                        <div class="rule-item card"><span class="rule-emoji">🎟️</span><div><strong>Cadastro aberto, casa íntima</strong><p>Qualquer um pode criar conta, mas o Refúgio continua pequeno: a moderação é manual e, se a convivência apertar, novos cadastros podem ser pausados.</p></div></div>
+                        <div class="rule-item card"><span class="rule-emoji">🛡️</span><div><strong>Moderação</strong><p>Algo te incomodou? Denuncie no PV: <a href="https://wa.me/5584999528925" target="_blank" rel="noopener">+55 84 99952-8925</a>. Contas que não respeitarem o ambiente serão desativadas ou excluídas.</p></div></div>
+                        <div class="rule-item card"><span class="rule-emoji">🌊</span><div><strong>Energia da casa</strong><p>De tempos em tempos, com o app aberto, a casa distribui curtidas e descurtidas nos posts — é o app respirando junto com a galera, não uma pessoa tocando. Posts sensíveis (🔞) e do próprio autor ficam de fora.</p></div></div>
+                        <div class="rule-item card"><span class="rule-emoji">🏦</span><div><strong>Banco & Freelas</strong><p>Seu gold é SEU — todo movimento fica registrado no seu extrato e guardado pelo banco. Empréstimo em dia = bom score e crédito maior. Empréstimo vencido = mora de 8%/dia, surcharge de 50% após 30 dias, penhora de 70% dos seus ganhos (100% com 60+ dias) e nome na Caderneta dos Devedores até quitar. Freelas publicados no Quadro têm a recompensa travada na publicação: ninguém some com o seu trabalho (nem com o seu escrow).</p></div></div>
+                        <div class="rule-item card"><span class="rule-emoji">🪙</span><div><strong>Economia</strong><p>Gold é a moeda oficial do refúgio — ganha-se trabalhando, coletando e construindo. Vale só aqui e numa boa: sem trapacear pelo Console, sem vender gold de verdade, sem anunciar. Super Like (PIX) é outra história: é mimo real, tratado com o mesmo cuidado.</p></div></div>
+                        <div class="rule-item card"><span class="rule-emoji">💸</span><div><strong>Super Like (PIX)</strong><p>É apenas um “mimo” para os criadores — não abuse. O site não processa o dinheiro, não cobra taxas e não se responsabiliza pelas transferências. <strong>Confira sempre os dados no app do seu banco</strong> antes de confirmar.</p></div></div>
+                    </div>
+                    <p class="rules-footnote">Lembrando: as regras valem para casos de desconforto de algum usuário — no geral, usem sem medo e abusem. 💜</p>
+                    <p class="rules-thanks">Isso é tudo — muito obrigado pela atenção. 🙏</p>
+                </div>
+            </section>
+
+            <!-- ============ APP: BANCO ============ -->
+            <section class="app-window" id="app-bank" data-app="bank" aria-label="Banco">
+                <header class="app-header">
+                    <button class="app-back" data-close-app aria-label="Voltar para a tela inicial">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg>
+                        <span>Início</span>
+                    </button>
+                    <h2 class="app-title">🏦 Banco</h2>
+                    <span class="app-header-spacer"></span>
+                </header>
+                <div class="app-body">
+                    <div class="eco-balance card bank-hero">
+                        <div>
+                            <span class="eco-balance-label">Conta corrente do refúgio</span>
+                            <strong class="eco-balance-value" id="bank-gold">0 gold</strong>
+                            <span class="bank-score" id="bank-score">Score: 50</span>
+                        </div>
+                        <span class="bank-emoji">🏦</span>
+                    </div>
+
+                    <div class="card bank-card" id="bank-loan-section">
+                        <h3>📄 Empréstimo</h3>
+                        <p class="card-sub">Taxas transparentes: <strong>6%</strong> de juro na liberação · mora de <strong>8% ao dia</strong> após o vencimento · <strong>+50%</strong> de surcharge se passar de 30 dias · <strong>penhora de 70%</strong> de tudo que você ganhar até quitar (<strong>100%</strong> com 60+ dias) · nome na <strong>Caderneta dos Devedores</strong> após 14 dias · score <strong>−18</strong> por pagar atrasado (<strong>−30</strong> com 60+ dias).</p>
+                        <div id="bank-loan-active" hidden></div>
+                        <div id="bank-loan-form">
+                            <p class="bank-limit">Limite de crédito disponível: <strong id="bank-credit-limit">1.500 gold</strong> (cresce com o score)</p>
+                            <div class="bank-amount-row">
+                                <button class="chip-btn" data-loan-amount="100">100</button>
+                                <button class="chip-btn" data-loan-amount="500">500</button>
+                                <button class="chip-btn" data-loan-amount="1000">1.000</button>
+                                <button class="chip-btn" id="loan-max-btn">Máximo</button>
+                            </div>
+                            <div class="gift-amount-row">
+                                <input type="number" id="loan-amount" min="50" step="50" inputmode="numeric" placeholder="Valor desejado (mín. 50)" aria-label="Valor do empréstimo">
+                                <button class="primary-btn compact" id="loan-take-btn"><span class="btn-label">Pegar 📄</span></button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="card bank-card">
+                        <h3>💳 Débito — transferir gold</h3>
+                        <p class="card-sub">Transfere na hora, direto do seu saldo. A pessoa recebe quando abrir o app (transferência via sistema).</p>
+                        <button class="secondary-btn wide" id="bank-transfer-btn">Fazer transferência 💳</button>
+                    </div>
+
+                    <div class="card bank-card">
+                        <h3>📒 Extrato <span class="eco-h3-count" id="bank-ledger-count"></span></h3>
+                        <div class="bank-ledger" id="bank-ledger"></div>
+                    </div>
+
+                    <div class="card bank-card shame-card">
+                        <h3>📕 Caderneta dos Devedores</h3>
+                        <p class="card-sub">Quem deixa a dívida vencer por mais de 14 dias tem o nome publicado aqui, pelo banco, até quitar. Pense duas vezes — o banco não tem dó.</p>
+                        <div class="shame-list" id="shame-list"></div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- ============ APP: LOJA ============ -->
+            <section class="app-window" id="app-shop" data-app="shop" aria-label="Loja">
+                <header class="app-header">
+                    <button class="app-back" data-close-app aria-label="Voltar para a tela inicial">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg>
+                        <span>Início</span>
+                    </button>
+                    <h2 class="app-title">🪙 Loja</h2>
+                    <span class="app-header-spacer"></span>
+                </header>
+                <div class="app-body">
+                    <div class="eco-balance card">
+                        <div><span class="eco-balance-label">💰 Seu saldo</span><strong class="eco-balance-value" id="shop-gold">0 gold</strong></div>
+                        <span class="eco-rate" id="shop-rate"></span>
+                    </div>
+                    <div class="eco-tabs" role="tablist" aria-label="Seções da loja">
+                        <button class="eco-tab active" data-shop-tab="cosmeticos" role="tab">✨ Cosméticos</button>
+                        <button class="eco-tab" data-shop-tab="cartas" role="tab">🃏 Cartas</button>
+                        <button class="eco-tab" data-shop-tab="itens" role="tab">🎒 Itens</button>
+                    </div>
+
+                    <div class="eco-pane" id="shop-pane-cosmeticos" role="tabpanel">
+                        <div class="eco-filter-row">
+                            <input type="search" id="shop-search" placeholder="Buscar cosmético…" autocomplete="off" aria-label="Buscar cosmético">
+                        </div>
+                        <div class="eco-filter-row">
+                            <select id="shop-cat" aria-label="Categoria"><option value="">Todas as categorias</option></select>
+                            <select id="shop-rarity" aria-label="Raridade"><option value="">Todas as raridades</option></select>
+                        </div>
+                        <p class="eco-count" id="shop-cosmetic-count"></p>
+                        <p class="eco-hint">💡 Cada cosmético muda seu post <strong>de verdade</strong>: moldura e aura em volta do avatar, nome e título no nick, emblema animado, fundo no post, efeito de borda animada, selo no canto, reação exclusiva e capa no perfil. Monte seu loadout — 1 cosmético por categoria.</p>
+                        <div class="cosmetic-grid" id="cosmetic-grid"></div>
+                        <button class="secondary-btn wide" id="shop-load-more">Carregar mais</button>
+                    </div>
+
+                    <div class="eco-pane" id="shop-pane-cartas" role="tabpanel" hidden>
+                        <p class="card-sub">Molduras exclusivas pra <strong>todas as suas cartas</strong> na Arena ⚔️ — descubra a sua! Compre com gold e equipe a de dedo.</p>
+                        <div class="cosmetic-grid" id="card-cosmetic-grid"></div>
+                        <div class="arena-section-head shop-relic-head">
+                            <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#arena-hex"></use></svg>
+                            <h4>Relíquias da Arena</h4>
+                            <span class="arena-section-count">equipa em 1 carta</span>
+                        </div>
+                        <p class="card-sub">Compre uma vez, <strong>equipe em qualquer carta sua</strong> pela Árvore da Carta. Uma relíquia por carta — o poder fica com ela pra sempre.</p>
+                        <div class="cosmetic-grid" id="arena-relic-grid"></div>
+                    </div>
+
+                    <div class="eco-pane" id="shop-pane-itens" role="tabpanel" hidden>
+                        <p class="card-sub">O sistema <strong>não vende e não compra</strong> materiais — os itens abaixo são de <strong>outros jogadores</strong>. Negocie de igual pra igual, direto com quem anunciou.</p>
+                        <button class="secondary-btn wide" id="shop-items-refresh" style="margin-bottom:10px">Atualizar vitrine 🔄</button>
+                        <div class="market-list" id="shop-items-list"><p class="muted">Carregando vitrine…</p></div>
+                        <button class="primary-btn wide" data-open-app="market" style="margin-top:10px"><span class="btn-label">Abrir o Mercado para anunciar 🛒</span></button>
+                    </div>
+                </div>
+            </section>
+
+            <!-- ============ APP: INVENTÁRIO ============ -->
+            <section class="app-window" id="app-inventory" data-app="inventory" aria-label="Inventário">
+                <header class="app-header">
+                    <button class="app-back" data-close-app aria-label="Voltar para a tela inicial">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg>
+                        <span>Início</span>
+                    </button>
+                    <h2 class="app-title">🎒 Inventário</h2>
+                    <span class="app-header-spacer"></span>
+                </header>
+                <div class="app-body">
+                    <div class="eco-balance card">
+                        <div><span class="eco-balance-label">💰 Seu saldo</span><strong class="eco-balance-value" id="inv-gold">0 gold</strong></div>
+                        <button class="chip-btn accent" id="gift-open-btn">🎁 Enviar presente</button>
+                    </div>
+                    <div class="eco-equipped card" id="equipped-card"></div>
+                    <h3 class="eco-h3">🧺 Materiais <span class="eco-h3-count" id="inv-mat-count"></span></h3>
+                    <div class="inventory-grid" id="inventory-grid"></div>
+                    <h3 class="eco-h3">✨ Seus cosméticos <span class="eco-h3-count" id="inv-cos-count"></span></h3>
+                    <div class="cosmetic-grid" id="owned-cosmetics"></div>
+                </div>
+            </section>
+
+            <!-- ============ APP: REFINARIA ============ -->
+            <section class="app-window" id="app-refinery" data-app="refinery" aria-label="Mesa de Trabalho">
+                <header class="app-header">
+                    <button class="app-back" data-close-app aria-label="Voltar para a tela inicial">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg>
+                        <span>Início</span>
+                    </button>
+                    <h2 class="app-title">🛠️ Mesa de Trabalho</h2>
+                    <span class="app-header-spacer"></span>
+                </header>
+                <div class="app-body">
+                    <p class="card-sub">Bancada estilo Minecraft: <strong>arraste os materiais</strong> do seu baú para a grade 3x3 (ou toque no material e depois na célula). Cada receita tem um formato — descubra-o! O quadrado de resultado solta o item quando a receita fecha. <strong>Novas receitas forjam as relíquias 🔮 e os Núcleos de Evolução ✦ da Arena</strong> — os formatos são segredos com dicas logo abaixo.</p>
+                    <div class="craft-top">
+                        <div class="craft-grid" id="craft-grid" role="group" aria-label="Grade de craft 3 por 3"></div>
+                        <div class="craft-arrow" aria-hidden="true">➜</div>
+                        <div class="craft-result-wrap">
+                            <div class="craft-result" id="craft-result" aria-live="polite"><span class="craft-result-empty">?</span></div>
+                            <span class="craft-result-name" id="craft-result-name">sem receita</span>
+                        </div>
+                    </div>
+                    <div class="craft-actions">
+                        <button class="secondary-btn" id="craft-clear-btn">Limpar grade 🧹</button>
+                        <button class="primary-btn" id="craft-do-btn" disabled><span class="btn-label">Craftar ⚒️</span></button>
+                    </div>
+                    <h3 class="eco-h3">🎒 Seus materiais <span class="eco-h3-count">toque ou arraste</span></h3>
+                    <div class="craft-tray" id="craft-tray" aria-label="Materiais disponíveis"></div>
+                    <h3 class="eco-h3">⚔️ Segredos da Arena <span class="eco-h3-count">relíquias e núcleos forjáveis — dicas apenas</span></h3>
+                    <div class="artifact-list" id="arena-craft-secrets"></div>
+                </div>
+            </section>
+
+            <!-- ============ APP: LIVRO DO ARTESÃO ============ -->
+            <section class="app-window" id="app-recipes" data-app="recipes" aria-label="Livro do Artesão">
+                <header class="app-header">
+                    <button class="app-back" data-close-app aria-label="Voltar para a tela inicial">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg>
+                        <span>Início</span>
+                    </button>
+                    <h2 class="app-title">📖 Livro do Artesão</h2>
+                    <span class="app-header-spacer"></span>
+                </header>
+                <div class="app-body">
+                    <div class="recipes-hero card">
+                        <div class="recipes-hero-top">
+                            <div><span class="recipes-hero-title">📕 O grimoire da bancada</span><span class="recipes-hero-sub">Cada página se abre quando você <b>forja</b> a receita na Mesa de Trabalho — nada de spoiler de graça.</span></div>
+                        </div>
+                        <div class="recipes-progress" role="progressbar" aria-label="Receitas catalogadas"><div class="recipes-progress-fill" id="recipes-progress-fill"></div></div>
+                        <div class="recipes-progress-text" id="recipes-progress-text">0 de 0 receitas catalogadas</div>
+                    </div>
+                    <div id="recipes-book" class="recipes-book"></div>
+                    <button class="primary-btn wide" id="recipes-go-bench"><span class="btn-label">🛠️ Ir para a Mesa de Trabalho</span></button>
+                </div>
+            </section>
+
+            <!-- ============ APP: CONSTRUÇÃO ============ -->
+            <section class="app-window" id="app-construction" data-app="construction" aria-label="Construção">
+                <header class="app-header">
+                    <button class="app-back" data-close-app aria-label="Voltar para a tela inicial">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg>
+                        <span>Início</span>
+                    </button>
+                    <h2 class="app-title">🏗️ Construção</h2>
+                    <span class="app-header-spacer"></span>
+                </header>
+                <div class="app-body">
+                    <div class="eco-balance card"><div><span class="eco-balance-label">💰 Seu saldo</span><strong class="eco-balance-value" id="construction-gold">0 gold</strong></div></div>
+                    <div class="eco-income card">
+                        <div class="eco-income-text"><strong>🏦 Renda passiva</strong><span id="construction-income">0 gold/min · acumulado: 0 gold</span></div>
+                        <button class="primary-btn compact" id="collect-btn"><span class="btn-label">Coletar</span></button>
+                    </div>
+                    <div class="building-list" id="construction-list"></div>
+                    <h3 class="eco-h3">🧿 Artefatos <span class="eco-h3-count">renda pequena, para sempre</span></h3>
+                    <p class="card-sub">Artefatos são craftados na <strong>Mesa de Trabalho 🛠️</strong> — o formato é um segredo que você descobre. Uma vez ativados, rendem gold/min <strong>para sempre</strong>, sem custo de manutenção.</p>
+                    <div class="artifact-list" id="artifact-list"></div>
+                </div>
+            </section>
+
+            <!-- ============ APP: MERCADO ============ -->
+            <section class="app-window" id="app-market" data-app="market" aria-label="Mercado">
+                <header class="app-header">
+                    <button class="app-back" data-close-app aria-label="Voltar para a tela inicial">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg>
+                        <span>Início</span>
+                    </button>
+                    <h2 class="app-title">🛒 Mercado</h2>
+                    <span class="app-header-spacer"></span>
+                </header>
+                <div class="app-body">
+                    <div class="eco-balance card">
+                        <div><span class="eco-balance-label">💰 Seu saldo</span><strong class="eco-balance-value" id="market-gold">0 gold</strong></div>
+                        <span class="eco-rate">Quem compra é outro jogador — o sistema não compra nada</span>
+                    </div>
+                    <div class="card market-sell-card">
+                        <h3 class="eco-h3" style="margin-top:2px">📢 Anunciar um item</h3>
+                        <p class="card-sub">Sai do seu baú na hora (escrow) e fica travado no anúncio. Quando outro jogador comprar, o gold vai direto pra você — sem taxa, sem o sistema no meio. Pode retirar quando quiser.</p>
+                        <select id="market-item-select" aria-label="Item para anunciar"></select>
+                        <div class="gift-amount-row">
+                            <input type="number" id="market-qty" min="1" inputmode="numeric" placeholder="Quantidade" aria-label="Quantidade">
+                            <input type="number" id="market-price" min="1" inputmode="numeric" placeholder="Preço por unidade (gold)" aria-label="Preço por unidade em gold">
+                        </div>
+                        <div class="market-total-row"><span>Total do anúncio</span><strong id="market-total">0 gold</strong></div>
+                        <button class="primary-btn wide" id="market-publish-btn"><span class="btn-label">Publicar anúncio 📢</span></button>
+                    </div>
+                    <h3 class="eco-h3">🏪 Anúncios da galera <span class="eco-h3-count" id="market-count"></span></h3>
+                    <div class="market-list" id="market-list"></div>
+                    <h3 class="eco-h3">🧳 Meus anúncios</h3>
+                    <div class="market-list" id="my-listings"></div>
+                </div>
+            </section>
+
+            <!-- ============ APP: ARENA ============ -->
+            <section class="app-window arena-window" id="app-arena" data-app="arena" aria-label="Arena">
+                <header class="app-header arena-header">
+                    <button class="app-back" data-close-app aria-label="Voltar para a tela inicial">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg>
+                        <span>Início</span>
+                    </button>
+                    <h2 class="app-title arena-title">
+                        <svg class="arena-title-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#arena-swords"></use></svg>
+                        Arena
+                    </h2>
+                    <span class="app-header-spacer"></span>
+                </header>
+                <div class="app-body arena-body">
+
+                    <!-- ARENA HUB -->
+                    <div id="arena-hub">
+                        <div class="arena-hero">
+                            <div class="arena-hero-emblem" aria-hidden="true">
+                                <svg viewBox="0 0 24 24"><use href="#arena-swords"></use></svg>
+                            </div>
+                            <div class="arena-hero-info">
+                                <span class="arena-hero-kicker">PvP ao vivo · turnos reais</span>
+                                <h3>Arena</h3>
+                                <p>Crie cartas, monte seu deck de 30 pontos e vença o pote.</p>
+                            </div>
+                            <div class="arena-hero-gold" title="Seu saldo">
+                                <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#arena-coin"></use></svg>
+                                <strong id="arena-gold">0</strong>
+                            </div>
+                        </div>
+
+                        <div class="arena-tabs" role="tablist" aria-label="Seções da Arena">
+                            <button class="arena-tab active" data-arena-tab="deck" role="tab" aria-selected="true"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#arena-layers"></use></svg><span>Deck</span></button>
+                            <button class="arena-tab" data-arena-tab="cards" role="tab" aria-selected="false"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#arena-cards"></use></svg><span>Cartas</span></button>
+                            <button class="arena-tab" data-arena-tab="create" role="tab" aria-selected="false"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#arena-sparkles"></use></svg><span>Forja</span></button>
+                            <button class="arena-tab" data-arena-tab="battle" role="tab" aria-selected="false"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#arena-swords"></use></svg><span>Duelo</span></button>
+                        </div>
+
+                        <!-- PANE: DECK + ÁRVORE -->
+                        <div class="eco-pane arena-pane" id="arena-pane-deck" role="tabpanel">
+                            <div class="arena-deck-summary">
+                                <div class="arena-deck-orb" aria-hidden="true"><strong id="arena-deck-points">0</strong><span>/30 pts</span></div>
+                                <div class="arena-deck-summary-info">
+                                    <div class="arena-deck-summary-top"><strong id="arena-deck-count">0 cartas</strong><span class="arena-singleton-chip">Singles · sem repetidas</span></div>
+                                    <div class="arena-meter"><div class="arena-meter-fill" id="arena-deck-meter" style="width:0%"></div></div>
+                                    <small class="arena-note-inline">Toque numa carta do seu deck pra tirá-la dele. Monte em <b>Cartas</b>.</small>
+                                </div>
+                            </div>
+
+                            <div class="arena-section-head">
+                                <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#arena-layers"></use></svg>
+                                <h4>Seu deck</h4>
+                                <span class="arena-section-count" id="arena-deck-size"></span>
+                            </div>
+                            <div class="arena-deck-list" id="arena-deck-list"></div>
+
+                            <div class="arena-tree-card">
+                                <div class="arena-tree-head">
+                                    <div class="arena-tree-emblem" aria-hidden="true"><svg viewBox="0 0 24 24"><use href="#arena-tree-icon"></use></svg></div>
+                                    <div class="arena-tree-title">
+                                        <h4>Árvore de Evolução</h4>
+                                        <p>Cada ponto soma <b>+6%</b> no ramo. Cada carta do ramo no deck soma <b>+2%</b> de afinidade.</p>
+                                    </div>
+                                    <div class="arena-tree-total" title="Pontos investidos na árvore"><strong id="arena-tree-points">0</strong><span>/30</span></div>
+                                </div>
+                                <div class="arena-meter arena-meter-tree"><div class="arena-meter-fill" id="arena-tree-meter" style="width:0%"></div></div>
+                                <div class="arena-tree" id="arena-tree"></div>
+                                <p class="arena-tree-foot">
+                                    <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#arena-sparkles"></use></svg>
+                                    O bônus vale pra tudo que a carta faz — dano, cura, escudo, invocação e estrutura.
+                                </p>
+                            </div>
+                        </div>
+
+                        <!-- PANE: MINHAS CARTAS -->
+                        <div class="eco-pane arena-pane" id="arena-pane-cards" role="tabpanel" hidden>
+                            <div class="arena-pane-head">
+                                <div class="arena-pane-head-title">
+                                    <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#arena-cards"></use></svg>
+                                    <h4>Minhas cartas</h4>
+                                    <span class="arena-section-count" id="arena-cards-count">0/30</span>
+                                </div>
+                                <button class="arena-btn arena-btn-ghost arena-btn-sm" data-arena-tab="create" type="button">
+                                    <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#arena-plus"></use></svg>
+                                    Nova carta
+                                </button>
+                            </div>
+                            <div class="arena-cards-grid" id="arena-cards-grid"></div>
+                        </div>
+
+                        <!-- PANE: FORJA (CRIAR CARTA) -->
+                        <div class="eco-pane arena-pane" id="arena-pane-create" role="tabpanel" hidden>
+                            <div class="arena-pane-head">
+                                <div class="arena-pane-head-title">
+                                    <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#arena-hammer"></use></svg>
+                                    <h4>Forja de cartas</h4>
+                                </div>
+                            </div>
+                            <div class="arena-create-wrap">
+                                <form class="arena-create-form" id="ac-form" autocomplete="off" novalidate>
+                                    <label class="arena-field">
+                                        <span class="arena-field-label">Nome da carta</span>
+                                        <input id="ac-name" maxlength="40" placeholder="Ex.: Fúria do Tietê" autocomplete="off" enterkeyhint="go">
+                                    </label>
+                                    <label class="arena-field">
+                                        <span class="arena-field-label">Arte da carta</span>
+                                        <button type="button" class="arena-art-drop" id="ac-art-upload">
+                                            <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#arena-image"></use></svg>
+                                            <span class="arena-art-drop-text"><b>Enviar imagem</b><small>ou cole um link abaixo — sem imagem, ela usa o emblema da categoria</small></span>
+                                        </button>
+                                        <div class="arena-art-urlrow">
+                                            <input id="ac-art-url" type="url" placeholder="https://… link da imagem (opcional)" autocomplete="off" inputmode="url">
+                                            <button class="arena-iconbtn" id="ac-art-clear" type="button" hidden aria-label="Remover arte"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#arena-x"></use></svg></button>
+                                        </div>
+                                    </label>
+                                    <label class="arena-field">
+                                        <span class="arena-field-label">Categoria</span>
+                                        <select id="ac-category"></select>
+                                    </label>
+                                    <div class="arena-field" role="radiogroup" aria-label="Traço de efeito">
+                                        <span class="arena-field-label">Traço de efeito<small>10 sabores por categoria — cada um joga de um jeito</small></span>
+                                        <div class="effect-grid" id="ac-effect-grid"></div>
+                                    </div>
+                                    <div class="arena-field-pair">
+                                        <div class="arena-field" role="radiogroup" aria-label="Custo no deck">
+                                            <span class="arena-field-label">Custo no deck<small>cabe no limite de 30 pts</small></span>
+                                            <div class="arena-pips" id="ac-cost-row" data-pip-group="cost">
+                                                <button type="button" class="arena-pip" data-pip="cost" data-value="1"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#arena-hex"></use></svg><b>1</b></button>
+                                                <button type="button" class="arena-pip" data-pip="cost" data-value="2"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#arena-hex"></use></svg><b>2</b></button>
+                                                <button type="button" class="arena-pip is-active" data-pip="cost" data-value="3"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#arena-hex"></use></svg><b>3</b></button>
+                                                <button type="button" class="arena-pip" data-pip="cost" data-value="4"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#arena-hex"></use></svg><b>4</b></button>
+                                                <button type="button" class="arena-pip" data-pip="cost" data-value="5"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#arena-hex"></use></svg><b>5</b></button>
+                                            </div>
+                                        </div>
+                                        <div class="arena-field" role="radiogroup" aria-label="Poder do efeito">
+                                            <span class="arena-field-label">Poder<small>força do efeito na mesa</small></span>
+                                            <div class="arena-pips" id="ac-power-row" data-pip-group="power">
+                                                <button type="button" class="arena-pip" data-pip="power" data-value="1"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#arena-bolt"></use></svg><b>1</b></button>
+                                                <button type="button" class="arena-pip" data-pip="power" data-value="2"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#arena-bolt"></use></svg><b>2</b></button>
+                                                <button type="button" class="arena-pip is-active" data-pip="power" data-value="3"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#arena-bolt"></use></svg><b>3</b></button>
+                                                <button type="button" class="arena-pip" data-pip="power" data-value="4"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#arena-bolt"></use></svg><b>4</b></button>
+                                                <button type="button" class="arena-pip" data-pip="power" data-value="5"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#arena-bolt"></use></svg><b>5</b></button>
+                                            </div>
+                                        </div>
+                                    </div>
+                                    <label class="arena-field">
+                                        <span class="arena-field-label">Flavor <em class="arena-field-counter" id="ac-flavor-count">0/120</em></span>
+                                        <input id="ac-flavor" maxlength="120" placeholder="“Não é sorte, é peixada.”" autocomplete="off">
+                                    </label>
+                                    <div class="arena-effect-hint" id="ac-effect-hint">
+                                        <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#arena-info"></use></svg>
+                                        <span id="ac-effect-hint-text">Causa 11 de dano.</span>
+                                    </div>
+                                    <button class="arena-btn arena-btn-primary arena-btn-wide arena-forge-btn" id="ac-save-btn" type="submit">
+                                        <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#arena-sparkles"></use></svg>
+                                        <span class="btn-label">Forjar carta</span>
+                                    </button>
+                                </form>
+                                <div class="arena-create-preview">
+                                    <span class="arena-preview-label">Preview</span>
+                                    <div class="card-face" id="ac-preview"></div>
+                                    <p class="arena-preview-note">Assim ela aparece na mesa — com a moldura que você estiver usando.</p>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- PANE: DUELO -->
+                        <div class="eco-pane arena-pane" id="arena-pane-battle" role="tabpanel" hidden>
+                            <div class="arena-deck-check" id="arena-deck-check"></div>
+                            <div id="arena-settle-banner"></div>
+                            <button class="arena-btn arena-btn-primary arena-btn-wide arena-challenge-btn" id="arena-create-challenge-btn" type="button">
+                                <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#arena-swords"></use></svg>
+                                <span class="arena-challenge-btn-text"><b>Criar desafio</b><small>com ou sem aposta — quem vencer leva o pote</small></span>
+                            </button>
+                            <button class="arena-btn arena-btn-ghost arena-btn-wide arena-resume-btn" id="arena-resume-match-btn" type="button" hidden>
+                                <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#arena-swords"></use></svg>
+                                <span class="arena-challenge-btn-text"><b>Voltar para a partida em andamento</b><small>sua batalha ainda está rolando</small></span>
+                            </button>
+                            <div class="arena-invite-box">
+                                <label class="arena-invite-label" for="arena-invite-nick">Convidar um amigo pelo nick</label>
+                                <div class="arena-invite-row">
+                                    <input type="text" id="arena-invite-nick" class="arena-invite-input" placeholder="ex.: @nome-do-amigo" autocomplete="off" maxlength="40">
+                                    <button class="arena-btn arena-btn-primary arena-invite-btn" id="arena-invite-btn" type="button">
+                                        <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#arena-swords"></use></svg>
+                                        Convidar
+                                    </button>
+                                </div>
+                                <p class="arena-invite-hint">Só o convidado vê o desafio. Se aceitar, a sala é criada na hora e vocês dois entram.</p>
+                            </div>
+                            <div class="arena-section-head" id="arena-invites-head" hidden>
+                                <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#arena-broadcast"></use></svg>
+                                <h4>Convites recebidos</h4>
+                            </div>
+                            <div class="arena-invite-list" id="arena-invite-list"></div>
+                            <div class="arena-section-head">
+                                <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#arena-broadcast"></use></svg>
+                                <h4>Desafios abertos</h4>
+                                <span class="arena-section-count" id="arena-open-count"></span>
+                            </div>
+                            <div class="arena-challenge-list" id="arena-challenge-list"></div>
+                            <div class="arena-section-head">
+                                <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#arena-history"></use></svg>
+                                <h4>Suas partidas</h4>
+                            </div>
+                            <div class="arena-history-list" id="arena-history-list"></div>
+                        </div>
+                    </div>
+
+                    <!-- ARENA DE BATALHA (tela por cima do hub) -->
+                    <div id="arena-match" hidden>
+                        <div class="am-panel am-panel-opponent">
+                            <img class="am-avatar" id="am-opponent-avatar" alt="" onerror="this.style.visibility='hidden'">
+                            <div class="am-panel-info">
+                                <div class="am-name-row"><strong id="am-opponent-name">Oponente</strong><span class="am-turn-tag" id="am-turn-tag-opp" hidden>vez do rival</span></div>
+                                <div class="am-hp-track"><div class="am-hp-fill" id="am-opponent-hp" style="width:100%"></div></div>
+                                <div class="am-chips">
+                                    <span class="am-chip am-chip-phys" title="Escudo físico"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#arena-shield"></use></svg><b id="am-opponent-shield-phys">0</b></span>
+                                    <span class="am-chip am-chip-mag" title="Escudo mágico"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#arena-shield-mag"></use></svg><b id="am-opponent-shield-mag">0</b></span>
+                                    <span class="am-chip" title="Cartas na mão"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#arena-cards"></use></svg><b id="am-opponent-hand">0</b></span>
+                                    <span class="am-chip" title="Cartas no deck"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#arena-layers"></use></svg><b id="am-opponent-deck">0</b></span>
+                                </div>
+                                <div class="am-status-row" id="am-status-opponent" aria-label="Efeitos no rival"></div>
+                            </div>
+                            <div class="am-hp-num" id="am-opponent-hpnum">60</div>
+                        </div>
+
+                        <div class="am-zone-label"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#arena-moon"></use></svg>Frente — criaturas do rival<span class="am-zone-count" id="am-front-count-opponent">0/3</span></div>
+                        <div class="am-board" id="am-board-opponent" aria-label="Criaturas do oponente"></div>
+                        <div class="am-zone-label am-zone-back"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#arena-tower"></use></svg>Retaguarda — estruturas e residências<span class="am-zone-count" id="am-back-count-opponent">0/4</span></div>
+                        <div class="am-structures" id="am-structures-opponent"></div>
+
+                        <div class="am-tablewrap">
+                            <div class="am-piles am-piles--foe" aria-label="Pilhas do rival">
+                                <div class="am-pile" title="Monte de compra do rival"><div class="am-cardback"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#arena-hex"></use></svg></div><div class="am-pile-meta"><b id="am-pile-deck-foe">0</b><span>monte</span></div></div>
+                                <div class="am-pile am-pile--drop" title="Descarte do rival"><div class="am-cardback am-cardback--drop"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#arena-trash"></use></svg></div><div class="am-pile-meta"><b id="am-pile-discard-foe">0</b><span id="am-pile-discard-foe-top">descarte</span></div></div>
+                            </div>
+                            <div class="am-table" id="arena-table" role="button" aria-label="Mesa — solte a carta aqui para jogar">
+                                <svg class="am-table-watermark" viewBox="0 0 24 24" aria-hidden="true"><use href="#arena-swords"></use></svg>
+                                <span class="am-table-hint" id="am-table-hint">solte a carta aqui pra jogar</span>
+                            </div>
+                            <div class="am-piles am-piles--me" aria-label="Suas pilhas">
+                                <div class="am-pile" title="Seu monte de compra"><div class="am-cardback"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#arena-hex"></use></svg></div><div class="am-pile-meta"><b id="am-pile-deck-me">0</b><span>monte</span></div></div>
+                                <div class="am-pile am-pile--drop" title="Seu descarte"><div class="am-cardback am-cardback--drop"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#arena-trash"></use></svg></div><div class="am-pile-meta"><b id="am-pile-discard-me">0</b><span id="am-pile-discard-me-top">descarte</span></div></div>
+                            </div>
+                        </div>
+
+                        <div class="am-zone-label"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#arena-moon"></use></svg>Frente — suas criaturas<span class="am-zone-count" id="am-front-count-me">0/3</span></div>
+                        <div class="am-board" id="am-board-me" aria-label="Suas criaturas"></div>
+                        <div class="am-zone-label am-zone-back"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#arena-tower"></use></svg>Retaguarda — suas estruturas e residências<span class="am-zone-count" id="am-back-count-me">0/4</span></div>
+                        <div class="am-structures" id="am-structures-me"></div>
+
+                        <div class="am-log" id="arena-log" aria-live="polite"></div>
+
+                        <div class="am-panel am-panel-me">
+                            <div class="am-panel-info">
+                                <div class="am-name-row"><strong>Você</strong><span class="am-turn-tag is-mine" id="am-turn-tag" hidden>sua vez</span></div>
+                                <div class="am-hp-track mine"><div class="am-hp-fill mine" id="am-me-hp" style="width:100%"></div></div>
+                                <div class="am-chips">
+                                    <span class="am-chip am-chip-phys" title="Escudo físico"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#arena-shield"></use></svg><b id="am-me-shield-phys">0</b></span>
+                                    <span class="am-chip am-chip-mag" title="Escudo mágico"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#arena-shield-mag"></use></svg><b id="am-me-shield-mag">0</b></span>
+                                    <span class="am-chip" title="Turno atual"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#arena-history"></use></svg><b id="am-me-turn">1</b></span>
+                                </div>
+                                <div class="am-status-row" id="am-status-me" aria-label="Seus efeitos"></div>
+                            </div>
+                            <div class="am-hp-num" id="am-me-hpnum">60</div>
+                        </div>
+
+                        <div class="am-hand" id="arena-hand"></div>
+                        <div class="am-actions">
+                            <button class="arena-btn arena-btn-ghost am-action-btn" id="arena-pass-btn" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#arena-forward"></use></svg>Passar</button>
+                            <button class="arena-btn arena-btn-danger am-action-btn" id="arena-forfeit-btn" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#arena-flag"></use></svg>Desistir</button>
+                        </div>
+
+                        <div class="am-finish" id="arena-finish" hidden role="dialog" aria-modal="true" aria-label="Fim da partida">
+                            <div class="am-finish-panel card">
+                                <div class="am-finish-ring" id="am-finish-ring"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#arena-trophy" id="am-finish-icon-use"></use></svg></div>
+                                <h3 class="am-finish-title" id="am-finish-title">Você venceu!</h3>
+                                <p class="am-finish-sub" id="am-finish-sub"></p>
+                                <div class="am-finish-pot" id="am-finish-pot"></div>
+                                <button class="arena-btn arena-btn-primary arena-btn-wide" id="am-settle-btn" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#arena-coin"></use></svg><span class="btn-label">Receber pote</span></button>
+                                <button class="arena-btn arena-btn-ghost arena-btn-wide" id="am-leave-btn" type="button">Voltar pro hub</button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- ============ APP: TRABALHO ============ -->
+            <section class="app-window" id="app-work" data-app="work" aria-label="Trabalho">
+                <header class="app-header">
+                    <button class="app-back" data-close-app aria-label="Voltar para a tela inicial">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg>
+                        <span>Início</span>
+                    </button>
+                    <h2 class="app-title">💼 Trabalho</h2>
+                    <span class="app-header-spacer"></span>
+                </header>
+                <div class="app-body">
+                    <div class="eco-balance card"><div><span class="eco-balance-label">💰 Seu saldo</span><strong class="eco-balance-value" id="work-gold">0 gold</strong></div><span class="eco-rate">Trabalhe ou colete para encher os bolsos</span></div>
+                    <div class="eco-tabs" role="tablist" aria-label="Formas de ganhar">
+                        <button class="eco-tab active" data-work-tab="board" role="tab">📜 Quadro</button>
+                        <button class="eco-tab" data-work-tab="gather" role="tab">🌿 Coleta</button>
+                    </div>
+                    <div class="eco-pane" id="work-pane-board" role="tabpanel">
+                        <div class="board-post card">
+                            <h3 class="eco-h3" style="margin-top:2px">📜 Publicar um freela</h3>
+                            <p class="card-sub">Você define a tarefa e o preço. O gold sai do seu bolso na publicação e só vai para quem concluir — se cancelar, volta pra você.</p>
+                            <input type="text" id="board-title" maxlength="80" placeholder="Ex.: Pescar 2 caixas de sardinha pra festa" aria-label="Título do freela">
+                            <textarea id="board-desc" maxlength="280" rows="2" placeholder="Detalhes (opcional): onde, quando, como avisar…" aria-label="Detalhes do freela"></textarea>
+                            <div class="gift-amount-row">
+                                <input type="number" id="board-reward" min="10" max="10000" inputmode="numeric" placeholder="Recompensa em gold (mín. 10)" aria-label="Recompensa em gold">
+                                <button class="primary-btn compact" id="board-publish-btn"><span class="btn-label">Publicar 📜</span></button>
+                            </div>
+                        </div>
+                        <div class="board-filters">
+                            <button class="chip-btn accent" data-board-filter="open">Abertos</button>
+                            <button class="chip-btn" data-board-filter="mine">Meus freelas</button>
+                            <button class="chip-btn" data-board-filter="all">Todos</button>
+                        </div>
+                        <div class="job-list" id="board-list"></div>
+                        <h3 class="eco-h3">🏝️ Trabalhinhos da ilha <span class="eco-h3-count">renda casual</span></h3>
+                        <div class="job-list" id="job-list"></div>
+                    </div>
+                    <div class="eco-pane" id="work-pane-gather" role="tabpanel" hidden>
+                        <p class="card-sub">Coleta não é mais de graça 💪 Cada visita custa <strong>⚡ 20 de energia</strong>: você tem <strong>5 segundos</strong> pra <strong>tocar o botão o máximo que puder</strong> — quanto mais toques, mais materiais (e locais difíceis exigem mais braços). Energia recarrega com o tempo, e cada local tem seu descanso.</p>
+                        <div class="stamina-card card">
+                            <span class="stamina-emoji">⚡</span>
+                            <div class="stamina-info">
+                                <span class="stamina-label">Energia <strong id="stamina-count">100/100</strong></span>
+                                <div class="stamina-track" aria-hidden="true"><div class="stamina-fill" id="stamina-fill" style="width:100%"></div></div>
+                            </div>
+                        </div>
+                        <div class="gather-list" id="gather-list"></div>
+                    </div>
+                </div>
+            </section>
+
+
+            <!-- ============ APP: FAZENDA ============ -->
+            <section class="app-window" id="app-farm" data-app="farm" aria-label="Fazenda">
+                <header class="app-header">
+                    <button class="app-back" data-close-app aria-label="Voltar para a tela inicial">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg>
+                        <span>Início</span>
+                    </button>
+                    <h2 class="app-title">🌱 Fazenda</h2>
+                    <span class="app-header-spacer"></span>
+                </header>
+                <div class="app-body">
+                    <div class="eco-balance card">
+                        <div><span class="eco-balance-label">💰 Seu saldo</span><strong class="eco-balance-value" id="farm-gold">0 gold</strong></div>
+                        <button class="chip-btn accent" id="farm-harvest-all">Colher tudo 🧺</button>
+                    </div>
+                    <div class="watering-card card" id="watering-card">
+                        <span class="watering-emoji">🚰</span>
+                        <div class="watering-info">
+                            <span class="watering-label">Regador <strong id="watering-count">8/8</strong> 💧</span>
+                            <div class="watering-track" aria-hidden="true"><div class="watering-fill" id="watering-fill" style="width:100%"></div></div>
+                            <span class="watering-hint">Cada rega gasta 1 💧. Reponha FORA da fazenda: <strong>qualquer trabalho +2 💧</strong> · <strong>coleta no Rio &amp; Praia +3 💧</strong>.</span>
+                        </div>
+                    </div>
+                    <p class="card-sub">Plante, <strong>regue 💧</strong> e colha ingredientes fresquinhos. Quanto mais regas, melhor a <strong>qualidade</strong>: 0 rega = ⭐ · 1 rega = ⭐/⭐⭐ · 2 regas = ⭐⭐ · 4 regas = ⭐⭐⭐ na certa. A qualidade do ingrediente define a força do efeito do prato! Ingredientes de trabalho chegam sempre comuns (⭐).</p>
+                    <div class="farm-plots" id="farm-plots"></div>
+                    <div class="farm-expand-row">
+                        <button class="secondary-btn" id="farm-expand-btn">🔓 Abrir novo canteiro (<span id="farm-expand-cost">150</span> 🪙)</button>
+                    </div>
+                    <h3 class="eco-h3">🌾 O que plantar? <span class="eco-h3-count">toque para escolher</span></h3>
+                    <div class="farm-crop-tray" id="farm-crop-tray"></div>
+                </div>
+            </section>
+
+            <!-- ============ APP: COZINHA ============ -->
+            <section class="app-window" id="app-kitchen" data-app="kitchen" aria-label="Cozinha">
+                <header class="app-header">
+                    <button class="app-back" data-close-app aria-label="Voltar para a tela inicial">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg>
+                        <span>Início</span>
+                    </button>
+                    <h2 class="app-title">🍳 Cozinha</h2>
+                    <span class="app-header-spacer"></span>
+                </header>
+                <div class="app-body">
+                    <div class="eco-tabs" role="tablist" aria-label="Áreas da cozinha">
+                        <button class="eco-tab active" data-kitchen-tab="cook" role="tab">🔪 Cozinhar</button>
+                        <button class="eco-tab" data-kitchen-tab="oven" role="tab">🔥 Fornalha</button>
+                        <button class="eco-tab" data-kitchen-tab="recipes" role="tab">📖 Receitas</button>
+                        <button class="eco-tab" data-kitchen-tab="pantry" role="tab">🎒 Despensa</button>
+                        <button class="eco-tab" data-kitchen-tab="buffs" role="tab">✨ Ativos</button>
+                    </div>
+
+                    <div class="eco-pane" id="kitchen-pane-cook" role="tabpanel">
+                        <p class="card-sub">Bancada estilo Mesa de Trabalho: <strong>toque nos ingredientes</strong> da despensa para colocá-los na grade 3x3. Quando o formato fecha uma das <strong>200 receitas</strong>, o quadrado de resultado mostra o prato — aí é só chamar o preparo (o chef de plantão!) e caprichar no método. <strong>A qualidade do prato é a média das estrelas dos ingredientes usados</strong> — e quanto melhor a comida, <strong>mais apelão o efeito</strong>.</p>
+                        <div class="craft-top">
+                            <div class="craft-grid kitchen-grid" id="kitchen-craft-grid" role="group" aria-label="Grade de preparo 3 por 3"></div>
+                            <div class="craft-arrow" aria-hidden="true">➜</div>
+                            <div class="craft-result-wrap">
+                                <div class="craft-result" id="kitchen-result" aria-live="polite"><span class="craft-result-empty">?</span></div>
+                                <span class="craft-result-name" id="kitchen-result-name">sem receita</span>
+                                <span class="kitchen-result-effect" id="kitchen-result-effect"></span>
+                            </div>
+                        </div>
+                        <div class="craft-actions">
+                            <button class="secondary-btn" id="kitchen-clear-btn">Limpar grade 🧹</button>
+                            <button class="primary-btn" id="kitchen-cook-btn" disabled><span class="btn-label">Chamar o preparo 🔪</span></button>
+                        </div>
+                        <div class="craft-match-list" id="kitchen-match-list"></div>
+                        <h3 class="eco-h3">🧺 Despensa <span class="eco-h3-count">toque para colocar na grade</span></h3>
+                        <div class="craft-tray" id="kitchen-tray" aria-label="Ingredientes disponíveis"></div>
+                    </div>
+
+                    <div class="eco-pane" id="kitchen-pane-oven" role="tabpanel" hidden>
+                        <p class="card-sub">Fornalha 🔥 Tudo que passou pelo minigame de preparo vai para a fornalha: pratos <strong>🥄 simples</strong> ficam prontos em <strong>30s</strong>, <strong>🍽️ de mestre</strong> em <strong>90s</strong> e <strong>👑 de gala</strong> em <strong>3min</strong>. Cada <strong>carvão vegetal 🪵</strong> jogado no fogo tira <strong>30s</strong> de tudo que está assando.</p>
+                        <div class="oven-actions">
+                            <button class="secondary-btn" id="oven-coal-btn">🔥 Jogar carvão no fogo (−30s em tudo) <span class="oven-coal-count" id="oven-coal-count">0 🪵</span></button>
+                        </div>
+                        <div class="oven-list" id="oven-list"></div>
+                    </div>
+
+                    <div class="eco-pane" id="kitchen-pane-recipes" role="tabpanel" hidden>
+                        <div class="kitchen-recipe-filters">
+                            <input type="search" id="recipes-search" placeholder="Buscar receita…" aria-label="Buscar receita">
+                            <select id="recipes-family-filter" aria-label="Filtrar por efeito"></select>
+                        </div>
+                        <div class="kitchen-recipe-count" id="kitchen-recipe-count">200 receitas</div>
+                        <div class="kitchen-recipe-grid" id="kitchen-recipe-grid"></div>
+                    </div>
+
+                    <div class="eco-pane" id="kitchen-pane-pantry" role="tabpanel" hidden>
+                        <h3 class="eco-h3">🧺 Ingredientes</h3>
+                        <div class="inventory-grid" id="pantry-grid"></div>
+                        <h3 class="eco-h3">🍽️ Pratos prontos <span class="eco-h3-count">toque para comer e ganhar o efeito</span></h3>
+                        <div class="dish-list" id="dish-list"></div>
+                    </div>
+
+                    <div class="eco-pane" id="kitchen-pane-buffs" role="tabpanel" hidden>
+                        <p class="card-sub">Efeitos de comida ativos no momento. Cada um some quando o tempo acaba — cozinhe de novo para manter o baque!</p>
+                        <div class="buff-list" id="buff-list"></div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- ============ ARMAS DO OBLÍVIO: RELÓGIO DE BOLSO ============ -->
+            <section class="app-window" id="app-oblivion" data-app="oblivion" aria-label="Relógio de Bolso">
+                <header class="app-header">
+                    <button class="app-back" data-close-app aria-label="Voltar para a tela inicial">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg>
+                        <span>Início</span>
+                    </button>
+                    <h2 class="app-title">⏱️ Relógio de Bolso</h2>
+                    <span class="app-header-spacer"></span>
+                </header>
+                <div class="app-body">
+                    <p class="card-sub">Existe um só Relógio. Cada hora do mostrador é um poder. A idade sobe <strong>1 ano por minuto</strong> com o app aberto: aos 60, você perde tudo, inclusive os poderes.</p>
+                    <div id="oblivion-root"></div>
+                </div>
+            </section>
+
+            <!-- ============ ARMAS DO OBLÍVIO: PRESILHA ============ -->
+            <section class="app-window" id="app-clip" data-app="clip" aria-label="Presilha">
+                <header class="app-header">
+                    <button class="app-back" data-close-app aria-label="Voltar para a tela inicial">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg>
+                        <span>Início</span>
+                    </button>
+                    <h2 class="app-title">🧷 Presilha</h2>
+                    <span class="app-header-spacer"></span>
+                </header>
+                <div class="app-body">
+                    <p class="card-sub">Existe uma só Presilha. Ela não tem energia nem idade: <strong>cada hora usada no app deixa um rastro</strong>, e cada rastro coletado vira fragmento da hora. Com 3 fragmentos da mesma hora, ela fica liberada de vez — e usá-la (ou desfazer a magia) gasta 1 fragmento.</p>
+                    <div id="clip-root"></div>
+                </div>
+            </section>
+
+            <!-- ============ MODAL: MINIGAME DE PREPARO ============ -->
+            <div id="prep-game-modal" class="modal" role="dialog" aria-modal="true" aria-label="Minigame de preparo">
+                <div class="modal-content card prep-game-content">
+                    <button class="close-modal" id="prep-quit-btn" aria-label="Abandonar o preparo">&times;</button>
+                    <div class="gather-game-hero" id="prep-game-emoji">🔪</div>
+                    <h2 class="modal-title center" id="prep-game-title">Preparando…</h2>
+                    <p class="modal-sub center" id="prep-game-sub">Capriche no método!</p>
+                    <div class="prep-game-body" id="prep-game-body"></div>
+                    <div class="gather-feedback" id="prep-feedback" aria-live="assertive"></div>
+                    <button class="primary-btn wide" id="prep-done-btn" hidden><span class="btn-label">Pronto! 🍽️</span></button>
+                </div>
+            </div>
+
+            <!-- ============ MODAL: PRESENTE ============ -->
+            <div id="gift-modal" class="modal" role="dialog" aria-modal="true" aria-label="Enviar presente">
+                <div class="modal-content card">
+                    <button class="close-modal" data-close-modal="gift-modal" aria-label="Fechar">&times;</button>
+                    <h2 class="modal-title">🎁 Enviar presente</h2>
+                    <p class="modal-sub">Sai do seu bolso na hora. A pessoa recebe quando abrir o app.</p>
+                    <div class="eco-tabs small" role="tablist" aria-label="Tipo de presente">
+                        <button class="eco-tab active" data-gift-tab="gold" role="tab">🪙 Gold</button>
+                        <button class="eco-tab" data-gift-tab="material" role="tab">🧺 Material</button>
+                    </div>
+                    <div class="eco-pane" id="gift-pane-gold" role="tabpanel">
+                        <div class="gift-amount-row">
+                            <input type="number" id="gift-gold-amount" min="1" max="1000000" inputmode="numeric" placeholder="Quantidade de gold" aria-label="Quantidade de gold">
+                            <div class="gift-quick-row">
+                                <button class="chip-btn" data-gift-quick="50">50</button>
+                                <button class="chip-btn" data-gift-quick="100">100</button>
+                                <button class="chip-btn" data-gift-quick="500">500</button>
+                                <button class="chip-btn" data-gift-quick="1000">1k</button>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="eco-pane" id="gift-pane-material" role="tabpanel" hidden>
+                        <div class="gift-amount-row">
+                            <select id="gift-material-select" aria-label="Material"></select>
+                            <input type="number" id="gift-material-qty" min="1" inputmode="numeric" value="1" placeholder="Qtd" aria-label="Quantidade">
+                        </div>
+                    </div>
+                    <div class="gift-search-row">
+                        <input type="search" id="gift-search" placeholder="Buscar para quem enviar…" autocomplete="off" aria-label="Buscar pessoa">
+                    </div>
+                    <div id="gift-results" class="gift-results"></div>
+                </div>
+            </div>
+
+            <!-- ============ MODAL: COMENTÁRIOS ============ -->
+            <div id="comments-modal" class="modal" role="dialog" aria-modal="true" aria-label="Comentários">
+                <div class="modal-content card">
+                    <button class="close-modal" data-close-modal="comments-modal" aria-label="Fechar">&times;</button>
+                    <h2 class="modal-title">💬 Debate</h2>
+                    <div id="comments-list" class="comments-list"></div>
+                    <div class="comment-input-row">
+                        <textarea id="new-comment" rows="2" maxlength="300" placeholder="Deixe sua opinião e mantenha as good vibes…"></textarea>
+                        <button id="submit-comment-btn" class="primary-btn"><span class="btn-label">Enviar</span></button>
+                    </div>
+                </div>
+            </div>
+            
+
+            <!-- ============ MODAL: MINIGAME DE COLETA ⛏️ ============ -->
+            <div id="gather-game-modal" class="modal" role="dialog" aria-modal="true" aria-label="Minigame de coleta">
+                <div class="modal-content card gather-game-content">
+                    <button class="close-modal" id="gather-quit-btn" aria-label="Desistir da coleta">&times;</button>
+                    <div class="gather-game-hero" id="gather-game-emoji">🌲</div>
+                    <h2 class="modal-title center" id="gather-game-title">Floresta</h2>
+                    <p class="modal-sub center" id="gather-game-sub">Toque no botão o MÁXIMO que puder em 5 segundos!</p>
+                    <div class="mash-hud" aria-hidden="true">
+                        <span class="mash-timer" id="mash-timer">5.0s</span>
+                        <span class="mash-taps"><strong id="mash-taps">0</strong> toques 💪</span>
+                    </div>
+                    <div class="mash-track" aria-hidden="true"><div class="mash-fill" id="mash-fill" style="width:0%"></div></div>
+                    <div class="gather-feedback" id="gather-feedback" aria-live="assertive">Toque para começar! 💪</div>
+                    <button class="mash-btn" id="mash-btn" aria-label="Toque o máximo que puder"><span id="mash-btn-emoji">⛏️</span><small>TOQUE!</small></button>
+                    <button class="primary-btn wide" id="gather-done-btn" hidden><span class="btn-label">Guardar no baú 🎒</span></button>
+                </div>
+            </div>
+
+            <!-- ============ MODAL: MECANISMO DO RELÓGIO ============ -->
+            <div id="oblivion-popup" class="modal" role="dialog" aria-modal="true" aria-label="Mecanismo do Relógio">
+                <div class="modal-content card obv-pop">
+                    <button class="close-modal" data-close-modal="oblivion-popup" aria-label="Fechar">&times;</button>
+                    <h2 class="modal-title" id="obv-pop-title">12h — Rejuvenescer</h2>
+                    <p class="obv-pop-text" id="obv-pop-text"></p>
+                    <div id="obv-pop-options"></div>
+                    <p class="obv-pop-cost" id="obv-pop-cost"></p>
+                    <div class="obv-pop-actions">
+                        <button class="secondary-btn" data-close-modal="oblivion-popup">Fechar</button>
+                        <button class="primary-btn" id="obv-pop-ok">Confirmar</button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- ============ RELÓGIO: OLHOS EM VOCÊ (2h) ============ -->
+            <div id="obv-eyes-modal" class="modal" role="dialog" aria-modal="true" aria-label="Olhos em você">
+                <div class="modal-content card obv-modal-wide">
+                    <button class="close-modal" data-close-modal="obv-eyes-modal" aria-label="Fechar">&times;</button>
+                    <h2 class="modal-title" id="obv-eyes-title">👁️ Olhos em você</h2>
+                    <p class="modal-sub" id="obv-eyes-sub"></p>
+                    <div id="obv-eyes-body" class="obv-eyes-body"></div>
+                </div>
+            </div>
+
+            <!-- ============ RELÓGIO: ESPAÇO RESERVADO (11h) ============ -->
+            <div id="obv-chan-modal" class="modal" role="dialog" aria-modal="true" aria-label="Espaço reservado">
+                <div class="modal-content card">
+                    <button class="close-modal" data-close-modal="obv-chan-modal" aria-label="Fechar">&times;</button>
+                    <h2 class="modal-title">⏱️ Espaço reservado</h2>
+                    <p class="modal-sub" id="obv-chan-sub"></p>
+                    <div id="obv-chan-msgs" class="obv-chan-msgs"></div>
+                    <div class="obv-chan-input">
+                        <textarea id="obv-chan-text" class="obv-textarea" maxlength="2000" rows="2" placeholder="Escreva…"></textarea>
+                        <button class="primary-btn compact" id="obv-chan-send">Enviar</button>
+                    </div>
+                    <div class="obv-pop-actions" id="obv-chan-actions" hidden>
+                        <button class="danger-btn" id="obv-chan-end">Desfazer e apagar para os dois</button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- ============ RELÓGIO: ILUSÃO (6h) — o app falso que só a pessoa vê ============ -->
+            <div id="obv-illusion-app" class="obv-fake" hidden role="dialog" aria-label="Good Vibes">
+                <div class="obv-fake-top">
+                    <span class="obv-fake-avatar" id="obv-fake-avatar"></span>
+                    <div class="obv-fake-id">
+                        <strong id="obv-fake-name"></strong>
+                        <span class="obv-fake-gold">💰 <b id="obv-fake-gold"></b></span>
+                    </div>
+                    <button id="obv-fake-close" class="chip-btn" type="button" aria-label="Fechar">✕</button>
+                </div>
+                <div class="obv-fake-body">
+                    <h4>🎒 Baú</h4>
+                    <div id="obv-fake-inv" class="obv-fake-inv"></div>
+                    <h4>📝 Posts</h4>
+                    <div id="obv-fake-posts" class="obv-fake-list"></div>
+                    <h4>💬 Mensagens</h4>
+                    <div id="obv-fake-msgs" class="obv-fake-list"></div>
+                </div>
+            </div>
+
+            <!-- ============ RELÓGIO: PAUSA (5h) — tela congelada, selo do portador e transferências ============ -->
+            <div id="obv-freeze" class="obv-freeze" hidden role="alert" aria-live="assertive">
+                <div class="obv-freeze-box">
+                    <div class="obv-freeze-icon">⏸️</div>
+                    <h2>Pausa</h2>
+                    <p>O app está congelado. Volta em <strong id="obv-freeze-left">--:--</strong>.</p>
+                </div>
+            </div>
+            <div id="obv-pause-chip" class="obv-pause-chip" hidden>
+                <span>⏸️ Pausa ativa · <b id="obv-pause-chip-left">--:--</b></span>
+                <button class="chip-btn accent" data-obv-pause-open>Transferir</button>
+            </div>
+            <!-- 1h (Impostor): o selo da marca temporal, para quem abriu e para quem recebeu -->
+            <div id="obv-mark-chip" class="obv-pause-chip obv-mark-chip" hidden>
+                <span id="obv-mark-chip-text">⏱️ Marca temporal aberta</span>
+            </div>
+            <div id="obv-pause-modal" class="modal" role="dialog" aria-modal="true" aria-label="Transferir durante a pausa">
+                <div class="modal-content card obv-modal-wide">
+                    <button class="close-modal" data-close-modal="obv-pause-modal" aria-label="Fechar">&times;</button>
+                    <h2 class="modal-title">⏸️ Transferir</h2>
+                    <p class="modal-sub">O app está congelado para todos, menos para você. Ninguém fica sabendo quem foi.</p>
+                    <div class="obv-pz-grid">
+                        <label class="obv-label">De<select class="obv-select" id="obv-pz-from"></select></label>
+                        <label class="obv-label">Para<select class="obv-select" id="obv-pz-to"></select></label>
+                    </div>
+                    <p class="obv-pop-note" id="obv-pz-info"></p>
+                    <label class="obv-label">Gold<input type="number" id="obv-pz-gold" class="obv-number" min="0" value="0" inputmode="numeric"></label>
+                    <div class="obv-picks" id="obv-pz-items"></div>
+                    <p class="obv-pop-warn" id="obv-pz-msg" hidden></p>
+                    <div class="obv-pop-actions"><button class="primary-btn" id="obv-pz-go">Transferir</button></div>
+                </div>
+            </div>
+
+            <!-- ============ MODAL: PERFIL DE OUTRO USUÁRIO 👤 ============ -->
+            <div id="user-profile-modal" class="modal" role="dialog" aria-modal="true" aria-label="Perfil de usuário">
+                <div class="modal-content card user-profile-content">
+                    <button class="close-modal" data-close-modal="user-profile-modal" aria-label="Fechar">&times;</button>
+                    <div class="user-profile-cover" id="user-profile-cover"></div>
+                    <div class="user-profile-head">
+                        <span class="user-profile-avatar" id="user-profile-avatar"></span>
+                        <div class="user-profile-id">
+                            <h2 class="user-profile-name" id="user-profile-name">Usuário</h2>
+                            <span class="user-profile-flair" id="user-profile-flair"></span>
+                            <span class="user-profile-stats" id="user-profile-stats">0 posts</span>
+                        </div>
+                    </div>
+                    <div class="user-profile-showcase" id="user-profile-showcase" hidden></div>
+                    <button class="secondary-btn wide" id="user-profile-dm-btn">Enviar mensagem 💬</button>
+                    <h3 class="eco-h3 user-profile-posts-title">Posts de <span id="user-profile-posts-of">alguém</span></h3>
+                    <div class="user-profile-posts" id="user-profile-posts"><p class="muted">Carregando posts…</p></div>
+                    <button class="secondary-btn wide" id="user-profile-load-more" hidden>Carregar mais posts ⬇️</button>
+                </div>
+            </div>
+
+            <!-- ============ MODAL: APOSTA DA ARENA ⚔️ ============ -->
+            <div id="arena-bet-modal" class="modal" role="dialog" aria-modal="true" aria-label="Aposta da batalha">
+                <div class="modal-content card">
+                    <button class="close-modal" data-close-modal="arena-bet-modal" aria-label="Fechar">&times;</button>
+                    <h2 class="modal-title" id="arena-bet-title">⚔️ Criar desafio</h2>
+                    <p class="modal-sub" id="arena-bet-sub">Aposte gold e/ou cosméticos. Quem vencer leva tudo.</p>
+                    <label class="arena-field">Pote em gold (0 = só cosméticos)
+                        <input type="number" id="arena-bet-gold" min="0" inputmode="numeric" placeholder="0">
+                    </label>
+                    <div class="arena-bet-cosm-title">Cosméticos na aposta (seu baú) — opcional</div>
+                    <div class="arena-bet-cosmetics" id="arena-bet-cosmetics"></div>
+                    <button class="primary-btn wide" id="arena-bet-confirm"><span class="btn-label">Confirmar aposta ⚔️</span></button>
+                </div>
+            </div>
+
+            <div id="arena-card-tree-modal" class="modal" role="dialog" aria-modal="true" aria-label="Evolução da carta">
+                <div class="modal-content card card-tree-content">
+                    <button class="close-modal" data-close-modal="arena-card-tree-modal" aria-label="Fechar">&times;</button>
+                    <h2 class="modal-title"><svg viewBox="0 0 24 24" aria-hidden="true" style="width:18px;height:18px;stroke:#fbbf24;fill:none;stroke-width:2;vertical-align:-3px"><use href="#arena-sparkles"></use></svg> Evolução da carta</h2>
+                    <p class="modal-sub">Cada carta evolui pelo <b>próprio traço</b>. Escolha <b>um</b> caminho (permanente) — no Patamar 1 o efeito muda, no Patamar 2 ele muda de novo. Vale em toda partida.</p>
+                    <div class="card-tree-wrap">
+                        <div class="card-tree-face" id="ctm-face"></div>
+                        <div class="card-tree-side">
+                            <div class="card-tree-gold"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#arena-coin"></use></svg><b id="ctm-gold">0</b> gold</div>
+                            <div class="card-tree-cores" id="ctm-cores"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#arena-sparkles"></use></svg><b>0</b> Núcleo <span class="ctm-cores-hint">do Baú</span></div>
+                            <div class="card-tree-summary" id="ctm-summary"></div>
+                            <button type="button" class="ctm-workbench-btn" id="ctm-workbench-btn">🛠️ Forjar na Mesa de Trabalho</button>
+                        </div>
+                    </div>
+                    <div class="card-tree-branches" id="ctm-branches"></div>
+                    <h3 class="card-tree-relic-title"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#arena-hex"></use></svg>Relíquia — 1 por carta</h3>
+                    <div class="card-tree-relics" id="ctm-relics"></div>
+                </div>
+            </div>
+
+            <!-- ============ MODAL: SUPER LIKE / PIX ============ -->
+            <div id="pix-modal" class="modal" role="dialog" aria-modal="true" aria-label="Super Like via PIX">
+                <div class="modal-content card pix-modal-content">
+                    <button class="close-modal" data-close-modal="pix-modal" aria-label="Fechar">&times;</button>
+                    <div class="pix-hero">💸</div>
+                    <h2 class="modal-title center">Super Like</h2>
+                    <p class="modal-sub center">Mande boas energias reais para este criador! Toda ajuda incentiva novos conteúdos.</p>
+                    <div class="pix-key-label">CHAVE PIX</div>
+                    <div id="pix-key-display" class="pix-key-box">Carregando…</div>
+                    <button id="copy-pix-btn" class="pix-copy-btn">📋 Copiar chave PIX</button>
+                </div>
+            </div>
+            
+
+            <!-- ============ MODAL: CONFIRMAÇÃO GENÉRICA ============ -->
+            <div id="confirm-modal" class="modal" role="dialog" aria-modal="true" aria-label="Confirmação">
+                <div class="modal-content card confirm-content">
+                    <div class="confirm-emoji" id="confirm-emoji">⚠️</div>
+                    <h2 class="modal-title center" id="confirm-title">Tem certeza?</h2>
+                    <p class="modal-sub center" id="confirm-message">Essa ação não pode ser desfeita.</p>
+                    <div class="confirm-actions">
+                        <button class="secondary-btn" id="confirm-cancel-btn">Cancelar</button>
+                        <button class="danger-btn" id="confirm-ok-btn">Confirmar</button>
+                    </div>
+                </div>
+            </div>
+            
+
+            <!-- Banner: nova versão disponível -->
+            <div id="update-banner" class="update-banner" role="alert" hidden>
+                <span class="ub-icon">✨</span>
+                <div class="ub-text">
+                    <strong>Nova versão disponível!</strong>
+                    <span id="update-banner-notes">Melhorias e correções esperando por você.</span>
+                </div>
+                <button id="update-banner-btn" class="ub-btn">Atualizar 🔄</button>
+                <button id="update-banner-close" class="ub-close" aria-label="Lembrar depois">✕</button>
+            </div>
+
+            <!-- Toasts -->
+            <div id="toast-container" aria-live="assertive"></div>
+        </div><!-- /screen -->
+    </div><!-- /phone -->
+</div><!-- /stage -->
+
+<!-- Inputs de arquivo globais (galeria) -->
+<input type="file" id="file-gallery-post" accept="image/*" hidden>
+<input type="file" id="file-gallery-post-video" accept="video/*" hidden>
+<input type="file" id="file-gallery-chat" accept="image/*" hidden>
+<input type="file" id="file-gallery-avatar" accept="image/*" hidden>
+<input type="file" id="file-gallery-card" accept="image/*" hidden>
+
+
+
+
+<script src="js/economy-data.js"></script>
+<script src="js/kitchen-data.js"></script>
+<script src="js/oblivion-data.js"></script>
+<script type="module" src="js/app.js"></script>
+    <!-- ============ ÍCONES DA ARENA (SVG vetorial inline — sem emojis) ============ -->
+    <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+        <defs>
+            <symbol id="arena-swords" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="14.5 17.5 3 6 3 3 6 3 17.5 14.5"/><line x1="13" y1="19" x2="19" y2="13"/><line x1="16" y1="16" x2="20" y2="20"/><line x1="19" y1="21" x2="21" y2="19"/><polyline points="14.5 6.5 18 3 21 3 21 6 17.5 9.5"/><line x1="5" y1="14" x2="9" y2="18"/><line x1="7" y1="17" x2="4" y2="20"/><line x1="3" y1="19" x2="5" y2="21"/></symbol>
+            <symbol id="arena-layers" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 12 12 17 22 12"/><polyline points="2 17 12 22 22 17"/></symbol>
+            <symbol id="arena-cards" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="5" width="12.5" height="17" rx="2.5"/><path d="M8.5 1.8h10a2 2 0 0 1 2 2v15.7"/></symbol>
+            <symbol id="arena-sparkles" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3z"/><path d="M18.6 14.5l.8 2.1 2.1.8-2.1.8-.8 2.1-.8-2.1-2.1-.8 2.1-.8.8-2.1z"/></symbol>
+            <symbol id="arena-hammer" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13.5 4.2l6.3 6.3-2.8 2.8-6.3-6.3 2.8-2.8z"/><path d="M10.7 10.7L4.4 17l2.8 2.8 6.3-6.3"/><path d="M4.5 20.5h3"/></symbol>
+            <symbol id="arena-tree-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="6.5" cy="5.5" r="2.3"/><circle cx="17.5" cy="5.5" r="2.3"/><circle cx="12" cy="12.5" r="2.3"/><circle cx="12" cy="21" r="1.9"/><path d="M7.8 7.4l3 3.6"/><path d="M16.2 7.4l-3 3.6"/><path d="M12 14.8v4.3"/></symbol>
+            <symbol id="arena-coin" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.6"/><circle cx="12" cy="12" r="3.6"/></symbol>
+            <symbol id="arena-hex" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2.4l8.2 4.8v9.6L12 21.6l-8.2-4.8V7.2L12 2.4z"/></symbol>
+            <symbol id="arena-bolt" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13.2 2L5 13.6h5.6L9 22l8.2-11.6h-5.6L13.2 2z"/></symbol>
+            <symbol id="arena-trophy" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 21h8"/><path d="M12 17v4"/><path d="M7 4h10v6a5 5 0 0 1-10 0V4z"/><path d="M7 6H4.5A1.5 1.5 0 0 0 3 7.5 4.5 4.5 0 0 0 7.5 12H8"/><path d="M17 6h2.5A1.5 1.5 0 0 1 21 7.5 4.5 4.5 0 0 1 16.5 12H16"/></symbol>
+            <symbol id="arena-x-circle" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M9.2 9.2l5.6 5.6M14.8 9.2l-5.6 5.6"/></symbol>
+            <symbol id="arena-flag" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 21V4"/><path d="M5 4.5h13l-2.6 4 2.6 4H5"/></symbol>
+            <symbol id="arena-forward" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h15"/><path d="M13.5 6l6 6-6 6"/></symbol>
+            <symbol id="arena-shield" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l7 2.8v5.4c0 4.6-3 8.6-7 10-4-1.4-7-5.4-7-10V5.8L12 3z"/></symbol>
+            <symbol id="arena-shield-mag" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l7 2.8v5.4c0 4.6-3 8.6-7 10-4-1.4-7-5.4-7-10V5.8L12 3z"/><path d="M12 9v5M9.5 11.5h5"/></symbol>
+            <symbol id="arena-heart" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20.2S3.6 15 3.6 9.4A4.9 4.9 0 0 1 12 6.2a4.9 4.9 0 0 1 8.4 3.2c0 5.6-8.4 10.8-8.4 10.8z"/></symbol>
+            <symbol id="arena-sword" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="14.5 17.5 3 6 3 3 6 3 17.5 14.5"/><line x1="13" y1="19" x2="19" y2="13"/><line x1="16" y1="16" x2="20" y2="20"/><line x1="19" y1="21" x2="21" y2="19"/></symbol>
+            <symbol id="arena-flame" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.07-2.14-.22-4.05 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.15.43-2.29 1-3a2.5 2.5 0 0 0 2.5 2.5z"/></symbol>
+            <symbol id="arena-droplet" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3s6.2 6.6 6.2 11.2a6.2 6.2 0 0 1-12.4 0C5.8 9.6 12 3 12 3z"/></symbol>
+            <symbol id="arena-wind" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8.5h8.5a3 3 0 1 0-3-3"/><path d="M3 12.5h13.5a3 3 0 1 1-3 3"/><path d="M3 16.5h6"/></symbol>
+            <symbol id="arena-mountain" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 18.5l5.5-9 4 6.5 3-4.5 5.5 7z"/></symbol>
+            <symbol id="arena-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="7.6"/><path d="M12 7.2l4.9 8.4H7.1L12 7.2z"/></symbol>
+            <symbol id="arena-tower" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6.5 21V9.2L12 4.5l5.5 4.7V21"/><path d="M3.5 21h17"/><path d="M10 21v-3.6h4V21"/></symbol>
+            <symbol id="arena-check-circle" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M8.3 12.4l2.6 2.6 5-5.7"/></symbol>
+            <symbol id="arena-alert" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.6L21 20H3L12 3.6z"/><path d="M12 10v4.6"/><path d="M12 17.4h.01"/></symbol>
+            <symbol id="arena-history" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5v5.2h5.2"/><path d="M4.6 10.2a8 8 0 1 1 1.9 6.6"/><path d="M12 8v4.4l3 1.8"/></symbol>
+            <symbol id="arena-broadcast" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="2"/><path d="M8.6 8.6a4.8 4.8 0 0 0 0 6.8"/><path d="M15.4 8.6a4.8 4.8 0 0 1 0 6.8"/><path d="M5.7 5.7a9 9 0 0 0 0 12.6"/><path d="M18.3 5.7a9 9 0 0 1 0 12.6"/></symbol>
+            <symbol id="arena-image" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2.2"/><circle cx="9" cy="10.2" r="1.6"/><path d="M4.8 16.8l5-5 4.2 4.2 3.2-3.2 4.5 4.5"/></symbol>
+            <symbol id="arena-x" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/></symbol>
+            <symbol id="arena-info" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 11v5.2"/><path d="M12 7.8h.01"/></symbol>
+            <symbol id="arena-plus" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"/></symbol>
+            <symbol id="arena-minus" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/></symbol>
+            <symbol id="arena-trash" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 6h17"/><path d="M9 6V4.5A1.5 1.5 0 0 1 10.5 3h3A1.5 1.5 0 0 1 15 4.5V6"/><path d="M6.5 6l1.4 13.6a2 2 0 0 0 2 1.9h4.2a2 2 0 0 0 2-1.9L17.5 6"/></symbol>
+        </defs>
+    </svg>
+
+</body>
+</html>

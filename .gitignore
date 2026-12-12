@@ -1,0 +1,11 @@
+# Dependências e artefatos de desenvolvimento
+node_modules/
+npm-debug.log*
+.DS_Store
+Thumbs.db
+*.log
+.arena/
+
+# Pacotes gerados
+*.zip
+node_modules/
