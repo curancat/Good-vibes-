@@ -128,19 +128,23 @@ Cada etapa termina com testes automáticos e um commit. As sete estão concluíd
 6. **Volta no tempo:** 1h.
 7. **Automação:** 9h.
 
-## 7. Presilha (v11.2.0) — a segunda arma do Oblívio
+## 7. Presilha (v12.0.0) — a segunda arma do Oblívio: joias numa grade
 
-A Presilha 🧷 é a outra arma do Oblívio. O dono escolheu: **existe uma só no mundo**, é **barata** de criar e cada hora vale **1 uso por rastro coletado** — não existe liberação de vez.
+A Presilha 🧷 é a outra arma do Oblívio. O dono escolheu: **existe uma só no mundo**, é **barata** de criar, **fragmentos viram joias**, **mais joias de um tipo encaixadas deixam a skill mais forte** e **joias diferentes lado a lado formam uma skill combinada** — não existe liberação de vez.
 
-- **Como nasce:** na Mesa de Trabalho, com 2 barras de prata e 1 cristal lapidado (duas barras lado a lado; o cristal embaixo, à direita). O registro de unicidade (`oblivion_weapons/arma_presilha`) guarda quem está com ela, os 11 contadores de usos e o último rastro coletado.
+- **Como nasce:** na Mesa de Trabalho, com 1 Barra de Cobre e 1 Quartzo (a barra em cima, o quartzo embaixo). O registro de unicidade (`oblivion_weapons/arma_presilha`) guarda quem está com ela, a caixa (as 11 joias, de 0 a 3 de cada), a grade (12 encaixes, 4 por linha) e o último rastro coletado.
 - **Uma arma exclui a outra:** quem está com o Relógio não cria a Presilha; quem está com a Presilha não forja o Relógio; a Presilha não é entregue a quem está com o Relógio.
-- **Rastros:** cada uso de uma hora deixa um rastro (a hora, quando começou, até quando vale e qual documento é o efeito), escrito pelo app de quem usou. A magia que já estava ativa quando a Presilha nasce também vira rastro, e vale 1 uso. O que já tinha acabado não entra. Rastro nunca é apagado.
-- **Usos:** quem está com a Presilha **coleta os rastros** (um a um, ou todos de uma vez). Cada rastro coletado dá **1 uso** da hora. Usar a hora (ou desfazer) gasta 1 uso, e a hora volta a ficar bloqueada até a próxima coleta.
-- **Usar:** as horas 1h, 2h, 4h, 5h, 6h, 7h, 8h, 9h, 10h e 11h podem ser usadas como se fosse o portador, tendo 1 uso para gastar. Não gasta a energia do Relógio e não deixa rastro. A 3h não se usa (a Presilha não empresta horas) e a 12h é a idade do próprio Relógio.
-- **Ler tudo:** quem segura um uso da 2h ou da 8h (sem gastar) lê as conversas privadas e os extratos de todo mundo. Ler não gasta.
-- **2h depois de gastar o último uso:** o olhar continua funcionando. Sem a lista geral de conversas, o app procura sala por sala (até 40 salas, a da própria portadora primeiro) e guarda para quem olha junto só as que têm mensagens (no máximo 20).
-- **8h:** move gold, itens, posts e mensagens — inclusive as privadas. Na pausa aberta pela Presilha, **cada transferência gasta 1 uso da 8h**.
-- **9h:** com uso da 9h, a Presilha monta máquinas; sem uso, só mexe nas que já montou (um ciclo roda, uma acaba).
-- **Desfazer:** 1h, 2h, 3h, 4h, 5h, 6h, 9h, 10h e 11h — a magia em andamento de qualquer um, por 1 uso. Na 1h, só a marca **aberta**; a que já está voltando termina sozinha com quem a abriu.
-- **Trocar de mãos:** só pelo app Presilha (*Presentear* ou *Guardar a Presilha*). Guardada, quem montar a receita de novo fica com ela; os usos vão junto.
-- **Regras do banco (v6.8.0):** a coleção `oblivion_trails`, o registro da Presilha e `isClipHolder()` nas regras que já existiam. Sem publicar, a Presilha não é criada.
+- **Rastros:** cada uso de uma hora deixa um rastro (a hora, quando começou, até quando vale e qual documento é o efeito), escrito pelo app de quem usou. A magia que já estava ativa quando a Presilha nasce também vira rastro. O que já tinha acabado não entra. Rastro nunca é apagado.
+- **Joias:** quem está com a Presilha **coleta os rastros** (um a um, ou todos de uma vez). Cada rastro coletado dá **1 joia da hora**, que fica na **caixa** — no máximo 3 de cada tipo, contando as que estão na grade. Joia solta na caixa não libera nada.
+- **Grade:** 12 encaixes. Encaixar tira a joia da caixa; devolver, trocar, mover e trocar de lugar passam pelas regras, que conferem um encaixe por vez.
+- **Nível:** quantas joias do mesmo tipo estão **encaixadas** é o nível da skill — 1, 2 ou 3. O nível 2 é o que o Relógio faz; o nível 3 rende mais. 1h (marca): não muda de tamanho. 2h: Olhos por 1 h, 2 h ou 3 h. 4h: Chantagem com prazo de até 6 h, 12 h ou 24 h. 5h: Pausa de 3, 5 ou 8 min. 6h: Ilusão com até 3, 5 ou 8 posts e mensagens. 7h: Pirataria de até 2, 3 ou 5 itens. 8h: Teletransporte de até 15, 30 ou 50 posts, 60, 120 ou 200 mensagens e 8, 15 ou 25 privadas. 9h: 1, 2 ou 3 máquinas de até 6, 9 ou 12 passos. 10h: Réplica por 30 min, 1 h ou 2 h. 11h: mensagens de até 1000, 1500 ou 2000 caracteres.
+- **Usar:** as horas 1h, 2h, 4h, 5h, 6h, 7h, 8h, 9h, 10h e 11h podem ser usadas como se fosse o portador. **Usar gasta todas as joias encaixadas daquele tipo** (as da caixa ficam). Não gasta a energia do Relógio e não deixa rastro. A 3h não se usa (a Presilha não empresta horas) e a 12h é a idade do próprio Relógio.
+- **Skill combinada:** duas joias **diferentes lado a lado** (na horizontal ou na vertical) formam um par: as duas horas acontecem em um só procedimento, cada uma no seu nível, sem bônus extra. A 1h age por último. Só é gasta a joia cuja parte funcionou.
+- **Ler tudo:** quem tem 1 joia da 2h ou da 8h encaixada lê as conversas privadas e os extratos de todo mundo. Ler não gasta.
+- **2h depois de gastar as joias:** o olhar continua funcionando. Sem a lista geral de conversas, o app procura sala por sala (até 40 salas, a da própria portadora primeiro) e guarda para quem olha junto só as que têm mensagens (no máximo 20).
+- **8h:** move gold, itens, posts e mensagens — inclusive as privadas. Na pausa aberta pela Presilha, **cada transferência gasta todas as joias da 8h encaixadas**.
+- **9h:** com joia da 9h encaixada, a Presilha monta máquinas; sem, só mexe nas que já montou (um ciclo roda, uma acaba), sem aumentar a lista nem os passos.
+- **Desfazer:** 1h, 2h, 3h, 4h, 5h, 6h, 9h, 10h e 11h — a magia em andamento de qualquer um, gastando as joias encaixadas da hora. A 7h e a 8h não têm volta. Na 1h, só a marca **aberta**; a que já está voltando termina sozinha com quem a abriu.
+- **Trocar de mãos:** só pelo app Presilha (*Presentear* ou *Guardar a Presilha*). Guardada, quem montar a receita de novo fica com ela; as joias e a grade vão junto.
+- **Registro antigo (v11.2):** quem estava com a Presilha na v11.2 começa com até 3 joias de cada hora na caixa e a grade vazia.
+- **Regras do banco (v6.9.0):** a coleção `oblivion_trails`, o registro da Presilha (a grade é uma lista de 12) e `isClipHolder()` nas regras que já existiam. Sem publicar, a Presilha não é criada.
