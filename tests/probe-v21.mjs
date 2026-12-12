@@ -1,4 +1,4 @@
-/* Probe v21 (v11.1.0 · etapas 1 a 7 + guardar + 1h + Presilha) — RELÓGIO DE BOLSO: a base + as doze horas
+/* Probe v21 (v11.2.0 · etapas 1 a 7 + guardar + 1h + Presilha) — RELÓGIO DE BOLSO: a base + as doze horas
    base: forja por código (conferida pelas regras), registro de unicidade, mostrador,
    energia 10 (+10 por hora), idade 20→60 (1 ano por minuto só com o app aberto),
    Rejuvenescer grátis, perda de tudo aos 60 e entrega do Relógio;
@@ -28,11 +28,14 @@
    fica sem portador, os poderes em andamento se desfazem) e quem tiver o
    código do dono forja de novo.
 
-   Presilha 🧷 (v11.1 · regras v6.7.0 em miniatura): existe uma só no mundo e é
+   Presilha 🧷 (v11.2 · regras v6.8.0 em miniatura): existe uma só no mundo e é
    criada na Mesa de Trabalho (quem tem uma arma do Oblívio não tem a outra); a
    magia que estava ativa quando ela nasceu e cada uso novo de uma hora deixam
-   um rastro; 3 fragmentos da mesma hora liberam a hora de vez; usar a hora como
-   se fosse o portador (ou desfazer a magia) gasta 1 fragmento; presentar e guardar.
+   um rastro; cada rastro coletado vale 1 uso da hora (uso único por coleta:
+   gastar o uso bloqueia a hora de novo); usar a hora como se fosse o portador
+   (ou desfazer a magia) gasta o uso; na pausa aberta por ela, cada transferência
+   gasta 1 uso da 8h; a 8h leva também as mensagens privadas; ela só desfaz
+   marca temporal aberta; presentar e guardar.
    Com OBV_ONLY_CLIP=1 só a seção da Presilha roda (as etapas 4 a 14 são puladas).
 
    O código do dono NÃO fica no repositório. Para testar a forja com o código
@@ -74,7 +77,7 @@ let rulesV63 = false;         // regras v6.3.0 publicadas? (Repassar, Réplica)
 let rulesV64 = false;         // regras v6.4.0 publicadas? (Chantagem, Ilusão)
 let rulesV65 = false;         // regras v6.5.0 publicadas? (Impostor)
 let rulesV66 = false;         // regras v6.6.0 publicadas? (Mecanismo)
-let rulesV67 = false;         // regras v6.7.0 publicadas? (Presilha)
+let rulesV68 = false;         // regras v6.8.0 publicadas? (Presilha)
 const tms = (ms) => ({ toMillis: () => Date.now() + ms });
 js = js
   .replace(/import \{ initializeApp \}[^;]+;/, `const initializeApp = () => ({});`)
@@ -101,31 +104,30 @@ const V63 = () => globalThis.__rulesV63;
 const V64 = () => globalThis.__rulesV64;
 const V65 = () => globalThis.__rulesV65;
 const V66 = () => globalThis.__rulesV66;
-const V67 = () => globalThis.__rulesV67;
+const V68 = () => globalThis.__rulesV68;
 const pauseNow = () => S().oblivion_pause.current;
 const frozen = () => { const p = pauseNow(); return V62() && !!p && p.untilMs > Date.now() && p.holder !== UID(); };
 const FAKE_AUTHOR_KEYS = ['userId', 'authorName', 'authorAvatar', 'authorCosmetics', 'authorCosmetic'];
 const holderNow = () => (S().oblivion_weapons.arma_relogio_de_bolso || {}).holder === UID();
-/* ---- v6.7.0: Presilha (a segunda arma do Oblívio) ---- */
+/* ---- v6.8.0: Presilha (a segunda arma do Oblívio) ---- */
 const C = 'arma_presilha';
 const FRAG_KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '10', '11'];
 const clipNow = () => S().oblivion_weapons[C];
-const isClipHolder = () => V67() && !!clipNow() && clipNow().holder === UID();
-const clipUnlocked = (h) => isClipHolder() && Array.isArray(clipNow().unlocked) && clipNow().unlocked.includes(String(h));
-const clipReady = (h) => clipUnlocked(h) && ((clipNow().frags || {})[String(h)] || 0) >= 1;
+const isClipHolder = () => V68() && !!clipNow() && clipNow().holder === UID();
+const clipReady = (h) => isClipHolder() && ((clipNow().frags || {})[String(h)] || 0) >= 1;   // uso único por coleta: há um fragmento para gastar?
 const clipHas = (hour) => [1, 2, 4, 5, 6, 7, 8, 9, 10, 11].includes(hour) && clipReady(String(hour));
-const trailWorthOf = (t, born) => (t.at > born ? 1 : ((t.untilMs == null || t.untilMs > born)
-  ? 1 + ((born - t.at >= 3600000) ? 1 : 0) + ((born - t.at >= 7200000) ? 1 : 0) + ((born - t.at >= 10800000) ? 1 : 0) + ((born - t.at >= 14400000) ? 1 : 0)
-  : 0));
+const trailWorthOf = (t, born) => (t.at > born ? 1 : ((t.untilMs == null || t.untilMs > born) ? 1 : 0));   // 1 uso por coleta
 const eyesOpen = (t) => { const e = S().oblivion_eyes[t]; return !!e && e.untilMs > Date.now(); };
 const eyesCompanion = (t) => { const e = S().oblivion_eyes[t]; return !!e && e.companion === UID(); };
+const eyesHolder = (t) => { const e = S().oblivion_eyes[t]; return !!e && e.holder === UID(); };
+const eyesReader = (t) => eyesOpen(t) && (eyesHolder(t) || eyesCompanion(t));   // v6.8.0: quem abriu o olhar também lê a pessoa olhada
 const keyHolder = (id) => { const k = S().oblivion_channel_keys[id]; return !!k && k.holder === UID(); };
 /* ---- v6.3.0: Repassar (marca) e Réplica ---- */
 const markOf = (uid) => S().oblivion_marks[uid];
 const lent = (hour) => (V63() || V64()) && !!markOf(UID()) && markOf(UID()).hour === hour;
-const hasHour = (hour) => (V63() ? (holderNow() || (lent(hour) && !frozen())) : holderNow()) || (V67() && clipHas(hour) && !frozen());
-const canTeleport = () => hasHour(8) || (V67() && clipUnlocked('8') && !!pauseNow() && pauseNow().holder === UID() && pauseNow().untilMs > Date.now());
-const canReadAll = () => (V63() ? (holderNow() || lent(2) || lent(8)) : holderNow()) || (V67() && (clipUnlocked('2') || clipUnlocked('8')));
+const hasHour = (hour) => (V63() ? (holderNow() || (lent(hour) && !frozen())) : holderNow()) || (V68() && clipHas(hour) && !frozen());
+const canTeleport = () => hasHour(8) || (V68() && clipReady('8') && !!pauseNow() && pauseNow().holder === UID() && pauseNow().untilMs > Date.now());
+const canReadAll = () => (V63() ? (holderNow() || lent(2) || lent(8)) : holderNow()) || (V68() && (clipReady('2') || clipReady('8')));   // ler não gasta
 const canAnnul = () => (V63() || V64()) && (holderNow() || ((lent(2) || lent(3) || lent(4) || lent(6) || lent(7) || lent(8) || lent(11)) && !frozen()));
 const canAnnulWrite = (copy) => canAnnul() || (isClipHolder() && !frozen() && [[2, '2'], [4, '4'], [6, '6'], [7, '7'], [8, '8'], [11, '11']].some(([h, k]) => !!copy && copy.hour === h && clipReady(k)));
 const only = (obj, allowed) => Object.keys(obj).every((k) => allowed.includes(k));
@@ -152,7 +154,7 @@ const impNow = () => S().oblivion_impostor.current;
 const impKeyNow = () => S().oblivion_impostor_keys.current;
 const isImpostorHolder = () => V65() && !!impKeyNow() && impKeyNow().holder === UID();
 const impOpen = () => V65() && !!impNow() && impNow().status === 'open';
-const impClosing = () => (isImpostorHolder() || isClipHolder()) && !!impNow() && impNow().status === 'closing' && impNow().closingAt > Date.now();
+const impClosing = () => (isImpostorHolder() || isClipHolder()) && !!impNow() && impNow().status === 'closing';   // v6.8.0: sem prazo
 const impEntryOf = (col, id) => (S()['oblivion_impostor_log/current/' + col] || {})[id];
 const restoreOk = (op, ref, patch, merged) => {
   if (!impClosing()) return false;
@@ -174,7 +176,7 @@ const checkImpostor = (op, ref, patch) => {
     return;
   }
   if (!cur) deny();
-  if ((isImpostorHolder() || isClipHolder()) && cur.status === 'open' && patch.status === 'closing' && Number.isInteger(patch.closingAt) && patch.closingAt <= Date.now() + 35 * 60 * 1000 && only(patch, ['status', 'closingAt'])) return;
+  if ((isImpostorHolder() || isClipHolder()) && cur.status === 'open' && patch.status === 'closing' && Number.isInteger(patch.closingAt) && only(patch, ['status', 'closingAt'])) return;   // v6.8.0: a volta não tem prazo
   const as = patch.as;
   if (cur.target === UID() && cur.status === 'open' && Object.keys(patch).every((k) => k === 'as')
     && (as == null || (only(as, ['uid', 'name', 'avatarUrl']) && typeof as.uid === 'string' && typeof as.name === 'string' && as.name.length <= 60 && typeof as.avatarUrl === 'string' && as.avatarUrl.length <= 300))) return;
@@ -216,24 +218,26 @@ const checkMachine = (op, ref, patch) => {
   const uid = UID();
   if (op === 'delete') { if (!(ref.id === uid || holderNow() || isClipHolder())) deny(); return; }
   const d = op === 'update' ? { ...(S()[ref.col]?.[ref.id] || {}), ...patch } : patch;   // as regras veem o documento inteiro
-  if (ref.id !== uid || !(hasHour(9) || (clipUnlocked('9') && !frozen())) || d.holder !== uid || !validMachines(d)) deny();
+  const cur = S()[ref.col]?.[ref.id];
+  const byClip = isClipHolder() && !frozen() && op === 'update' && !!cur && d.startedAt === cur.startedAt && d.untilMs === cur.untilMs;   // v6.8.0: a Presilha sem fragmento só mexe nas máquinas que já montou
+  if (ref.id !== uid || !(hasHour(9) || byClip) || d.holder !== uid || !validMachines(d)) deny();
 };
 /* ---- leitura (regras v6.1.0) ---- */
 const canRead = (col, d, id) => {
   const uid = UID();
-  if (col === 'oblivion_trails') return V67() && isClipHolder();
+  if (col === 'oblivion_trails') return V68() && isClipHolder();
   if (col === 'oblivion_machines') return V66() && (id === uid || holderNow() || isClipHolder());
   if (col === 'oblivion_impostor') return V65();
   if (col === 'oblivion_impostor_keys') return V65() && d.holder === uid;
   if (col.startsWith('oblivion_impostor_log/')) return V65() && (isImpostorHolder() || isClipHolder());
   if (col === 'oblivion_pause') return V62();
-  if (col.startsWith('users/') && col.endsWith('/ledger')) { const owner = col.split('/')[1]; return owner === uid || (V61() && (canReadAll() || (eyesOpen(owner) && eyesCompanion(owner)))) || canLeak(owner); }
+  if (col.startsWith('users/') && col.endsWith('/ledger')) { const owner = col.split('/')[1]; return owner === uid || (V61() && (canReadAll() || eyesReader(owner))) || canLeak(owner); }
   if (col === 'oblivion_eyes') return V61() && (d.holder === uid || d.companion === uid || isClipHolder());
   if (col === 'oblivion_channels') return V61() && (d.target === uid || keyHolder(id) || isClipHolder());
   if (col === 'oblivion_channel_keys') return V61() && d.holder === uid;
   if (col.startsWith('oblivion_channels/') && col.endsWith('/messages')) { const cid = col.split('/')[1]; const ch = S().oblivion_channels[cid]; return V61() && !!ch && (ch.target === uid || keyHolder(cid) || isClipHolder()); }
-  if (col === 'dms') return d.members.includes(uid) || (V61() && canReadAll()) || canLeak(d.members[0]) || canLeak(d.members[1]);
-  if (col.startsWith('dm_')) { if (col.includes(uid)) return true; if (V61() && canReadAll()) return true; const room = S().dms[col]; return (V61() && !!room && room.members.some((m) => eyesOpen(m) && eyesCompanion(m))) || (!!room && room.members.some((m) => canLeak(m))); }
+  if (col === 'dms') return d.members.includes(uid) || (V61() && canReadAll()) || (V61() && d.members.some((m) => eyesReader(m))) || canLeak(d.members[0]) || canLeak(d.members[1]);
+  if (col.startsWith('dm_')) { if (col.includes(uid)) return true; if (V61() && canReadAll()) return true; const room = S().dms[col]; return (V61() && !!room && room.members.some((m) => eyesReader(m))) || (!!room && room.members.some((m) => canLeak(m))); }
   if (col === 'oblivion_marks') return V63() && (id === uid || d.holder === uid || isClipHolder() || (eyesOpen(id) && eyesCompanion(id) && !markOf(uid)));
   if (col === 'oblivion_replica') return V63() && (id === uid || isClipHolder() || canAnnul());
   if (col === 'oblivion_blackmail') return V64() && (id === uid || isBmHolder(id) || holderNow() || isClipHolder());
@@ -252,7 +256,7 @@ const queryAllowed = (q) => {
   if (col === 'oblivion_impostor') return V65();
   if (col === 'oblivion_impostor_keys') return V65() && hasFilter(q, 'holder', uid);
   const filters = q.filters || [];
-  if (col === 'oblivion_trails') return V67() && isClipHolder();
+  if (col === 'oblivion_trails') return V68() && isClipHolder();
   if (col.startsWith('oblivion_impostor_log/')) return V65() && (isImpostorHolder() || isClipHolder());
   const isNew = col === 'oblivion_eyes' || col === 'oblivion_channels' || col === 'oblivion_channel_keys' || col === 'oblivion_pause' || col === 'oblivion_marks' || col === 'oblivion_replica' || col === 'oblivion_blackmail' || col === 'oblivion_blackmail_keys' || col === 'oblivion_illusion' || col === 'oblivion_illusion_private' || col === 'oblivion_machines' || col === 'oblivion_trails' || col.startsWith('oblivion_channels/');
   if (!V61()) {
@@ -262,8 +266,8 @@ const queryAllowed = (q) => {
     if (col.startsWith('dm_')) return col.includes(uid);
     return true;
   }
-  if (col.startsWith('users/') && col.endsWith('/ledger')) { const owner = col.split('/')[1]; return owner === uid || canReadAll() || (eyesOpen(owner) && eyesCompanion(owner)) || canLeak(owner); }
-  if (col.startsWith('dm_')) { if (col.includes(uid) || canReadAll()) return true; const room = S().dms[col]; return (!!room && room.members.some((m) => eyesOpen(m) && eyesCompanion(m))) || (!!room && room.members.some((m) => canLeak(m))); }
+  if (col.startsWith('users/') && col.endsWith('/ledger')) { const owner = col.split('/')[1]; return owner === uid || canReadAll() || eyesReader(owner) || canLeak(owner); }
+  if (col.startsWith('dm_')) { if (col.includes(uid) || canReadAll()) return true; const room = S().dms[col]; return (!!room && room.members.some((m) => eyesReader(m))) || (!!room && room.members.some((m) => canLeak(m))); }
   if (col === 'dms') return canReadAll() || filters.some((f) => f[0] === 'members' && f[1] === 'array-contains' && f[2] === uid);   // como no Firestore: só o que a consulta prova
   if (col === 'oblivion_marks') return V63() && (hasFilter(q, 'holder', uid) || isClipHolder());
   if (col === 'oblivion_replica') return isClipHolder();
@@ -317,18 +321,18 @@ const checkWeapons = (op, ref, patch) => {
     && (!clipNow() || clipNow().holder !== merged.holder);   // quem recebe não pode estar com a Presilha
   if (!forge && !move) deny();
 };
-/* ---- v6.7.0: o registro da Presilha ---- */
-const CLIP_KEYS = ['holder', 'holderName', 'createdAt', 'frags', 'unlocked', 'lastTrail'];
+/* ---- v6.8.0: o registro da Presilha ---- */
+const CLIP_KEYS = ['holder', 'holderName', 'createdAt', 'frags', 'lastTrail'];
 const fragsShapeOk = (d) => isMap(d.frags) && Object.keys(d.frags).length === 11 && FRAG_KEYS.every((k) => Object.prototype.hasOwnProperty.call(d.frags, k));
 const sameName = (a, b) => a === b && typeof a === 'string' && a.length <= 60;
 const checkClip = (op, ref, patch) => {
-  if (!V67()) deny();
+  if (!V68()) deny();
   const uid = UID();
   const cur = clipNow();
   if (op === 'create') {
     if (cur !== undefined || holderNow()) deny();   // existe uma só; quem está com o Relógio não cria
     if (patch.holder !== uid || !sameName(patch.holderName, patch.holderName) || !fragsShapeOk(patch) || !FRAG_KEYS.every((k) => patch.frags[k] === 0)) deny();
-    if (!Array.isArray(patch.unlocked) || patch.unlocked.length !== 0 || patch.lastTrail !== '' || !only(patch, CLIP_KEYS)) deny();
+    if (patch.lastTrail !== '' || !only(patch, CLIP_KEYS)) deny();
     return;
   }
   if (cur === undefined || op === 'delete') deny();
@@ -341,16 +345,14 @@ const checkClip = (op, ref, patch) => {
   const sameOwner = cur.holder === uid && merged.holder === cur.holder && merged.holderName === cur.holderName && same(merged.createdAt, cur.createdAt);
   const fragsChanged = diffKeys(cur.frags, merged.frags);
   const tr = merged.lastTrail ? S().oblivion_trails[merged.lastTrail] : null;   // o rastro já foi marcado nesta mesma transação
-  const collect = sameOwner && changed.every((k) => ['frags', 'unlocked', 'lastTrail'].includes(k)) && typeof merged.lastTrail === 'string' && fragsShapeOk(merged)
-    && !!tr && tr.collectedBy === uid && fragsChanged.length === 1 && fragsChanged[0] === tr.hour && merged.frags[tr.hour] === cur.frags[tr.hour] + tr.gained
-    && cur.unlocked.every((h) => merged.unlocked.includes(h))
-    && (merged.unlocked.length === cur.unlocked.length || (merged.unlocked.length === cur.unlocked.length + 1 && merged.unlocked.includes(tr.hour) && merged.frags[tr.hour] >= 3));
+  const collect = sameOwner && changed.every((k) => ['frags', 'lastTrail'].includes(k)) && typeof merged.lastTrail === 'string' && fragsShapeOk(merged)
+    && !!tr && tr.collectedBy === uid && fragsChanged.length === 1 && fragsChanged[0] === tr.hour && merged.frags[tr.hour] === cur.frags[tr.hour] + tr.gained;
   const h = fragsChanged[0];
-  const spend = sameOwner && merged.lastTrail === cur.lastTrail && same(merged.unlocked, cur.unlocked) && changed.every((k) => k === 'frags') && fragsChanged.length === 1
-    && cur.unlocked.includes(h) && cur.frags[h] >= 1 && merged.frags[h] === cur.frags[h] - 1;
+  const spend = sameOwner && merged.lastTrail === cur.lastTrail && changed.every((k) => k === 'frags') && fragsChanged.length === 1
+    && cur.frags[h] >= 1 && merged.frags[h] === cur.frags[h] - 1;   // v6.8.0: gastar o uso bloqueia a hora de novo (não existe "liberação de vez")
   if (!(assume || move || collect || spend)) deny();
 };
-/* ---- v6.7.0: os rastros ---- */
+/* ---- v6.8.0: os rastros ---- */
 const TRAIL_KEYS = ['hour', 'at', 'untilMs', 'src', 'collectedBy', 'gained'];
 const trailShapeOk = (d) => typeof d.hour === 'string' && Number.isInteger(d.at) && d.at > 0 && d.at <= Date.now() + 60000
   && (d.untilMs == null || Number.isInteger(d.untilMs)) && isMap(d.src) && only(d.src, ['col', 'id']) && typeof d.src.col === 'string' && typeof d.src.id === 'string'
@@ -385,7 +387,7 @@ const trailBirthHourOk = (d) => {
     || (h === '11' && c === 'oblivion_channels' && u == null && !!ch && msOf(ch.createdAt) === a);
 };
 const checkTrail = (op, ref, patch) => {
-  if (!V67()) deny();
+  if (!V68()) deny();
   const cur = S().oblivion_trails[ref.id];
   if (op === 'delete') deny();   // o rastro nunca é apagado
   if (op === 'create') {
@@ -416,6 +418,7 @@ const checkGiftUpdate = (ref, patch) => {   // só o destinatário marca como 'c
 const checkEyes = (op, ref, patch) => {
   const cur = S().oblivion_eyes[ref.id];
   if (op === 'delete') { if (!V61() || !(V63() ? (holderNow() || (!!cur && cur.holder === UID())) : holderNow()) && !isClipHolder()) deny(); return; }
+  if (op === 'update' && V61() && !!cur && cur.holder === UID() && only(patch, ['rooms']) && Array.isArray(patch.rooms) && patch.rooms.length <= 20) return;   // v6.8.0: quem abriu o olhar mantém a lista de conversas em dia
   if (!V61() || !hasHour(2)) deny();
   const m = { ...(S().oblivion_eyes[ref.id] || {}), ...patch };
   if (m.target !== ref.id || m.holder !== UID() || typeof m.companion !== 'string' || m.companion === UID() || m.companion === ref.id) deny();
@@ -757,7 +760,7 @@ Object.defineProperty(window, '__rulesV63', { get: () => rulesV63 });
 Object.defineProperty(window, '__rulesV64', { get: () => rulesV64 });
 Object.defineProperty(window, '__rulesV65', { get: () => rulesV65 });
 Object.defineProperty(window, '__rulesV66', { get: () => rulesV66 });
-Object.defineProperty(window, '__rulesV67', { get: () => rulesV67 });
+Object.defineProperty(window, '__rulesV68', { get: () => rulesV68 });
 
 try {
   window.eval(readFileSync(`${root}/js/economy-data.js`, 'utf8'));
@@ -802,7 +805,6 @@ const data = ev(`(() => {
   out.targets = O.MECHANISMS.filter((m) => m.target).map((m) => m.hour);
   out.undo = Object.fromEntries(O.MECHANISMS.map((m) => [m.hour, m.undo]));
   out.lendable = O.LENDABLE_HOURS;
-  out.close = O.IMPOSTOR_CLOSE_MS;
   out.machine = [O.MACHINE_MS, O.MACHINE_MAX_STEPS, O.MACHINE_MIN_EVERY_MS, O.MACHINE_MAX];
   out.consts = [O.ENERGY_MAX, O.ENERGY_REGEN_MS, O.AGE_START, O.AGE_LIMIT, O.AGE_MS, O.AGE_WARN, O.AGE_DANGER, O.REJUVENATE_YEARS, O.EYES_MS, O.PAUSE_MS, O.MACHINE_MS, O.REPLICA_MS, O.PIRACY_MAX];
   out.unique = [O.isUnique(O.WEAPON_ID), O.isUnique('madeira')];
@@ -834,7 +836,7 @@ const data = ev(`(() => {
   out.sha = out.shaIn.map((t) => O.sha256Hex(t));
   return out;
 })()`);
-assert.equal(data.version, '11.1.0', 'versão dos dados');
+assert.equal(data.version, '11.2.0', 'versão dos dados');
 assert.deepEqual(data.hours, [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12], 'um poder por hora do mostrador');
 assert.deepEqual(data.bad, [], 'toda hora tem nome, texto, custo, alvo e volta');
 assert.deepEqual(data.names, ['Impostor', 'Olhos em você', 'Repassar', 'Chantagem', 'Pausa', 'Ilusão', 'Pirataria', 'Teletransporte', 'Mecanismo', 'Réplica', 'Comunicação', 'Rejuvenescer'], 'os nomes das 12 horas');
@@ -954,38 +956,39 @@ assert.deepEqual(illusion.ok, [true, 'ok', { name: 'Falso Nome', avatarUrl: 'htt
 assert.deepEqual([illusion.noName[1], illusion.empty[1], illusion.unique[1], illusion.qty[1], illusion.dup[1], illusion.gold[1]], ['name', 'empty', 'unique', 'qty', 'dup', 'gold'], 'Ilusão: sem nome, vazia, item único, quantidade, item repetido, gold demais');
 assert.deepEqual([illusion.many[2].posts.length, illusion.many[2].messages.length, illusion.long[2].name.length, illusion.long[2].posts[0].text.length], [5, 5, 40, 300], 'Ilusão: limites de posts, mensagens, nome e texto');
 assert.deepEqual(illusion.consts, [5, 5, 300, 40, 9999], 'Ilusão: constantes');
-assert.equal(data.close, 30 * 60 * 1000, '1h: o prazo de voltar é de 30 min');
+assert.equal(ev('window.GV_OBLIVION.IMPOSTOR_CLOSE_MS'), undefined, '1h: a volta não tem mais prazo');
 const clipData = ev(`(() => {
   const O = window.GV_OBLIVION;
   const fresh = O.clipFresh();
   const norm = O.clipNormalize({ frags: { '2': 2.9, '4': -3, x: 5 }, unlocked: ['4', 2, '2', 'x', 4], lastTrail: 7 });
-  const c = (frags, unlocked) => ({ frags: { ...fresh.frags, ...frags }, unlocked });
+  const c = (frags) => ({ frags: { ...fresh.frags, ...frags } });
   const w = (t, born) => O.clipTrailWorth(t, born);
   return {
-    id: O.CLIP_ID, unique: [O.isUnique(O.CLIP_ID), O.isUnique('madeira'), O.UNIQUE_ITEMS], n: O.CLIP_UNLOCK_N, step: O.CLIP_AGE_STEP_MS, max: O.CLIP_AGE_BONUS_MAX,
+    id: O.CLIP_ID, unique: [O.isUnique(O.CLIP_ID), O.isUnique('madeira'), O.UNIQUE_ITEMS],
     use: O.CLIP_USE_HOURS, undo: O.CLIP_UNDO_HOURS, keys: O.CLIP_FRAG_KEYS, fresh, norm,
     worth: (() => { const B = 10 * 3600000; return [w({ at: B + 1000, untilMs: null }, B), w({ at: B, untilMs: B + 4000 }, B), w({ at: B, untilMs: B }, B), w({ at: B, untilMs: null }, B),
       w({ at: B - 3600000, untilMs: null }, B), w({ at: B - 7199999, untilMs: null }, B), w({ at: B - 7200000, untilMs: null }, B), w({ at: B - 5 * 3600000, untilMs: null }, B), w({ at: 0, untilMs: null }, B)]; })(),
-    canUse: [O.clipCanUse(c({ 3: 5 }, ['3']), 3), O.clipCanUse(c({ 2: 1 }, ['2']), 2), O.clipCanUse(c({ 2: 0 }, ['2']), 2), O.clipCanUse(c({ 2: 1 }, []), 2), O.clipCanUse(c({ 3: 5 }, ['3']), 12)],
-    canUndo: [O.clipCanUndo(c({ 7: 1 }, ['7']), 7), O.clipCanUndo(c({ 8: 1 }, ['8']), 8), O.clipCanUndo(c({ 2: 1 }, ['2']), 2), O.clipCanUndo(c({ 2: 0 }, ['2']), 2)],
-    gain: O.clipGain(c({ 2: 2 }, []), '2', 1), gain2: O.clipGain(c({ 2: 1 }, []), 2, 2), gain0: O.clipGain(c({ 2: 1 }, ['2']), 2, 0)
+    canUse: [O.clipCanUse(c({ 3: 5 }), 3), O.clipCanUse(c({ 2: 1 }), 2), O.clipCanUse(c({ 2: 0 }), 2), O.clipCanUse(c({ 2: 1 }), 12), O.clipCanUse(c({ 7: 1 }), 7), O.clipCanUse(c({ 2: 1 }), '2')],
+    canUndo: [O.clipCanUndo(c({ 7: 1 }), 7), O.clipCanUndo(c({ 8: 1 }), 8), O.clipCanUndo(c({ 2: 1 }), 2), O.clipCanUndo(c({ 2: 0 }), 2), O.clipCanUndo(c({ 3: 1 }), 3)],
+    gain: O.clipGain(c({ 2: 2 }), '2', 1), gain2: O.clipGain(c({ 2: 1 }), 2, 2), gain0: O.clipGain(c({ 2: 1 }), 2, 0),
+    gone: [O.CLIP_UNLOCK_N, O.CLIP_AGE_STEP_MS, O.CLIP_AGE_BONUS_MAX]
   };
 })()`);
 const zeroFrags = Object.fromEntries(Array.from({ length: 11 }, (_, i) => [String(i + 1), 0]));
 assert.equal(clipData.id, 'arma_presilha', 'id da Presilha');
 assert.deepEqual(clipData.unique, [true, false, ['arma_relogio_de_bolso', 'arma_presilha']], 'as duas armas do Oblívio são itens únicos');
-assert.deepEqual([clipData.n, clipData.step, clipData.max], [3, 3600000, 4], '3 fragmentos liberam a hora; +1 por hora de idade, até +4');
+assert.deepEqual(clipData.gone, [undefined, undefined, undefined], 'não existe mais "liberação de vez" nem bônus por idade');
 assert.deepEqual(clipData.use, [1, 2, 4, 5, 6, 7, 8, 9, 10, 11], 'a Presilha usa 1h, 2h e 4h a 11h (a 3h e a 12h são do Relógio)');
 assert.deepEqual(clipData.undo, [1, 2, 3, 4, 5, 6, 9, 10, 11], 'a Presilha desfaz 1h a 6h, 9h, 10h e 11h (a 7h e a 8h não têm volta)');
 assert.deepEqual(clipData.keys, ['1', '2', '3', '4', '5', '6', '7', '8', '9', '10', '11'], 'as horas que deixam rastro');
-assert.deepEqual(clipData.fresh, { frags: zeroFrags, unlocked: [], lastTrail: '' }, 'Presilha nova: nenhum fragmento, nada liberado');
-assert.deepEqual(clipData.norm, { frags: { ...zeroFrags, 2: 2 }, unlocked: ['2', '4'], lastTrail: '7' }, 'normalização: só as 11 horas, sem repetidas, ordenado');
-assert.deepEqual(clipData.worth, [1, 1, 0, 1, 2, 2, 3, 5, 0], 'quanto vale um rastro: uso novo 1; ativa no nascimento 1 + 1 por hora (até 5); já encerrada 0');
-assert.deepEqual(clipData.canUse, [false, true, false, false, false], 'só usa a hora liberada, com fragmento, e que seja da Presilha');
-assert.deepEqual(clipData.canUndo, [false, false, true, false], 'a 7h e a 8h não se desfazem');
-assert.deepEqual(clipData.gain, { frags: { ...zeroFrags, 2: 3 }, unlocked: ['2'] }, 'com 3 fragmentos a hora fica liberada de vez');
-assert.deepEqual(clipData.gain2, { frags: { ...zeroFrags, 2: 3 }, unlocked: ['2'] }, 'um rastro antigo pode valer mais de 1');
-assert.deepEqual(clipData.gain0, { frags: { ...zeroFrags, 2: 1 }, unlocked: ['2'] }, 'quem já está liberada continua liberada');
+assert.deepEqual(clipData.fresh, { frags: zeroFrags, lastTrail: '' }, 'Presilha nova: nenhum uso');
+assert.deepEqual(clipData.norm, { frags: { ...zeroFrags, 2: 2 }, lastTrail: '7' }, 'normalização: só as 11 horas, inteiro, sem "liberadas"');
+assert.deepEqual(clipData.worth, [1, 1, 0, 1, 1, 1, 1, 1, 0], 'quanto vale um rastro: uso novo 1; ativa no nascimento 1; já encerrada 0');
+assert.deepEqual(clipData.canUse, [false, true, false, false, true, true], 'só usa a hora da Presilha que tem fragmento para gastar');
+assert.deepEqual(clipData.canUndo, [false, false, true, false, true], 'a 7h e a 8h não se desfazem; sem fragmento, nada');
+assert.deepEqual(clipData.gain, { frags: { ...zeroFrags, 2: 3 } }, 'coletar soma o que o rastro vale');
+assert.deepEqual(clipData.gain2, { frags: { ...zeroFrags, 2: 3 } }, 'e só mexe nos fragmentos');
+assert.deepEqual(clipData.gain0, { frags: { ...zeroFrags, 2: 1 } }, 'rastro que não vale nada não muda o registro');
 console.log('✓ dados: as 12 horas, custos, energia 10 (+10/h), idade 20→60, Rejuvenescer, código da forja, Pirataria, Olhos em você, Teletransporte, Pausa, Chantagem, Ilusão e Impostor');
 
 // =====================================================================
@@ -994,10 +997,10 @@ console.log('✓ dados: as 12 horas, custos, energia 10 (+10/h), idade 20→60, 
 assert.ok(html.includes('<script src="js/oblivion-data.js"></script>'), 'index.html carrega os dados do Relógio');
 assert.ok(html.includes('id="app-oblivion"') && html.includes('id="oblivion-popup"'), 'app e modal no HTML');
 assert.ok(!html.includes('obv-hit-banner'), 'o aviso de golpe da v10 saiu do HTML');
-assert.ok(sw.includes("'./js/oblivion-data.js'") && sw.includes('good-vibes-v11.1.0'), 'service worker: v11.1 e o arquivo de dados');
+assert.ok(sw.includes("'./js/oblivion-data.js'") && sw.includes('good-vibes-v11.2.0'), 'service worker: v11.2 e o arquivo de dados');
 assert.ok(css.includes('.tile-oblivion') && css.includes('.obv-picked') && css.includes('.obv-pips') && css.includes('.obv-stat.danger'), 'CSS do Relógio novo');
 assert.ok(!css.includes('#obv-penumbra') && !css.includes('.post-obv-tag') && !css.includes('.obv-hit-banner'), 'CSS da v10 saiu');
-assert.ok(js.includes("const APP_VERSION = '11.1.0'"), 'versão do app');
+assert.ok(js.includes("const APP_VERSION = '11.2.0'"), 'versão do app');
 const gone = ['oblivionApplyPayload', 'obvApplyHit', 'oblivionRegistryMove', 'oblivionReceiveFrom', 'obvOrderFeed', 'obvPenumbraSync', 'obvHitBannerSync', 'obvConsume', 'normalizeObvHit', 'obvShuffle', 'oblivionCheckLosses', 'obvSenderHoldsWeapon', 'obvPayloadKind', 'oblivionHasWeapon', 'obvSalePct', 'obvBalbucioNow', 'obvDoubleJobNow', 'oblivionArmedNow', 'obvClockNow', 'obvVeilAt', 'oblivionMutedNow', 'OBV.scramble', "buffValue('oblivion_luz')", 'FRAGMENTADO_MODES', 'HIT_TTL_MS', 'obvTraces', 'oblivionLoadCards'];
 assert.deepEqual(gone.filter((k) => js.includes(k)), [], 'nenhum resto da v10 no app');
 assert.ok(rules.includes('v6.4.0') && /match \/oblivion_weapons\/\{weaponId\}/.test(rules), 'regras v6.4.0: registro de unicidade');
@@ -1041,7 +1044,7 @@ assert.ok(rules.includes('v6.5.0') && /match \/oblivion_impostor\/\{docId\}/.tes
 assert.ok(/match \/oblivion_impostor_log\/current\/\{coll\}\/\{docId\}/.test(rules) && /match \/oblivion_impostor_log\/current\/\{coll\}\/\{docId\}\/\{sub\}\/\{subId\}/.test(rules), 'regras: o diário da marca (documentos e subcoleções)');
 assert.ok(rules.includes('function isImpostorHolder(') && rules.includes('function impOpen(') && rules.includes('function impClosing(') && rules.includes('function impNoteOk('), 'regras: portador da marca, marca aberta, consumo e anotação');
 assert.ok(rules.includes('function canRestore(') && rules.includes('function canRestoreDelete(') && rules.includes('function canRestoreUser(') && rules.includes("hasOnly(['oblivion'])"), 'regras: devolve ao que era, apaga o criado e não mexe no Relógio');
-assert.ok(rules.includes('request.resource.data.closingAt <= request.time.toMillis() + 35 * 60 * 1000'), 'regras: o prazo de voltar não passa de 35 min');
+assert.ok(rules.includes('request.resource.data.closingAt is int') && !rules.includes('35 * 60 * 1000'), 'regras: a volta da 1h não tem prazo');
 for (const col of ['posts', 'loans', 'jobs', 'gifts', 'market', 'chats_global', 'chats_groups', 'dms', 'cards', 'arena_matches', 'inbox', 'oblivion_eyes', 'oblivion_channels', 'oblivion_channel_keys', 'oblivion_pause', 'oblivion_marks', 'oblivion_replica', 'oblivion_blackmail', 'oblivion_blackmail_keys', 'oblivion_illusion', 'oblivion_illusion_private', 'oblivion_machines']) {
   assert.ok(rules.includes(`canRestore('${col}',`) && rules.includes(`canRestoreDelete('${col}',`), `regras: a 1h devolve e apaga ${col}`);
 }
@@ -1054,21 +1057,23 @@ assert.ok(js.includes("doc(db, 'oblivion_impostor_log', 'current', 'dm', segs[0]
 assert.ok(rules.includes('v6.5.1') && rules.includes('function pauseDoc()') && rules.includes("request.resource.data.pauseAt == get(pauseDoc()).data.startedAt") && rules.includes('get(pauseDoc()).data.holder != targetUid'), 'regras v6.5.1: o prazo do ultimato congela na Pausa');
 assert.ok(js.includes('function obvBlackmailFreeze(') && js.includes('async function obvBlackmailFreezeNow(') && js.includes('obvLastPauseFreeze'), 'app: o prazo do ultimato congela na Pausa');
 // etapa 7: 9h (Mecanismo)
-assert.ok(rules.includes('v6.6.0') && /match \/oblivion_machines\/\{uid\}/.test(rules) && rules.includes('request.auth.uid == uid && (hasHour(9) ||') && rules.includes('request.resource.data.machines.size() <= 3'), 'regras v6.6.0: as máquinas da 9h');
+assert.ok(rules.includes('v6.6.0') && /match \/oblivion_machines\/\{uid\}/.test(rules) && rules.includes('request.auth.uid == uid && (hasHour(9)') && rules.includes('request.resource.data.machines.size() <= 3'), 'regras v6.6.0: as máquinas da 9h');
+assert.ok(rules.includes('isClipHolder() && !frozen() && exists(/databases/$(database)/documents/oblivion_machines/$(uid))') && rules.includes('request.resource.data.startedAt == resource.data.startedAt'), 'regras v6.8.0: a Presilha sem fragmento da 9h só mexe nas máquinas que já montou');
 assert.ok(rules.includes("request.resource.data.keys().hasOnly(['holder', 'holderName', 'startedAt', 'untilMs', 'machines'])") && rules.includes('request.resource.data.untilMs <= request.time.toMillis() + 6 * 60 * 60 * 1000 + 5 * 60 * 1000'), 'regras: o documento das máquinas só tem o programa, e por no máximo 6 h');
 assert.ok(rules.includes('request.auth.uid == uid || isClockHolder()'), 'regras: o dono e o portador leem e desmontam as máquinas');
 assert.ok(js.includes('obvDoMecanismo') && js.includes('obvMachineTick') && js.includes('obvMachineDissolve') && js.includes('OBV_MACHINE_ACTIONS') && js.includes("doc(db, 'oblivion_machines', uid)"), 'app: Mecanismo');
 assert.ok(js.includes('obvMachineGen') && js.includes('obvUpdateDoc(obvMachineRef(), { machines: list })') && js.includes('await getDoc(obvMachineRef()); cur = snap.exists()'), 'app: um ciclo não recria um documento apagado, para quando as máquinas se desfazem, e montar confere o documento no banco');
 assert.ok(css.includes('.obv-mc-step'), 'CSS da etapa 7');
 assert.ok(js.includes('oblivionStore') && js.includes('id="obv-store-btn"'), 'app: Guardar o Relógio');
-// v11.1: Presilha
-assert.ok(rules.includes('v6.7.0') && /match \/oblivion_weapons\/arma_presilha/.test(rules) && /match \/oblivion_trails\/\{trailId\}/.test(rules), 'regras v6.7.0: o registro da Presilha e os rastros');
+// v11.2: Presilha
+assert.ok(rules.includes('v6.8.0') && /match \/oblivion_weapons\/arma_presilha/.test(rules) && /match \/oblivion_trails\/\{trailId\}/.test(rules), 'regras v6.8.0: o registro da Presilha e os rastros');
+assert.ok(rules.includes('function clipReady(') && !rules.includes('unlocked') && rules.includes('function eyesReader(') && rules.includes("clipReady('2') || clipReady('8')") && rules.includes("clipReady('8')"), 'regras v6.8.0: uso único por coleta (sem "liberação de vez"); ler com fragmento da 2h ou da 8h; quem abriu o olhar lê a pessoa olhada');
 assert.ok(rules.includes('function isClipHolder()') && rules.includes('function clipCollectOk()') && rules.includes('function clipSpendOk()') && rules.includes('function trailOk()') && rules.includes('function trailBirthOk()') && rules.includes('function trailWorthOf('), 'regras: posse, coleta, gasto, rastro e o passado');
 assert.ok(rules.includes('function canAnnulWrite()') && !/allow read:[^\n]*canAnnulWrite\(\)/.test(rules), 'regras: a leitura da Réplica não depende de request.resource');
 assert.ok(html.includes('id="app-clip"') && html.includes('id="clip-root"') && css.includes('.tile-clip'), 'HTML e CSS da Presilha');
 assert.ok(js.includes('clipIsHolder') && js.includes('clipClaim') && js.includes('clipBirthTrails') && js.includes('clipCollect') && js.includes('clipUndo') && js.includes('clipGiftTo') && js.includes('clipStore') && js.includes('obvWriteTrail'), 'app: Presilha');
 assert.ok(js.includes("segs[0] === 'oblivion_trails'") && js.includes("'oblivion_trails'") && js.includes('birth_'), 'app: o rastro não volta no tempo e o passado entra como birth_...');
-console.log('✓ estático: HTML, CSS, service worker e regras v6.7.0; nenhum resto da v10');
+console.log('✓ estático: HTML, CSS, service worker e regras v6.8.0; nenhum resto da v10');
 
 // =====================================================================
 // 3) SEM O REGISTRO: o app não existe
@@ -2798,8 +2803,10 @@ if (!FORGE_CODE) {
   assert.equal(await asUser('u555', () => verdict(fake.updateDoc(markRef, { status: 'closing', closingAt: clock + 60000 }))), 'negado', 'a pessoa marcada não consome');
   assert.equal(await asUser('u777', () => verdict(fake.updateDoc(markRef, { status: 'closing', closingAt: clock + 60000 }))), 'negado', 'terceiro não consome');
   assert.equal(await asUser('u999', () => verdict(fake.updateDoc(markRef, { status: 'closing', closingAt: clock + 60000, target: 'u777' }))), 'negado', 'consumir não muda o alvo');
-  assert.equal(await asUser('u999', () => verdict(fake.updateDoc(markRef, { status: 'closing', closingAt: clock + 40 * 60 * 1000 }))), 'negado', 'o prazo de voltar não passa de 35 min');
-  await asUser('u999', () => fake.updateDoc(markRef, { status: 'closing', closingAt: clock + 60000 }));
+  assert.equal(await asUser('u999', () => verdict(fake.updateDoc(markRef, { status: 'closing', closingAt: clock + 0.5 }))), 'negado', 'o início da volta tem de ser um instante inteiro');
+  ev('window.__obvUI().impostorRetryAt = 1e15');   // (segura a retomada automática do app: estas linhas testam as regras, não o app)
+  await asUser('u999', () => fake.updateDoc(markRef, { status: 'closing', closingAt: clock + 40 * 60 * 1000 }));   // v6.8.0: a volta não tem prazo
+  assert.equal(await asUser('u999', () => verdict(fake.updateDoc(markRef, { status: 'closing', closingAt: clock + 60000 }))), 'negado', 'a marca não é consumida duas vezes');
   assert.equal(await asUser('u999', () => verdict(fake.updateDoc(markRef, { status: 'open' }))), 'negado', 'a marca não reabre');
   assert.equal(await asUser('u555', () => verdict(fake.setDoc(entryRef('users', 'u777'), { before: { ...store.users.u777 }, at: 9, markId: 'm1' }))), 'negado', 'com a marca sendo consumida, ninguém anota mais');
   // devolvendo: só ao estado anotado
@@ -2819,10 +2826,17 @@ if (!FORGE_CODE) {
   if (!store.chats_global.g1) store.chats_global.g1 = { userId: 'u999', authorName: 'Bia', text: 'enc(oi do global)', timestamp: tms(-4 * MIN) };
   store['oblivion_impostor_log/current/chats_global'].g1 = { before: { ...store.chats_global.g1 }, at: 1, markId: 'm0' };   // anotação que sobrou de outra marca
   assert.equal(await asUser('u999', () => verdict(fake.setDoc(P('chats_global', 'g1'), { ...store.chats_global.g1 }))), 'negado', 'anotação de outra marca não devolve nada');
-  // o prazo de voltar terminou
-  store.oblivion_impostor.current.closingAt = clock - 1;
-  await asUser('u777', () => fake.setDoc(P('posts', 'novo2'), { userId: 'u777', authorName: 'Caio', text: 'do caio', timestamp: tms(0), likes: 0, dislikes: 0 }));
-  assert.equal(await asUser('u999', () => verdict(fake.deleteDoc(P('posts', 'novo2')))), 'negado', 'passado o prazo, o portador não apaga mais nada');
+  // v6.8.0: a volta não tem prazo — muito depois de começar, a portadora ainda devolve e apaga
+  store.oblivion_impostor.current.closingAt = clock - 86400000;
+  const postAgain = () => asUser('u777', () => fake.setDoc(P('posts', 'novo2'), { userId: 'u777', authorName: 'Caio', text: 'do caio', timestamp: tms(0), likes: 0, dislikes: 0 }));
+  await postAgain();
+  assert.equal(await asUser('u999', () => verdict(fake.deleteDoc(P('posts', 'novo2')))), 'ok', 'sem prazo: a portadora ainda apaga o que foi criado na marca');
+  assert.equal(store.posts.novo2, undefined, 'e o post sumiu');
+  await postAgain();
+  assert.equal(await asUser('u123', () => verdict(fake.deleteDoc(P('posts', 'novo2')))), 'negado', 'terceiro não apaga');
+  assert.ok(store.posts.novo2, 'e o post continua lá');
+  assert.equal(await asUser('u999', () => verdict(fake.deleteDoc(P('posts', 'novo2')))), 'ok', 'a portadora apaga');
+  assert.equal(store.posts.novo2, undefined, 'e o post novo sumiu');
   // a marca some para quem está com o app aberto: o app relê a conta (o portador pode ter devolvido o que ele tinha em memória)
   ev('window.__eco().gold = 424242');
   // limpeza na ordem do app: diário, marca, chave (o diário só é apagado por quem ainda tem a chave)
@@ -2833,6 +2847,7 @@ if (!FORGE_CODE) {
   assert.equal(imp(), undefined, 'a portadora fecha a marca');
   await asUser('u999', () => fake.deleteDoc(keyRef));
   assert.equal(impKey(), undefined, 'a chave sumiu');
+  ev('window.__obvUI().impostorRetryAt = 0');
   await until(() => ev('window.__eco().gold') === store.users.u999.gold, 5000);
   assert.equal(ev('window.__eco().gold'), store.users.u999.gold, 'sem a marca, o app relê a conta');
   console.log('✓ regras v6.5.0: o diário só guarda estados reais; só a portadora devolve, e só ao que foi anotado');
@@ -2863,6 +2878,63 @@ if (!FORGE_CODE) {
   assert.equal(store.users.u999.gold, biaGold2, 'a conta da portadora ficou como está');
   assert.equal($('#obv-mark-chip').hidden, true, 'o selo sumiu');
   console.log('✓ 1h: marca consumida sem nada mudar — o aviso diz que não havia o que voltar');
+
+  // ---- a volta que ficou pela metade continua sozinha (v11.2): sem prazo, e o app de quem abriu a marca termina ----
+  const openMarkOn = async (target) => {
+    await logout();
+    await login('u999');
+    click(icon());
+    await sleep(250);
+    await ev('oblivionLoadUsers(true)');
+    store.users.u999.oblivion = { ...store.users.u999.oblivion, energy: 10, energyAt: clock };
+    await reload();
+    await tick();
+    await openHour(1);
+    change($('#obv-user'), target);
+    await sleep(150);
+    $('#obv-pop-ok').click();
+    await until(() => imp()?.target === target && $('#obv-panels [data-obv-imp-end]'));
+    return imp().id;
+  };
+  // A) o app ficou aberto: o intervalo da caixa de entrada (30 s) retoma a volta
+  await openMarkOn('u555');
+  const goldDavi11 = store.users.u555.gold;
+  const goldAna11 = store.users.u123.gold;
+  await ev("obvSetDoc({ col: 'users', id: 'u555' }, { gold: 777 }, { merge: true })");   // feito antes de consumir
+  await sleep(200);
+  assert.ok(logOf('users', 'u555'), 'anotado no diário');
+  ev('window.__obvUI().impostorRetryAt = 1e15');   // o app "dormiu" no meio da volta
+  await asUser('u999', () => fake.updateDoc(markRef, { status: 'closing', closingAt: clock - 86400000 }));   // v6.8.0: sem prazo
+  await sleep(300);
+  assert.equal(imp().status, 'closing', 'a marca ficou voltando, sem prazo');
+  assert.equal(store.users.u555.gold, 777, 'e a volta ainda não terminou');
+  await ev("obvSetDoc({ col: 'users', id: 'u123' }, { gold: 55 }, { merge: true })");   // durante a volta
+  await sleep(200);
+  assert.equal(logOf('users', 'u123'), undefined, 'o que muda durante a volta não entra no diário');
+  ev('window.__obvUI().impostorRetryAt = 0');
+  const timer = window.__intervals.find((i) => i.id === ev('window.__obvUI().inboxTimer'));
+  assert.ok(timer, 'o intervalo da caixa de entrada está rodando');
+  timer.fn();
+  await until(() => imp() === undefined && impKey() === undefined && logLeft() === 0, 10000);
+  assert.equal(store.users.u555.gold, goldDavi11, 'a volta terminou sozinha: a conta de Davi voltou ao que era');
+  assert.equal(store.users.u123.gold, 55, 'o que foi feito durante a volta ficou como está');
+  await ev(`obvSetDoc({ col: 'users', id: 'u123' }, { gold: ${goldAna11} }, { merge: true })`);   // (arruma a conta para o resto do probe)
+  console.log('✓ 1h: a volta não tem prazo, termina sozinha (intervalo da caixa de entrada) e o que é feito durante ela fica');
+  // B) o app foi fechado e reaberto: os watchers da marca e da chave retomam a volta
+  await openMarkOn('u555');
+  await ev("obvSetDoc({ col: 'users', id: 'u555' }, { gold: 888 }, { merge: true })");
+  await sleep(200);
+  assert.ok(logOf('users', 'u555'), 'anotado no diário');
+  ev('window.__obvUI().impostorRetryAt = 1e15');
+  await asUser('u999', () => fake.updateDoc(markRef, { status: 'closing', closingAt: clock - 3600000 }));
+  await sleep(300);
+  assert.equal(imp().status, 'closing', 'a marca ficou voltando de novo');
+  ev('window.__obvUI().impostorRetryAt = 0');
+  await logout();
+  await login('u999');   // o app reabre
+  await until(() => imp() === undefined && impKey() === undefined && logLeft() === 0, 10000);
+  assert.equal(store.users.u555.gold, goldDavi11, 'quem abriu a marca terminou a volta sozinho ao abrir o app');
+  console.log('✓ 1h: quem abriu a marca termina a volta sozinho ao abrir o app');
 
   // ---- sem o Relógio, a marca é cancelada (o que mudou fica) ----
   await logout();
@@ -3372,14 +3444,15 @@ if (!FORGE_CODE) {
   }   // (fim das etapas 4 a 14 — puladas com OBV_ONLY_CLIP=1)
 
   // =====================================================================
-  // 15) PRESILHA 🧷 (v11.1 · regras v6.7.0): a segunda arma do Oblívio
+  // 15) PRESILHA 🧷 (v11.2 · regras v6.8.0): a segunda arma do Oblívio
   // =====================================================================
   await logout();
-  rulesPublished = true; rulesV61 = rulesV62 = rulesV63 = rulesV64 = rulesV65 = rulesV66 = true; rulesV67 = false;
+  rulesPublished = true; rulesV61 = rulesV62 = rulesV63 = rulesV64 = rulesV65 = rulesV66 = true; rulesV68 = false;
   // um mundo limpo para a Presilha (o Relógio continua com quem estiver com ele)
-  for (const k of Object.keys(store)) if (k.startsWith('oblivion_') && k !== 'oblivion_weapons') delete store[k];
+  for (const k of Object.keys(store)) if ((k.startsWith('oblivion_') && k !== 'oblivion_weapons') || k.startsWith('dm_')) delete store[k];
   for (const col of ['oblivion_trails', 'oblivion_eyes', 'oblivion_marks', 'oblivion_replica', 'oblivion_blackmail', 'oblivion_blackmail_keys', 'oblivion_illusion', 'oblivion_illusion_private', 'oblivion_channels', 'oblivion_channel_keys', 'oblivion_pause', 'oblivion_impostor', 'oblivion_impostor_keys', 'oblivion_machines']) store[col] = {};
   store.gifts = {};
+  store.dms = {};
   if (!reg()) store.oblivion_weapons[W] = { holder: 'u777', holderName: 'Caio', forgedAt: tms(-60 * MIN), codeHash: hashInRules };   // (no modo só-Presilha não havia Relógio: Caio está com ele)
   const C = 'arma_presilha';
   const H = 60 * MIN;
@@ -3388,8 +3461,14 @@ if (!FORGE_CODE) {
   store.users.u123 = { name: 'Ana', gold: 5000, inv: { barra_prata: 2, cristal_lapidado: 1, [CM[0]]: 3, [CM[1]]: 2 } };
   store.users.u999 = { name: 'Bia', gold: 500, inv: { [CM[2]]: 4 } };
   store.users.u555 = { name: 'Davi', gold: 100, inv: { [CM[3]]: 1 } };
+  store.users.u444 = { name: 'Elis', gold: 0, inv: {} };
   store.users.u777 = { ...(store.users.u777 || {}), name: 'Caio', gold: 1000, inv: { ...((store.users.u777 || {}).inv || {}), [W]: 1, barra_prata: 2, cristal_lapidado: 1 } };
   const at = (ms) => ({ toMillis: () => clock + ms });   // instante parado (o relógio do teste não anda sozinho)
+  // as conversas privadas de Davi (o que a 2h vê e o que a 8h leva)
+  store.dm_u555_u999 = { dm1: { userId: 'u555', authorName: 'Davi', text: 'enc(segredo do Davi para Bia)', timestamp: tms(-2 * MIN) } };
+  store.dm_u555_u777 = { dm2: { userId: 'u555', authorName: 'Davi', text: 'enc(segredo do Davi para Caio)', timestamp: tms(-3 * MIN) } };
+  store.dms.dm_u555_u999 = { members: ['u555', 'u999'], lastText: 'enc(segredo do Davi para Bia)', lastSenderId: 'u555', lastSenderName: 'Davi', updatedAt: tms(-2 * MIN) };
+  store.dms.dm_u555_u777 = { members: ['u555', 'u777'], lastText: 'enc(segredo do Davi para Caio)', lastSenderId: 'u555', lastSenderName: 'Davi', updatedAt: tms(-3 * MIN) };
   // O passado: a magia que está ATIVA no mundo quando a Presilha nasce (quase toda em nome de Caio, o portador do Relógio)
   store.oblivion_impostor.current = { id: 'mark1', target: 'u999', targetName: 'Bia', openedAt: clock - 3 * H, status: 'open', as: null };
   store.oblivion_impostor_keys.current = { id: 'mark1', holder: 'u777' };
@@ -3422,16 +3501,18 @@ if (!FORGE_CODE) {
     await sleep(500);
   };
   const trailDoc = (data) => ({ hour: '2', at: clock, untilMs: clock + 30 * MIN, src: { col: 'oblivion_eyes', id: 'u999' }, collectedBy: null, gained: null, ...data });
+  const allDms = { col: 'dms', filters: [] };   // a lista de todas as conversas privadas (só o portador prova essa consulta)
+  const biaLedger = { col: 'users/u999/ledger', filters: [] };
 
-  // ---- sem as regras v6.7.0: não existe Presilha ----
+  // ---- sem as regras v6.8.0: não existe Presilha ----
   await login('u123');
   assert.equal(clipIcon(), null, 'sem a Presilha: nenhum ícone na grade');
   await craft();
-  assert.equal(clipReg(), undefined, 'sem as regras v6.7.0 a Presilha não é criada');
+  assert.equal(clipReg(), undefined, 'sem as regras v6.8.0 a Presilha não é criada');
   assert.deepEqual([me().inv.barra_prata, me().inv.cristal_lapidado], [2, 1], 'e os materiais voltam para o baú');
-  assert.ok(toasts().some((t) => t.includes('v6.7.0')), 'avisa que as regras novas não estão publicadas');
+  assert.ok(toasts().some((t) => t.includes('v6.8.0')), 'avisa que as regras novas não estão publicadas');
   assert.equal(clipIcon(), null, 'continua sem app');
-  console.log('✓ Presilha: sem as regras v6.7.0 ela não é criada e os materiais voltam');
+  console.log('✓ Presilha: sem as regras v6.8.0 ela não é criada e os materiais voltam');
 
   // ---- quem tem o Relógio não cria a Presilha ----
   await logout();
@@ -3443,17 +3524,17 @@ if (!FORGE_CODE) {
   assert.equal($('#craft-do-btn').disabled, true, 'quem está com o Relógio: Craftar fica desativado');
   assert.ok($('#craft-result-name').textContent.includes('quem está com o Relógio'), 'e a Mesa diz por quê');
   ev('clearCraftGrid()');
-  assert.equal(await clipAs('u777', () => okOr(window.__fake.setDoc(clipRef, { holder: 'u777', holderName: 'Caio', createdAt: { __ts: true }, frags: zeroFrags, unlocked: [], lastTrail: '' }))), 'negado', 'regras: o portador do Relógio não cria a Presilha');
+  assert.equal(await clipAs('u777', () => okOr(window.__fake.setDoc(clipRef, { holder: 'u777', holderName: 'Caio', createdAt: { __ts: true }, frags: zeroFrags, lastTrail: '' }))), 'negado', 'regras: o portador do Relógio não cria a Presilha');
   console.log('✓ Presilha: quem tem o Relógio de Bolso não pode criar a Presilha');
 
   // ---- nasce a Presilha (Ana monta a receita) ----
   await logout();
-  rulesV67 = true;
+  rulesV68 = true;
   await login('u123');
   await craft();
-  assert.ok(clipReg(), 'com as regras v6.7.0 a Presilha é criada');
-  assert.deepEqual(Object.keys(clipReg()).sort(), ['createdAt', 'frags', 'holder', 'holderName', 'lastTrail', 'unlocked'], 'registro com exatamente os campos da regra');
-  assert.deepEqual([clipReg().holder, clipReg().holderName, clipReg().unlocked, clipReg().lastTrail], ['u123', 'Ana', [], ''], 'de Ana, sem fragmentos');
+  assert.ok(clipReg(), 'com as regras v6.8.0 a Presilha é criada');
+  assert.deepEqual(Object.keys(clipReg()).sort(), ['createdAt', 'frags', 'holder', 'holderName', 'lastTrail'], 'registro com exatamente os campos da regra');
+  assert.deepEqual([clipReg().holder, clipReg().holderName, clipReg().lastTrail], ['u123', 'Ana', ''], 'de Ana, sem fragmentos');
   assert.deepEqual(clipReg().frags, zeroFrags, 'nenhum fragmento no começo');
   assert.deepEqual([me().inv[C], me().inv.barra_prata, me().inv.cristal_lapidado], [1, undefined, undefined], 'o item entra no baú e os materiais saem');
   assert.ok(clipIcon(), 'o app Presilha aparece na grade');
@@ -3481,13 +3562,20 @@ if (!FORGE_CODE) {
   click(clipIcon());
   await sleep(300);
   assert.ok($('#app-clip').classList.contains('active'), 'app Presilha aberto');
-  assert.deepEqual([$('#clip-frags').textContent, $('#clip-unlocked').textContent], ['0', '0'], 'painel: nenhum fragmento, nada liberado');
-  assert.equal($$('#clip-panels [data-clip-collect]').length, 9, 'os 9 rastros do passado na lista');
-  assert.ok($('#clip-panels').textContent.includes('magia que já estava no mundo há 4 h'), 'a ilusão, com 4 h de idade');
+  assert.equal($('#clip-frags').textContent, '0', 'painel: nenhum uso');
+  assert.equal($('#clip-unlocked'), null, 'não existe mais "horas liberadas"');
+  assert.ok($('#clip-status').textContent.includes('Cada rastro coletado é 1 uso da hora'), 'o painel explica o uso único por coleta');
+  assert.equal($$('#clip-panels [data-clip-collect]').length, 9, 'os 9 rastros do passado na lista, esperando por Coletar');
+  assert.ok($('#clip-panels').textContent.includes('magia que já estava no mundo'), 'a ilusão, que já estava no mundo');
   assert.ok($('#clip-collect-all'), 'com mais de um rastro, há Coletar todos');
-  console.log('✓ Presilha: nasce na Mesa de Trabalho (uma só no mundo) e o passado vira rastro: 1 + 1 por hora de idade');
+  assert.equal($$('#clip-panels [data-clip-use]').length, 10, 'as 10 horas da Presilha (a 3h e a 12h são do Relógio)');
+  assert.ok($$('#clip-panels [data-clip-use]').every((b) => b.disabled), 'sem coleta, toda hora está bloqueada');
+  assert.equal($('#clip-panels [data-clip-use="3"]'), null, 'a 3h não se usa: só se desfaz');
+  assert.equal($$('#clip-panels [data-clip-undo]').length, 0, 'e nada para desfazer');
+  assert.equal(await clipAs('u123', () => okOr(window.__fake.getDocs(allDms))), 'negado', 'sem fragmento da 2h ou da 8h, a Presilha não lê as conversas de todo mundo');
+  console.log('✓ Presilha: nasce na Mesa de Trabalho (uma só no mundo); o passado vira rastro e, sem coleta, toda hora está bloqueada');
 
-  // ---- as regras v6.7.0 em miniatura ----
+  // ---- as regras v6.8.0 em miniatura ----
   const trailsQ = { col: 'oblivion_trails', filters: [] };
   assert.equal(await clipAs('u999', () => okOr(window.__fake.getDocs(trailsQ))), 'negado', 'quem não está com a Presilha não lê os rastros');
   assert.equal(await clipAs('u999', () => okOr(window.__fake.getDocs(trailsQ))), 'negado', 'nem quem está com o Relógio');
@@ -3496,31 +3584,37 @@ if (!FORGE_CODE) {
   assert.equal(await clipAs('u999', () => okOr(window.__fake.updateDoc(clipRef, { holder: 'u999', holderName: 'Bia' }))), 'negado', 'quem não está com ela não passa a Presilha para si');
   assert.equal(await clipAs('u123', () => okOr(window.__fake.updateDoc(clipRef, { holder: 'u777', holderName: 'Caio' }))), 'negado', 'e não entrega para quem está com o Relógio');
   assert.equal(await clipAs('u123', () => okOr(window.__fake.updateDoc(clipRef, { frags: { ...zeroFrags, 2: 1 } }))), 'negado', 'não se ganha fragmento sem coletar um rastro');
-  assert.equal(await clipAs('u123', () => okOr(window.__fake.updateDoc(clipRef, { frags: { ...zeroFrags, 2: 0 }, unlocked: ['2'] }))), 'negado', 'nem se libera uma hora sem 3 fragmentos');
+  assert.equal(await clipAs('u123', () => okOr(window.__fake.updateDoc(clipRef, { unlocked: ['2'] }))), 'negado', 'nem existe "liberação de vez": o registro só tem fragmentos');
+  assert.equal(await clipAs('u123', () => okOr(window.__fake.setDoc(clipRef, { holder: 'u123', holderName: 'Ana', createdAt: { __ts: true }, frags: zeroFrags, lastTrail: '', unlocked: [] }))), 'negado', 'o registro não aceita campos fora da regra');
+  assert.equal(await clipAs('u123', () => okOr(window.__fake.updateDoc({ col: 'oblivion_trails', id: 'birth_oblivion_illusion_u999' }, { collectedBy: 'u123', collectedAt: { __ts: true }, gained: 5 }))), 'negado', 'um rastro antigo não vale mais de 1 uso');
   assert.equal(await clipAs('u123', () => okOr(window.__fake.addDoc({ col: 'oblivion_trails' }, trailDoc()))), 'negado', 'o uso da própria Presilha não deixa rastro (senão cada uso se pagaria)');
   assert.equal(await clipAs('u999', () => okOr(window.__fake.addDoc({ col: 'oblivion_trails' }, trailDoc({ untilMs: clock + 30 * MIN - 1 })))), 'negado', 'quem não tem a hora não deixa rastro');
   assert.equal(await clipAs('u999', () => okOr(window.__fake.addDoc({ col: 'oblivion_trails' }, trailDoc({ at: clock + 5 * MIN })))), 'negado', 'rastro com data no futuro não entra');
   assert.equal(await clipAs('u123', () => okOr(window.__fake.addDoc({ col: 'oblivion_trails' }, { hour: '2', at: clock, untilMs: null, src: { col: 'oblivion_eyes', id: 'u999' }, collectedBy: null, gained: null }))), 'negado', 'o rastro tem de dizer até quando o efeito vale');
-  console.log('✓ regras v6.7.0: rastro só de quem tem a hora e só do efeito que existe; não se apaga; a posse e os fragmentos são conferidos');
+  console.log('✓ regras v6.8.0: rastro só de quem tem a hora e só do efeito que existe; não se apaga; a posse e os fragmentos são conferidos');
 
-  // ---- coletar: 3 fragmentos da mesma hora liberam a hora de vez ----
+  // ---- coletar: cada rastro vale 1 uso da hora (uso único por coleta) ----
   click($('#clip-collect-all'));
   await until(() => Object.values(store.oblivion_trails).every((t) => t.collectedBy === 'u123'), 10000);
   assert.ok(Object.values(store.oblivion_trails).every((t) => t.collectedBy === 'u123'), 'todos os rastros foram coletados');
-  assert.deepEqual(clipReg().frags, { ...zeroFrags, 1: 4, 2: 3, 3: 3, 4: 2, 5: 1, 6: 5, 9: 3, 10: 1, 11: 4 }, 'fragmentos: 1 + 1 por hora de idade (até 5)');
-  assert.deepEqual(clipReg().unlocked, ['1', '2', '3', '6', '9', '11'], 'liberadas de vez as horas com 3 ou mais fragmentos');
-  assert.deepEqual(Object.fromEntries(Object.entries(store.oblivion_trails).map(([id, t]) => [id.replace('birth_oblivion_', ''), t.gained])), { impostor_current: 4, eyes_u999: 3, marks_u555: 3, blackmail_u555: 2, pause_current: 1, illusion_u999: 5, machines_u777: 3, replica_u777: 1, channels_ch1: 4 }, 'cada rastro guardou quanto valeu');
+  assert.deepEqual(clipReg().frags, { ...zeroFrags, 1: 1, 2: 1, 3: 1, 4: 1, 5: 1, 6: 1, 9: 1, 10: 1, 11: 1 }, '1 uso para cada hora com rastro (a que já tinha acabado não entra)');
+  assert.deepEqual(Object.fromEntries(Object.entries(store.oblivion_trails).map(([id, t]) => [id.replace('birth_oblivion_', ''), t.gained])), { impostor_current: 1, eyes_u999: 1, marks_u555: 1, blackmail_u555: 1, pause_current: 1, illusion_u999: 1, machines_u777: 1, replica_u777: 1, channels_ch1: 1 }, 'cada rastro guardou quanto valeu: 1');
+  assert.equal(clipReg().unlocked, undefined, 'não existe "liberação de vez" no registro');
   await sleep(300);
-  assert.deepEqual([$('#clip-frags').textContent, $('#clip-unlocked').textContent], ['26', '6'], 'painel: 26 fragmentos, 6 horas liberadas');
+  assert.equal($('#clip-frags').textContent, '9', 'painel: 9 usos');
+  assert.ok($('#clip-status').textContent.includes('em 9 horas'), 'em 9 horas');
   assert.equal($$('#clip-panels [data-clip-collect]').length, 0, 'não há mais rastro para coletar');
   assert.equal($$('#clip-panels [data-clip-use]').length, 10, 'as 10 horas da Presilha (a 3h e a 12h são do Relógio)');
   assert.equal($('#clip-panels [data-clip-use="3"]'), null, 'a 3h não se usa: só se desfaz');
-  assert.equal($('#clip-panels [data-clip-use="4"]').disabled, true, 'a 4h tem 2 fragmentos: ainda não está liberada');
+  assert.ok($$('#clip-panels [data-clip-use]').filter((b) => !['7', '8'].includes(b.dataset.clipUse)).every((b) => !b.disabled), 'com 1 uso, a hora está liberada');
+  assert.ok(['7', '8'].every((h) => $('#clip-panels [data-clip-use="' + h + '"]').disabled), 'sem uso, a 7h e a 8h continuam bloqueadas');
+  assert.equal(await clipAs('u123', () => okOr(window.__fake.getDocs(allDms))), 'ok', 'o preço: quem segura um fragmento da 2h ou da 8h sem gastar lê as conversas de todo mundo');
+  assert.equal(await clipAs('u123', () => okOr(window.__fake.getDocs(biaLedger))), 'ok', 'e o extrato');
   clearToasts();
   await ev(`clipCollect('birth_oblivion_eyes_u999')`);
   assert.ok(toasts().some((t) => t.includes('já foi coletado')), 'coletar de novo não dá nada');
-  assert.equal(clipReg().frags[2], 3, 'e os fragmentos não mudam');
-  console.log('✓ Presilha: coletar o rastro dá os fragmentos; com 3 da mesma hora ela fica liberada de vez');
+  assert.equal(clipReg().frags[2], 1, 'e os usos não mudam');
+  console.log('✓ Presilha: cada rastro coletado vale 1 uso da hora; não existe liberação de vez');
 
   // ---- uso novo: o portador do Relógio usa a 2h e o rastro aparece para a Presilha ----
   clock += 1000;   // um segundo depois de a Presilha nascer: é um uso novo, não o passado
@@ -3532,17 +3626,17 @@ if (!FORGE_CODE) {
   assert.ok($('#clip-panels').textContent.includes('uso novo'), 'no painel: uso novo');
   click($('#clip-panels [data-clip-collect]'));
   await until(() => store.oblivion_trails[newTrailId].collectedBy === 'u123', 5000);
-  assert.deepEqual([clipReg().frags[2], store.oblivion_trails[newTrailId].gained], [4, 1], 'uso novo vale 1 fragmento');
-  console.log('✓ Presilha: cada uso novo de uma hora (por quem a tem) deixa um rastro que vale 1 fragmento');
+  assert.deepEqual([clipReg().frags[2], store.oblivion_trails[newTrailId].gained], [2, 1], 'uso novo vale 1 uso');
+  console.log('✓ Presilha: cada uso novo de uma hora (por quem a tem) deixa um rastro que vale 1 uso');
 
   // ---- usar a hora como se fosse o portador: gasta 1 fragmento ----
   clearToasts();
   await ev(`clipUse(2, { userUid: 'u777', userUid2: '' })`);   // Caio está com a Réplica: o poder é anulado e nada é gasto
   assert.ok(toasts().some((t) => t.includes('A Réplica anulou a 2h')), 'a Réplica de Caio anula o Olhos em você da Presilha');
   assert.deepEqual([store.oblivion_replica.u777.copy.hour, store.oblivion_replica.u777.copy.from, store.oblivion_eyes.u777], [2, 'u123', undefined], 'a cópia fica guardada na Réplica dele; nenhum olhar foi aberto');
-  assert.equal(clipReg().frags[2], 4, 'sem efeito, sem gasto');
+  assert.equal(clipReg().frags[2], 2, 'sem efeito, sem gasto');
 
-  // ---- a 5h: a pausa do passado valeu 1; Caio abre mais duas e a hora libera ----
+  // ---- a 5h: a pausa do passado valeu 1; Caio abre mais duas ----
   const t0 = clipReg().createdAt.toMillis();   // o instante em que a Presilha nasceu
   clock += 4 * MIN;   // a pausa que já estava no mundo acabou
   await logout();
@@ -3562,31 +3656,88 @@ if (!FORGE_CODE) {
     await ev(`clipCollect('${id}')`);
     assert.equal(store.oblivion_trails[id].collectedBy, 'u123', 'o rastro da pausa nova foi coletado');
   }
-  assert.deepEqual([clipReg().frags[5], clipReg().unlocked.includes('5')], [3, true], 'com 3 fragmentos a 5h fica liberada');
+  assert.equal(clipReg().frags[5], 3, '3 usos da 5h: o do passado e os dois das pausas novas');
   await sleep(300);
   assert.equal($$('#clip-panels [data-clip-collect]').length, 0, 'não há mais rastro para coletar');
-  console.log('✓ Presilha: cada pausa nova do portador do Relógio vale 1 fragmento; com 3 a 5h libera');
+  console.log('✓ Presilha: cada pausa nova do portador do Relógio vale 1 uso; a coleta é manual');
+
+  // O Relógio (Caio) usa a hora: o rastro aparece; Ana toca em Coletar e ganha 1 uso
+  const collectNew = async (hour, trail) => {
+    await clipAs('u777', () => ev(`obvWriteTrail('${hour}', ${JSON.stringify(trail)})`));
+    const id = Object.entries(store.oblivion_trails).filter(([, t]) => !t.collectedBy && t.hour === String(hour)).sort((a, b) => b[1].at - a[1].at)[0]?.[0];
+    assert.ok(id, `o uso da ${hour}h pelo Relógio deixou um rastro`);
+    await ev(`clipCollect('${id}')`);
+    assert.equal(store.oblivion_trails[id].collectedBy, 'u123', `o rastro da ${hour}h foi coletado`);
+  };
 
   const trailsNow = Object.keys(store.oblivion_trails).length;
   await ev(`clipUse(2, { userUid: 'u555', userUid2: 'u999' })`);
   const eyes = store.oblivion_eyes.u555;
   assert.deepEqual([eyes.target, eyes.targetName, eyes.holder, eyes.companion, eyes.companionName], ['u555', 'Davi', 'u123', 'u999', 'Bia'], 'Olhos em você (Presilha): sobre Davi, com Bia olhando junto');
   assert.ok(Math.abs(eyes.untilMs - (clock + 2 * H)) < 5000, 'vale por 2 h');
-  assert.equal(clipReg().frags[2], 3, 'custou 1 fragmento da 2h');
+  assert.equal(clipReg().frags[2], 1, 'custou 1 uso da 2h');
+  // a 2h continua funcionando depois de gastar o uso: a lista de conversas não depende de ser o portador
+  assert.deepEqual([...eyes.rooms].sort(), ['dm_u555_u777', 'dm_u555_u999'], 'o olhar já nasce com as conversas de Davi');
+  assert.equal(await clipAs('u123', () => okOr(window.__fake.getDocs(allDms))), 'ok', 'sobra 1 uso da 2h: ler as conversas de todo mundo não gasta');
+  store.dms.dm_u444_u555 = { members: ['u444', 'u555'], lastText: 'enc(segredo novo)', lastSenderId: 'u555', lastSenderName: 'Davi', updatedAt: tms(-MIN) };   // uma conversa que começou depois de o olhar abrir
+  store.dm_u444_u555 = { dm3: { userId: 'u555', authorName: 'Davi', text: 'enc(segredo novo do Davi para Elis)', timestamp: tms(-MIN) } };
+  store.dms.dm_u123_u555 = { members: ['u123', 'u555'], lastText: '', lastSenderId: 'u123', lastSenderName: 'Ana', updatedAt: tms(-5 * MIN) };   // e uma que ainda não tem mensagem
+  await sleep(150);   // (o olhar que acabou de abrir chega pelo ouvinte, como no app)
+  await ev("obvEyesOpen('u555')");
+  await until(() => $('#obv-eyes-body').textContent.includes('segredo novo do Davi para Elis'), 5000);
+  const seen = $('#obv-eyes-body').textContent;
+  assert.ok(seen.includes('segredo novo do Davi para Elis'), 'Olhos em você (Presilha), depois de gastar o uso: vê a conversa que começou agora');
+  assert.ok(seen.includes('segredo do Davi para Bia') && seen.includes('segredo do Davi para Caio'), 'e as que já existiam');
+  assert.ok(seen.includes('Extrato'), 'e o extrato dele');
+  assert.deepEqual([...store.oblivion_eyes.u555.rooms].sort(), ['dm_u123_u555', 'dm_u444_u555', 'dm_u555_u777', 'dm_u555_u999'], 'a lista de conversas do olhar ficou em dia para quem olha junto (com a lista geral, entram todas — até a que ainda não tem mensagem)');
+  $('#obv-eyes-modal .close-modal')?.click();
+  await sleep(100);
+
+  // ---- gastar o último uso da 2h: a lista geral é negada, e o olhar procura sala por sala ----
+  await ev(`clipUse(2, { userUid: 'u444', userUid2: '' })`);
+  assert.deepEqual([store.oblivion_eyes.u444.target, store.oblivion_eyes.u444.holder, store.oblivion_eyes.u444.companion, [...store.oblivion_eyes.u444.rooms]], ['u444', 'u123', '', ['dm_u444_u555']], 'Olhos em você (Presilha): sobre Elis, só Ana; nasce com a conversa que ela já tinha');
+  assert.equal(clipReg().frags[2], 0, 'custou o último uso da 2h');
+  assert.equal(await clipAs('u123', () => okOr(window.__fake.getDocs(allDms))), 'negado', 'sem uso da 2h nem da 8h, a Presilha não lê mais as conversas de todo mundo');
+  store.dms.dm_u444_u777 = { members: ['u444', 'u777'], lastText: 'enc(segredo da Elis para Caio)', lastSenderId: 'u444', lastSenderName: 'Elis', updatedAt: tms(-MIN) };   // conversas que começaram depois de o olhar abrir
+  store.dm_u444_u777 = { dm4: { userId: 'u444', authorName: 'Elis', text: 'enc(segredo da Elis para Caio)', timestamp: tms(-MIN) } };
+  store.dms.dm_u123_u444 = { members: ['u123', 'u444'], lastText: 'enc(recado da Ana para Elis)', lastSenderId: 'u123', lastSenderName: 'Ana', updatedAt: tms(-MIN) };
+  store.dm_u123_u444 = { dm5: { userId: 'u123', authorName: 'Ana', text: 'enc(recado da Ana para Elis)', timestamp: tms(-MIN) } };
+  store.dms.dm_u444_u999 = { members: ['u444', 'u999'], lastText: '', lastSenderId: 'u444', lastSenderName: 'Elis', updatedAt: tms(-MIN) };   // (vazia: sem a lista geral, não entra)
+  await sleep(150);
+  const infos = [];
+  const info0 = console.info;
+  console.info = (...a) => { infos.push(a.join(' ')); info0.apply(console, a); };
+  try {
+    await ev("obvEyesOpen('u444')");
+    await until(() => $('#obv-eyes-body').textContent.includes('segredo da Elis para Caio'), 5000);
+  } finally { console.info = info0; }
+  const seen2 = $('#obv-eyes-body').textContent;
+  assert.ok(infos.some((t) => t.includes('procurando sala por sala')), 'a lista geral foi negada e o olhar foi pelo caminho sala por sala');
+  assert.ok(seen2.includes('segredo da Elis para Caio') && seen2.includes('segredo novo do Davi para Elis') && seen2.includes('recado da Ana para Elis'), 'vê as conversas que têm mensagens — inclusive a da própria portadora com ela');
+  assert.ok(!seen2.includes('Não consegui') && seen2.includes('Extrato'), 'e o extrato');
+  assert.deepEqual([...store.oblivion_eyes.u444.rooms].sort(), ['dm_u123_u444', 'dm_u444_u555', 'dm_u444_u777'], 'e guarda a lista para quem olha junto: só as que têm mensagens');
+  $('#obv-eyes-modal .close-modal')?.click();
+  await sleep(100);
+  console.log('✓ Presilha: gastar o último uso da 2h não quebra o olhar — sem a lista geral, ele procura sala por sala e guarda a lista');
   await ev(`clipUse(9, { mcSteps: [{ item: '${CM[0]}', from: 'u123', action: 'coletar', arg: '' }], mcEveryMin: 5, mcName: 'Teste' })`);
   assert.deepEqual([store.oblivion_machines.u123.holder, store.oblivion_machines.u123.machines.length, store.oblivion_machines.u123.machines[0].steps[0].item], ['u123', 1, CM[0]], 'Mecanismo (Presilha): a máquina de Ana, com um item emprestado do baú dela');
-  assert.equal(clipReg().frags[9], 2, 'custou 1 fragmento da 9h');
+  assert.equal(clipReg().frags[9], 0, 'custou o uso da 9h');
   await ev(`clipUse(11, { userUid: 'u999', text: 'oi' })`);
   const myChan = Object.keys(store.oblivion_channel_keys).find((id) => id !== 'ch1' && store.oblivion_channel_keys[id].holder === 'u123');
   assert.ok(myChan && store.oblivion_channels[myChan].target === 'u999', 'Comunicação (Presilha): espaço reservado com Bia');
   assert.equal(Object.keys(store[`oblivion_channels/${myChan}/messages`] || {}).length, 1, 'com a primeira mensagem');
-  assert.equal(clipReg().frags[11], 3, 'custou 1 fragmento da 11h');
+  assert.equal(clipReg().frags[11], 0, 'custou o uso da 11h');
+  clearToasts();
+  await ev(`clipUse(11, { userUid: 'u555', text: 'de novo' })`);
+  assert.ok(toasts().some((t) => t.includes('Essa hora está bloqueada na Presilha')), 'gastou o uso: a 11h volta a ficar bloqueada');
+  assert.equal(Object.keys(store.oblivion_channel_keys).filter((id) => store.oblivion_channel_keys[id].holder === 'u123').length, 1, 'e não abre outro espaço');
+  assert.equal(clipReg().frags[11], 0, 'nem gasta');
   assert.equal(Object.keys(store.oblivion_trails).length, trailsNow, 'o uso da própria Presilha não deixa rastro');
   // 6h pelo aviso, como quem usa o Relógio
   click($('#clip-panels [data-clip-use="6"]'));
   await sleep(350);
   assert.equal($('#obv-pop-title').textContent, '6h — Ilusão (Presilha)', 'aviso da 6h pela Presilha');
-  assert.equal($('#obv-pop-cost').textContent, 'Gasta 1 fragmento da 6h · você tem 5', 'aviso mostra o custo em fragmento');
+  assert.equal($('#obv-pop-cost').textContent, 'Gasta 1 fragmento da 6h · você tem 1', 'aviso mostra o custo em fragmento');
   setVal($('#obv-user'), 'u555');
   await sleep(250);
   $('#obv-il-name').value = 'Falso';
@@ -3594,19 +3745,59 @@ if (!FORGE_CODE) {
   $('#obv-pop-ok').click();
   await until(() => !!store.oblivion_illusion.u555, 5000);
   assert.deepEqual([store.oblivion_illusion.u555.name, store.oblivion_illusion.u555.gold, store.oblivion_illusion_private.u555.holder], ['Falso', 100, 'u123'], 'Ilusão (Presilha): montada para Davi');
-  assert.equal(clipReg().frags[6], 4, 'custou 1 fragmento da 6h');
+  assert.equal(clipReg().frags[6], 0, 'custou o uso da 6h');
   assert.ok(!$('#oblivion-popup').classList.contains('active'), 'o aviso fecha ao confirmar');
   clearToasts();
   await ev(`clipUse(5, {})`);   // a Réplica de Caio já acabou: a pausa abre em nome de Ana
-  assert.deepEqual([store.oblivion_pause.current.holder, store.oblivion_pause.current.untilMs > clock, clipReg().frags[5]], ['u123', true, 2], 'Pausa (Presilha): aberta por Ana, custou 1 fragmento da 5h');
+  assert.deepEqual([store.oblivion_pause.current.holder, store.oblivion_pause.current.untilMs > clock, clipReg().frags[5]], ['u123', true, 2], 'Pausa (Presilha): aberta por Ana, custou 1 uso da 5h');
   clearToasts();
   await ev(`clipUse(5, {})`);
   assert.ok(toasts().some((t) => t.includes('A pausa já está valendo')), 'a 5h não abre duas vezes');
   assert.equal(clipReg().frags[5], 2, 'e não gasta');
-  console.log('✓ Presilha: usa a hora como se fosse o portador (2h, 9h, 11h, 6h, 5h), cada uso gasta 1 fragmento e não deixa rastro');
+  console.log('✓ Presilha: usa a hora como se fosse o portador (2h, 9h, 11h, 6h, 5h); cada uso gasta 1 fragmento, a hora volta a ficar bloqueada e não deixa rastro');
+
+  // ---- 8h na pausa aberta pela Presilha: cada transferência gasta 1 uso da 8h ----
+  const goldDavi = store.users.u555.gold, goldBia = store.users.u999.gold;
+  await collectNew(8, { col: 'users', id: 'u555', instant: true });
+  await collectNew(8, { col: 'users', id: 'u555', instant: true });
+  assert.equal(clipReg().frags[8], 2, 'dois usos da 8h');
+  await ev('obvPauseOpen()');
+  await sleep(300);
+  assert.ok($('#obv-pause-modal').classList.contains('active'), 'abre o painel de transferências da pausa');
+  assert.ok($('#obv-pz-msg').textContent.includes('cada transferência gasta 1 fragmento da 8h'), 'o painel avisa o custo');
+  const transfer = async (gold) => {
+    setVal($('#obv-pz-from'), 'u555');
+    await sleep(250);   // o baú da origem carrega
+    setVal($('#obv-pz-to'), 'u999');
+    $('#obv-pz-gold').value = String(gold);
+    const before = $('#obv-pz-msg').textContent;
+    click($('#obv-pz-go'));
+    await until(() => $('#obv-pz-msg').textContent !== before, 5000);
+    return $('#obv-pz-msg').textContent;
+  };
+  assert.ok((await transfer(10)).includes('Transferido de Davi para Bia'), '1ª transferência: 10 gold de Davi para Bia');
+  assert.equal(clipReg().frags[8], 1, 'custou 1 uso da 8h');
+  assert.ok((await transfer(20)).includes('Transferido de Davi para Bia'), '2ª transferência: mais 20 gold');
+  assert.equal(clipReg().frags[8], 0, 'custou mais 1 uso da 8h');
+  assert.ok((await transfer(30)).includes('A Presilha só transfere durante a pausa com 1 fragmento da 8h'), 'sem uso da 8h, não transfere');
+  assert.deepEqual([store.users.u555.gold, store.users.u999.gold], [goldDavi - 30, goldBia + 30], 'e o gold não se move');
+  $('#obv-pause-modal .close-modal')?.click();
+  await sleep(100);
+  console.log('✓ Presilha: na pausa que ela abriu, cada transferência gasta 1 uso da 8h');
+
+  // ---- 8h: o Teletransporte da Presilha move tudo, inclusive mensagens privadas ----
+  await collectNew(8, { col: 'users', id: 'u555', instant: true });
+  await ev(`clipUse(8, { userUid: 'u555', userUid2: 'u999', gold: 5, picks: [], posts: [], msgs: ['dm_u555_u777|dm2'] })`);
+  const moved = Object.values(store.dm_u777_u999 || {})[0];
+  assert.ok(moved, 'a mensagem privada de Davi foi para a conversa de Caio com Bia');
+  assert.deepEqual([moved.userId, moved.authorName, moved.text, store.dm_u555_u777?.dm2], ['u999', 'Bia', 'enc(segredo do Davi para Caio)', undefined], 'com o nome de quem recebe; saiu da conversa de origem');
+  assert.deepEqual([store.dms.dm_u555_u777, store.dms.dm_u777_u999?.members], [undefined, ['u777', 'u999']], 'o resumo das conversas acompanha');
+  assert.equal(clipReg().frags[8], 0, 'custou o uso da 8h');
+  assert.equal(await clipAs('u123', () => okOr(window.__fake.getDocs(allDms))), 'negado', 'gastou o uso: não lê mais as conversas de todo mundo');
+  console.log('✓ Presilha: a 8h move gold, itens, posts e mensagens — inclusive as privadas');
 
   // ---- desfazer a magia: também gasta 1 fragmento ----
-  const undo = async (h, target, gone) => {
+  const undo = async (h, target, gone, ms = 5000) => {
     await sleep(250);
     const btn = $(`#clip-panels [data-clip-undo="${h}"][data-clip-target="${target}"]`);
     assert.ok(btn, `botão Desfazer da ${h}h (${target})`);
@@ -3614,38 +3805,54 @@ if (!FORGE_CODE) {
     await sleep(250);
     assert.ok($('#confirm-modal').classList.contains('active'), `a ${h}h pede confirmação`);
     $('#confirm-ok-btn').click();
-    await until(gone, 5000);
+    await until(gone, ms);
     assert.ok(gone(), `a ${h}h foi desfeita`);
+    await sleep(150);   // o uso é gasto logo depois
   };
+  await collectNew(11, { col: 'oblivion_channels', id: 'ch1', untilMs: null });
   await undo(11, myChan, () => !store.oblivion_channels[myChan] && !store.oblivion_channel_keys[myChan] && !Object.keys(store[`oblivion_channels/${myChan}/messages`] || {}).length);   // (a coleção vazia continua existindo no banco de mentira)
-  assert.equal(clipReg().frags[11], 2, 'custou 1 fragmento da 11h');
+  assert.equal(clipReg().frags[11], 0, 'custou o uso da 11h');
   await undo(5, 'current', () => !store.oblivion_pause.current);
-  assert.equal(clipReg().frags[5], 1, 'custou 1 fragmento da 5h');
+  assert.equal(clipReg().frags[5], 1, 'custou 1 uso da 5h');
+  await collectNew(3, { col: 'oblivion_marks', id: 'u555', untilMs: null });
   await undo(3, 'u555', () => !store.oblivion_marks.u555);
-  assert.equal(clipReg().frags[3], 2, 'custou 1 fragmento da 3h');
+  assert.equal(clipReg().frags[3], 1, 'custou 1 uso da 3h (havia 2)');
+  await collectNew(6, { col: 'oblivion_illusion', id: 'u999', untilMs: null });
   await undo(6, 'u555', () => !store.oblivion_illusion.u555 && !store.oblivion_illusion_private.u555);
-  assert.equal(clipReg().frags[6], 3, 'custou 1 fragmento da 6h');
+  assert.equal(clipReg().frags[6], 0, 'custou o uso da 6h');
+  // 9h: sem uso, a Presilha não monta outra máquina — mas a que já montou continua trabalhando
+  const noMore = await ev(`obvDoMecanismo({ mcSteps: [{ item: '${CM[0]}', from: 'u123', action: 'coletar', arg: '' }], mcEveryMin: 5 })`);
+  assert.deepEqual([noMore.ok, noMore.text], [false, 'Você não tem fragmento da 9h para montar uma máquina.'], 'sem uso da 9h, não monta outra máquina');
+  ev(`window.__obvUI().machines.machines[0].nextAt = ${clock}`);   // a máquina chegou a hora
+  await ev('obvMachineTick()');
+  assert.equal(store.oblivion_machines.u123.machines[0].runs, 1, 'a máquina que a Presilha já montou continua trabalhando sem gastar de novo');
+  await collectNew(9, { col: 'oblivion_machines', id: 'u777', untilMs: store.oblivion_machines.u777.untilMs });
   await undo(9, 'u123', () => !store.oblivion_machines.u123);
-  assert.equal(clipReg().frags[9], 1, 'custou 1 fragmento da 9h');
+  assert.equal(clipReg().frags[9], 0, 'custou o uso da 9h');
+  await collectNew(2, { col: 'oblivion_eyes', id: 'u999', untilMs: store.oblivion_eyes.u999.untilMs });
   await undo(2, 'u555', () => !store.oblivion_eyes.u555);
-  assert.equal(clipReg().frags[2], 2, 'custou 1 fragmento da 2h');
+  assert.equal(clipReg().frags[2], 0, 'custou o uso da 2h');
   assert.deepEqual([store.oblivion_illusion.u999.name, store.oblivion_machines.u777.machines.length, store.oblivion_channels.ch1.open], ['Falsa', 1, true], 'a magia dos outros continua como estava');
-  console.log('✓ Presilha: desfaz a magia em andamento (11h, 5h, 3h, 6h, 9h, 2h), cada vez por 1 fragmento');
+  console.log('✓ Presilha: desfaz a magia em andamento (11h, 5h, 3h, 6h, 9h, 2h), cada vez por 1 uso');
 
-  // ---- 1h: desfaz a marca temporal de qualquer um; o app volta ao que era ----
-  await undo(1, 'current', () => !store.oblivion_impostor.current && !store.oblivion_impostor_keys.current);
-  assert.equal(clipReg().frags[1], 3, 'custou 1 fragmento da 1h');
+  // ---- 1h: a marca já aberta (rastro do passado) — coletar e desfazer ----
+  await collectNew(1, { col: 'oblivion_impostor', id: 'current', untilMs: null });
+  await undo(1, 'current', () => !store.oblivion_impostor.current && !store.oblivion_impostor_keys.current, 20000);
+  await until(() => clipReg().frags[1] === 1, 5000);
+  assert.equal(clipReg().frags[1], 1, 'custou 1 uso da 1h (havia 2)');
   const diaryLeft = Object.entries(store).filter(([k]) => k.startsWith('oblivion_impostor_log')).flatMap(([k, m]) => Object.keys(m).map((id) => `${k}/${id}`));   // (as coleções vazias continuam existindo no banco de mentira)
   assert.deepEqual(diaryLeft, [], 'o diário da marca foi apagado');
   assert.deepEqual([store.oblivion_marks.u555.holder, store.oblivion_pause.current.holder, store.oblivion_eyes.u555.holder, store.oblivion_replica.u777.copy], ['u777', 'u123', 'u777', null], 'o que a Presilha desfez durante a marca voltou ao que era');
   assert.deepEqual([store.oblivion_illusion.u555, store.oblivion_machines.u123, store.oblivion_channels[myChan]], [undefined, undefined, undefined], 'o que a Presilha criou durante a marca sumiu');
+  assert.deepEqual([store.dm_u555_u777?.dm2?.userId, Object.keys(store.dm_u777_u999 || {}).length, store.dms.dm_u555_u777?.members, store.dms.dm_u777_u999], ['u555', 0, ['u555', 'u777'], undefined], 'a conversa privada que a 8h levou voltou para onde estava');
+  assert.deepEqual([store.users.u555.gold, store.users.u999.gold], [goldDavi, goldBia], 'e o gold que as transferências moveram');
   assert.deepEqual([me().inv.barra_prata, me().inv.cristal_lapidado], [2, 1], 'a conta de Ana voltou ao que era antes da marca');
-  assert.deepEqual(clipReg().frags, { ...zeroFrags, 1: 3, 2: 2, 3: 2, 4: 2, 5: 1, 6: 3, 9: 1, 10: 1, 11: 2 }, 'o registro da Presilha e os rastros não voltam no tempo');
+  assert.deepEqual(clipReg().frags, { ...zeroFrags, 1: 1, 3: 1, 4: 1, 5: 1, 10: 1 }, 'o registro da Presilha e os rastros não voltam no tempo');
   clock += 11000;   // o app só repõe o item da Presilha de 10 em 10 s
   await tick();
   await until(() => me().inv[C] === 1, 5000);
   assert.equal(me().inv[C], 1, 'o registro é a verdade: o item da Presilha volta para o baú de quem está com ela');
-  console.log('✓ Presilha: desfaz a marca temporal de qualquer um (o app inteiro volta ao que era); o registro e os rastros ficam');
+  console.log('✓ Presilha: a 1h já ativa funciona depois de coletar o rastro dela; desfaz a marca de qualquer um e o app inteiro volta ao que era');
 
   // ---- posse: quem tem uma arma do Oblívio não tem a outra ----
   assert.ok((await forge(FORGE_CODE)).includes('Quem está com a Presilha não pode forjar o Relógio'), 'Ana, com a Presilha, não forja o Relógio');
@@ -3669,7 +3876,7 @@ if (!FORGE_CODE) {
   await until(() => clipReg().holder === 'u999', 8000);
   assert.deepEqual([clipReg().holder, clipReg().holderName, me().inv[C]], ['u999', 'Bia', undefined], 'a Presilha passou para Bia; saiu do baú de Ana');
   assert.equal(store.oblivion_pause.current, undefined, 'o que estava ativo em nome de Ana foi encerrado antes');
-  assert.deepEqual(clipReg().frags, { ...zeroFrags, 1: 3, 2: 2, 3: 2, 4: 2, 5: 0, 6: 3, 9: 1, 10: 1, 11: 2 }, 'os fragmentos e as horas liberadas vão junto');
+  assert.deepEqual(clipReg().frags, { ...zeroFrags, 1: 1, 3: 1, 4: 1, 5: 0, 10: 1 }, 'os fragmentos vão junto');
   assert.ok(Object.values(store.gifts).some((g) => g.materialId === C && g.to === 'u999' && g.status === 'pending' && g.from === 'u123'), 'o presente fica esperando por Bia');
   await sleep(400);
   assert.equal(clipIcon(), null, 'o app sumiu da tela de Ana');
@@ -3682,7 +3889,7 @@ if (!FORGE_CODE) {
   assert.ok(clipIcon(), 'o app Presilha aparece na tela de Bia');
   click(clipIcon());
   await sleep(300);
-  assert.deepEqual([$('#clip-frags').textContent, $('#clip-unlocked').textContent], ['16', '7'], 'com os fragmentos e as horas liberadas');
+  assert.equal($('#clip-frags').textContent, '4', 'com os fragmentos que foram junto');
   assert.equal(await ev('clipCraftBlock()'), 'ela já está com você', 'Bia não cria outra');
   // guardar: o registro fica sem portador; quem montar a receita fica com ela
   click($('#clip-store-btn'));
@@ -3692,7 +3899,7 @@ if (!FORGE_CODE) {
   $('#confirm-ok-btn').click();
   await until(() => clipReg().holder === '', 8000);
   assert.deepEqual([clipReg().holder, clipReg().holderName, store.users.u999.inv[C]], ['', '', undefined], 'guardada: sem portador e fora do baú');
-  assert.deepEqual(clipReg().unlocked, ['1', '2', '3', '5', '6', '9', '11'], 'os fragmentos e as horas liberadas continuam no registro');
+  assert.deepEqual(clipReg().frags, { ...zeroFrags, 1: 1, 3: 1, 4: 1, 10: 1 }, 'os fragmentos continuam no registro');
   await sleep(400);
   assert.equal(clipIcon(), null, 'sem a Presilha: nenhum ícone');
   // quem não está com ela não fica com o item no baú
@@ -3716,10 +3923,42 @@ if (!FORGE_CODE) {
   assert.deepEqual([clipReg().holder, clipReg().holderName, me().inv[C]], ['u123', 'Ana', 1], 'quem monta a receita fica com a Presilha guardada');
   assert.deepEqual([me().inv.barra_prata, me().inv.cristal_lapidado], [undefined, undefined], 'e gasta os materiais de novo');
   assert.ok(toasts().some((t) => t.includes('estava guardada')), 'avisa que ela já existia');
-  assert.equal(Object.keys(store.oblivion_trails).length, 12, 'sem novo passado: os rastros continuam os mesmos');
+  const trailCount = Object.keys(store.oblivion_trails).length;
+  assert.equal(trailCount, 21, '9 do passado + 12 usos novos do Relógio');
+  assert.equal(await ev('clipBirthTrails()'), 0, 'sem novo passado: os rastros continuam os mesmos');
   assert.ok(clipIcon(), 'o app volta para a tela de Ana');
   console.log('✓ Presilha: uma arma do Oblívio exclui a outra; presente só pelo app; guardar e criar de novo na Mesa');
+
+  // ---- a Presilha só desfaz marca ABERTA: a que já está voltando termina sozinha com quem a abriu ----
+  click(clipIcon());
+  await sleep(300);
+  const markRef15 = { col: 'oblivion_impostor', id: 'current' };
+  const keyRef15 = { col: 'oblivion_impostor_keys', id: 'current' };
+  const markNow = () => store.oblivion_impostor.current;
+  const markKeyNow = () => store.oblivion_impostor_keys.current;
+  const logLeft15 = () => Object.keys(store).filter((k) => k.startsWith('oblivion_impostor_log/')).reduce((n, k) => n + Object.keys(store[k]).length, 0);
+  await clipAs('u777', () => window.__fake.setDoc(keyRef15, { id: 'mark2', holder: 'u777' }));
+  await clipAs('u777', () => window.__fake.setDoc(markRef15, { id: 'mark2', target: 'u999', targetName: 'Bia', openedAt: clock, status: 'open', as: null }));
+  await collectNew(1, { col: 'oblivion_impostor', id: 'current', untilMs: null });
+  const frags1 = clipReg().frags[1];
+  assert.equal(frags1, 2, 'dois usos da 1h');
+  await sleep(300);
+  assert.equal($$('#clip-panels [data-clip-undo="1"]').length, 1, 'com a marca aberta e uso da 1h, a Presilha oferece Desfazer');
+  await clipAs('u777', () => window.__fake.updateDoc(markRef15, { status: 'closing', closingAt: clock }));   // a volta começou e parou no meio
+  await sleep(200);
+  await tick();   // (no app de verdade, o intervalo de 1 s redesenha o painel)
+  assert.equal(markNow().status, 'closing', 'a marca ficou voltando');
+  assert.equal($$('#clip-panels [data-clip-undo="1"]').length, 0, 'a Presilha não oferece uma marca que já está voltando');
+  assert.equal(await okOr(ev('clipUndoRun(1, "current")')), 'negado', 'e não a desfaz');
+  assert.equal(clipReg().frags[1], frags1, 'nem gasta o uso');
+  await logout();
+  await login('u777');   // Caio, que abriu a marca, abre o app: a volta termina sozinha
+  await until(() => markNow() === undefined && markKeyNow() === undefined && logLeft15() === 0, 10000);
+  assert.ok(markNow() === undefined, 'quem abriu a marca terminou a volta sozinho');
+  assert.equal(clipReg().frags[1], frags1, 'a Presilha continua com os usos da 1h');
+  console.log('✓ Presilha: só desfaz marca temporal aberta; a que já está voltando termina sozinha com quem a abriu');
+
 }
 
 
-console.log(ONLY_CLIP ? '✓ probe-v21 (v11.1.0 · só a Presilha) passou' : '✓ probe-v21 (v11.1.0 · etapas 1 a 7 + guardar o Relógio + 1h + Presilha) passou');
+console.log(ONLY_CLIP ? '✓ probe-v21 (v11.2.0 · só a Presilha) passou' : '✓ probe-v21 (v11.2.0 · etapas 1 a 7 + guardar o Relógio + 1h + Presilha) passou');

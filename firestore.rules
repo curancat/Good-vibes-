@@ -12,7 +12,7 @@ rules_version = '2';
 // projeto veem "Missing or insufficient permissions" em TUDO
 // (perfil, feed, chat e inbox) — exatamente o erro relatado.
 //
-// 🔥 ATUALIZADO (v6.7.0): Relógio de Bolso (v11) + Presilha (v11.1).
+// 🔥 ATUALIZADO (v6.8.0): Relógio de Bolso (v11) + Presilha (v11.2).
 //    v6.0.0 — a forja passou a ser conferida por aqui: o aparelho manda só
 //    o resumo (SHA-256) do código do dono. O registro de unicidade
 //    ('oblivion_weapons') diz quem é o portador; holder == '' significa
@@ -59,23 +59,26 @@ rules_version = '2';
 //    registro do último ciclo. Só quem tem a 9h escreve (no máximo 3 máquinas, por
 //    no máximo 6 h); a máquina age em nome dela, no aparelho dela.
 //    v6.7.0 — Presilha (a segunda arma do Oblívio): 'oblivion_weapons/arma_presilha'
-//    é o registro de unicidade (holder, fragmentos por hora e as horas liberadas).
-//    Quem tem uma arma não tem a outra: a forja e a entrega do Relógio são
-//    negadas a quem está com a Presilha, e a Presilha não é criada por quem
-//    está com o Relógio. 'oblivion_trails' guarda o rastro de cada uso de um
-//    poder (só quem está com a Presilha lê): cada rastro vale 1 fragmento da
-//    hora usada — e a magia que estava ativa quando a Presilha nasceu vale
-//    1 + 1 por hora de idade (até 5). A Presilha usa a hora liberada como se
-//    fosse o portador (1h, 2h, 4h a 11h) ou desfaz a magia em andamento
-//    (1h a 6h, 9h, 10h e 11h); cada uso ou desfazer gasta 1 fragmento. Quando ela
-//    nasce, o app de quem ficou com ela registra a magia que estava ativa naquele
-//    momento ('birth_...' em 'oblivion_trails'), com a idade que ela tinha.
-//    Esta versão também fecha uma brecha que vinha da v6.2.0: a regra genérica das
-//    conversas privadas deixava apagar QUALQUER documento de dois segmentos (a conta
-//    de outra pessoa, o registro do Relógio, a pausa) por quem podia teletransportar.
+//    é o registro de unicidade (holder e fragmentos por hora). Quem tem uma arma
+//    não tem a outra: a forja e a entrega do Relógio são negadas a quem está com
+//    a Presilha, e a Presilha não é criada por quem está com o Relógio.
+//    'oblivion_trails' guarda o rastro de cada uso de um poder (só quem está com
+//    a Presilha lê). Esta versão também fecha uma brecha que vinha da v6.2.0: a
+//    regra genérica das conversas privadas deixava apagar QUALQUER documento de
+//    dois segmentos (a conta de outra pessoa, o registro do Relógio, a pausa)
+//    por quem podia teletransportar.
+//    v6.8.0 — Presilha de uso único por coleta: cada rastro coletado vale 1 uso da
+//    hora (a magia que estava ativa quando a Presilha nasceu também vale 1; a que
+//    já tinha acabado não vale nada). Não existe "liberação de vez": usar a hora
+//    como se fosse o portador (1h, 2h, 4h a 11h) ou desfazer a magia em andamento
+//    (1h a 6h, 9h, 10h e 11h) gasta o uso, e a hora volta a ficar bloqueada até a
+//    próxima coleta. Cada transferência durante a pausa da Presilha gasta 1 uso da
+//    8h. A Presilha só desfaz marca temporal ABERTA. A 1h (Impostor) não tem mais
+//    prazo de volta: a marca "voltando" fica assim até tudo ter voltado, e o app de
+//    quem a abriu termina sozinho.
 //    ⚠️ publique de novo no Console depois de substituir. Sem publicar,
 //    o app Relógio não abre, a forja não funciona e as horas novas falham.
-//    Sem a v6.7.0, a Presilha não pode ser criada na Mesa de Trabalho.
+//    Sem a v6.8.0, a Presilha não pode ser criada na Mesa de Trabalho.
 // ============================================================
 
 service cloud.firestore {
@@ -91,7 +94,7 @@ service cloud.firestore {
         && get(/databases/$(database)/documents/oblivion_weapons/arma_relogio_de_bolso).data.holder == request.auth.uid;
     }
 
-    // ---------- PRESILHA 🧷 (v11.1): a segunda arma do Oblívio ----------
+    // ---------- PRESILHA 🧷 (v11.2): a segunda arma do Oblívio ----------
     function clipDoc() {
       return /databases/$(database)/documents/oblivion_weapons/arma_presilha;
     }
@@ -109,13 +112,10 @@ service cloud.firestore {
     function isClipHolder() {
       return exists(clipDoc()) && get(clipDoc()).data.holder == request.auth.uid;
     }
-    // A hora está liberada de vez na Presilha? (h = '1'...'11')
-    function clipUnlocked(h) {
-      return isClipHolder() && get(clipDoc()).data.unlocked.hasAny([h]);
-    }
-    // ...e ainda tem fragmento para gastar?
+    // Uso único por coleta: a hora está liberada na Presilha enquanto houver um fragmento dela para
+    // gastar? (h = '1'...'11'; não existe "liberação de vez": gastar o fragmento bloqueia a hora de novo)
     function clipReady(h) {
-      return clipUnlocked(h) && get(clipDoc()).data.frags[h] >= 1;
+      return isClipHolder() && get(clipDoc()).data.frags[h] >= 1;
     }
     // A Presilha usa a hora como se fosse o portador. A 3h (empresta horas do Relógio) e a
     // 12h (a idade do próprio Relógio) não são da Presilha.
@@ -133,25 +133,21 @@ service cloud.firestore {
     function clipFragsZero(h) {
       return request.resource.data.frags[h] == 0;
     }
-    // Quanto um rastro vale para a Presilha (a mesma conta do app):
-    //   uso novo (depois de a Presilha nascer) → 1 fragmento;
-    //   magia que estava ATIVA quando a Presilha nasceu → 1 + 1 por hora de idade (até +4);
+    // Quanto um rastro vale para a Presilha (a mesma conta do app): 1 uso por coleta.
+    //   uso novo (depois de a Presilha nascer) → 1;
+    //   magia que estava ATIVA quando a Presilha nasceu → 1;
     //   magia antiga que já tinha acabado → nada.
     function trailWorthOf(t, born) {
-      return t.at > born ? 1
-        : ((t.untilMs == null || t.untilMs > born)
-          ? 1 + ((born - t.at >= 3600000) ? 1 : 0) + ((born - t.at >= 7200000) ? 1 : 0)
-              + ((born - t.at >= 10800000) ? 1 : 0) + ((born - t.at >= 14400000) ? 1 : 0)
-          : 0);
+      return t.at > born ? 1 : ((t.untilMs == null || t.untilMs > born) ? 1 : 0);
     }
-    // Coletar um rastro: só os fragmentos mudam (os da hora do rastro, exatamente o que ele vale),
-    // as horas liberadas só aumentam e o registro guarda qual foi o rastro coletado.
+    // Coletar um rastro: só os fragmentos mudam (os da hora do rastro, exatamente o que ele vale)
+    // e o registro guarda qual foi o rastro coletado.
     function clipCollectOk() {
       return resource.data.holder == request.auth.uid
         && request.resource.data.holder == resource.data.holder
         && request.resource.data.holderName == resource.data.holderName
         && request.resource.data.createdAt == resource.data.createdAt
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['frags', 'unlocked', 'lastTrail'])
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['frags', 'lastTrail'])
         && request.resource.data.lastTrail is string
         && clipFragsShape()
         && request.resource.data.frags.diff(resource.data.frags).affectedKeys().size() == 1
@@ -159,27 +155,21 @@ service cloud.firestore {
         && request.resource.data.frags[request.resource.data.frags.diff(resource.data.frags).affectedKeys()[0]]
              == resource.data.frags[request.resource.data.frags.diff(resource.data.frags).affectedKeys()[0]]
                 + getAfter(trailDoc(request.resource.data.lastTrail)).data.gained
-        && getAfter(trailDoc(request.resource.data.lastTrail)).data.collectedBy == request.auth.uid
-        && request.resource.data.unlocked.hasAll(resource.data.unlocked)
-        && (request.resource.data.unlocked.size() == resource.data.unlocked.size()
-          || (request.resource.data.unlocked.size() == resource.data.unlocked.size() + 1
-            && request.resource.data.unlocked.hasAny([request.resource.data.frags.diff(resource.data.frags).affectedKeys()[0]])
-            && request.resource.data.frags[request.resource.data.frags.diff(resource.data.frags).affectedKeys()[0]] >= 3));
+        && getAfter(trailDoc(request.resource.data.lastTrail)).data.collectedBy == request.auth.uid;
     }
-    // Usar a hora ou desfazer a magia: 1 fragmento de uma hora que já está liberada.
+    // Usar a hora ou desfazer a magia: gasta 1 fragmento da hora (e ela volta a ficar bloqueada).
     function clipSpendOk() {
       return resource.data.holder == request.auth.uid
         && request.resource.data.holder == resource.data.holder
         && request.resource.data.holderName == resource.data.holderName
         && request.resource.data.createdAt == resource.data.createdAt
         && request.resource.data.lastTrail == resource.data.lastTrail
-        && request.resource.data.unlocked == resource.data.unlocked
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['frags'])
         && request.resource.data.frags.diff(resource.data.frags).affectedKeys().size() == 1
         && clipSpendAt(request.resource.data.frags.diff(resource.data.frags).affectedKeys()[0]);
     }
     function clipSpendAt(h) {
-      return h is string && resource.data.unlocked.hasAny([h]) && resource.data.frags[h] >= 1
+      return h is string && resource.data.frags[h] >= 1
         && request.resource.data.frags[h] == resource.data.frags[h] - 1;
     }
     // 2h (Olhos em você): existe um olhar aberto sobre essa pessoa? (vale até untilMs)
@@ -189,6 +179,14 @@ service cloud.firestore {
     }
     function eyesCompanion(targetUid) {
       return get(/databases/$(database)/documents/oblivion_eyes/$(targetUid)).data.companion == request.auth.uid;
+    }
+    // Quem abriu o olhar lê a pessoa olhada enquanto o olhar estiver aberto (a Presilha, depois de
+    // gastar o fragmento da 2h, também).
+    function eyesHolder(targetUid) {
+      return get(/databases/$(database)/documents/oblivion_eyes/$(targetUid)).data.holder == request.auth.uid;
+    }
+    function eyesReader(targetUid) {
+      return eyesOpen(targetUid) && (eyesHolder(targetUid) || eyesCompanion(targetUid));
     }
     // 11h (Comunicação): quem abriu o espaço. O alvo não tem como saber.
     function isChannelHolder(channelId) {
@@ -214,8 +212,9 @@ service cloud.firestore {
     // 8h (Teletransporte): muda o autor de posts e mensagens e move conversas privadas.
     function canTeleport() {
       return hasHour(8)
-        // Presilha: durante a Pausa que ELA abriu, quem tem a 8h liberada transfere entre as contas.
-        || (clipUnlocked('8')
+        // Presilha: durante a Pausa que ELA abriu, quem tem um fragmento da 8h transfere entre as contas
+        // (o app gasta 1 fragmento por transferência).
+        || (clipReady('8')
           && exists(/databases/$(database)/documents/oblivion_pause/current)
           && get(/databases/$(database)/documents/oblivion_pause/current).data.holder == request.auth.uid
           && get(/databases/$(database)/documents/oblivion_pause/current).data.untilMs > request.time.toMillis());
@@ -225,13 +224,12 @@ service cloud.firestore {
       return isClockHolder()
         || (exists(/databases/$(database)/documents/oblivion_marks/$(request.auth.uid))
           && get(/databases/$(database)/documents/oblivion_marks/$(request.auth.uid)).data.hour in [2, 8])
-        // Presilha: quem tem a 2h ou a 8h liberada lê como o portador lê.
-        || clipUnlocked('2') || clipUnlocked('8');
+        // Presilha: quem tem um fragmento da 2h ou da 8h para gastar lê como o portador lê.
+        || clipReady('2') || clipReady('8');
     }
     // Olhar aberto sobre o i-ésimo membro de uma sala de conversa privada.
     function dmMemberEyes(dmRoom, i) {
-      return eyesOpen(get(/databases/$(database)/documents/dms/$(dmRoom)).data.members[i])
-        && eyesCompanion(get(/databases/$(database)/documents/dms/$(dmRoom)).data.members[i]);
+      return eyesReader(get(/databases/$(database)/documents/dms/$(dmRoom)).data.members[i]);
     }
 
     // ---------- RELÓGIO: 4h (Chantagem) e 6h (Ilusão) ----------
@@ -284,11 +282,11 @@ service cloud.firestore {
     function impOpen() {
       return exists(impDoc()) && get(impDoc()).data.status == 'open';
     }
-    // Quem abriu a marca — ou a Presilha, que desfaz a marca de qualquer um — está consumindo:
-    // só nesse intervalo os documentos são devolvidos.
+    // Quem abriu a marca — ou a Presilha, que desfaz a marca aberta de qualquer um — está consumindo:
+    // enquanto a marca existe nesse estado, os documentos são devolvidos. Não há prazo: a volta
+    // termina quando tudo tiver voltado.
     function impClosing() {
-      return (isImpostorHolder() || isClipHolder()) && exists(impDoc()) && get(impDoc()).data.status == 'closing'
-        && get(impDoc()).data.closingAt > request.time.toMillis();
+      return (isImpostorHolder() || isClipHolder()) && exists(impDoc()) && get(impDoc()).data.status == 'closing';
     }
     // Anotação nova: o estado anterior tem de ser o estado atual do documento.
     function impNoteOk(path) {
@@ -487,7 +485,7 @@ service cloud.firestore {
         // O dono; o portador do Relógio; e quem o portador escolheu para
         // olhar junto (2h), enquanto o olhar sobre o dono estiver aberto.
         allow read: if signedIn() && (request.auth.uid == userId || canReadAll()
-          || (eyesOpen(userId) && eyesCompanion(userId))
+          || eyesReader(userId)
           // 4h (Chantagem): o prazo passou sem pagamento — quem mandou lê para publicar.
           || canLeak(userId));
         allow create: if signedIn() && request.auth.uid == userId && !frozen();
@@ -747,6 +745,7 @@ service cloud.firestore {
       allow create, update: if signedIn() && canRestore('dms', room);
       allow delete: if signedIn() && canRestoreDelete('dms', room);
       allow read: if signedIn() && (request.auth.uid in resource.data.members || canReadAll()
+        || dmMemberEyes(room, 0) || dmMemberEyes(room, 1)
         || canLeak(resource.data.members[0]) || canLeak(resource.data.members[1]));
       allow create: if signedIn() && !frozen()
         && request.resource.data.members is list
@@ -950,8 +949,8 @@ service cloud.firestore {
     // ---------- PRESILHA 🧷 (a segunda arma do Oblívio; existe uma só no mundo) ----------
     // Registro de unicidade, como o do Relógio — mas sem código de forja: a Presilha é
     // criada na Mesa de Trabalho (uma receita). O registro guarda quem está com ela
-    // (holder; '' = guardada), os fragmentos de cada hora (frags) e as horas liberadas
-    // de vez (unlocked). Os fragmentos e as horas liberadas vão junto quando ela muda de mãos.
+    // (holder; '' = guardada) e os fragmentos de cada hora (frags): cada fragmento é
+    // 1 uso da hora, e os fragmentos vão junto quando ela muda de mãos.
     //   holder == uid  → essa pessoa está com a Presilha
     //   holder == ''   → guardada: quem montar a receita na Mesa fica com ela
     // Para "perder" a Presilha de vez, apague o documento no Console.
@@ -966,9 +965,8 @@ service cloud.firestore {
         && clipFragsZero('1') && clipFragsZero('2') && clipFragsZero('3') && clipFragsZero('4')
         && clipFragsZero('5') && clipFragsZero('6') && clipFragsZero('7') && clipFragsZero('8')
         && clipFragsZero('9') && clipFragsZero('10') && clipFragsZero('11')
-        && request.resource.data.unlocked is list && request.resource.data.unlocked.size() == 0
         && request.resource.data.lastTrail == ''
-        && request.resource.data.keys().hasOnly(['holder', 'holderName', 'createdAt', 'frags', 'unlocked', 'lastTrail']);
+        && request.resource.data.keys().hasOnly(['holder', 'holderName', 'createdAt', 'frags', 'lastTrail']);
 
       allow update: if signedIn() && (
         // Guardada: alguém cria de novo na Mesa de Trabalho (se não está com o Relógio).
@@ -985,7 +983,7 @@ service cloud.firestore {
           && (!exists(clockDoc()) || get(clockDoc()).data.holder != request.resource.data.holder))
         // Coletar um rastro (sempre na mesma transação que marca o rastro como coletado).
         || clipCollectOk()
-        // Usar a hora ou desfazer a magia: gasta 1 fragmento de uma hora liberada.
+        // Usar a hora ou desfazer a magia: gasta 1 fragmento da hora.
         || clipSpendOk()
       );
       allow delete: if false;
@@ -1033,6 +1031,10 @@ service cloud.firestore {
         && request.resource.data.rooms is list
         && request.resource.data.rooms.size() <= 20
         && request.resource.data.keys().hasOnly(['target', 'targetName', 'holder', 'companion', 'companionName', 'untilMs', 'rooms', 'createdAt']);
+      // Quem abriu o olhar mantém a lista de conversas da pessoa em dia (a Presilha, depois de gastar o fragmento, também).
+      allow update: if signedIn() && resource.data.holder == request.auth.uid
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['rooms'])
+        && request.resource.data.rooms is list && request.resource.data.rooms.size() <= 20;
       // Quem abriu o olhar pode encerrá-lo (inclusive depois de entregar o Relógio); a Presilha também.
       allow delete: if signedIn() && (isClockHolder() || resource.data.holder == request.auth.uid || isClipHolder());
     }
@@ -1398,9 +1400,7 @@ service cloud.firestore {
       allow update: if signedIn() && docId == 'current' && (
         // Só quem abriu a marca — ou a Presilha, que desfaz a marca — consome (e só uma vez: aberta → voltando).
         ((isImpostorHolder() || isClipHolder()) && resource.data.status == 'open' && request.resource.data.status == 'closing'
-          && request.resource.data.closingAt is int
-          // O prazo de voltar não passa de 35 min (o app usa 30): o poder de devolver não fica aberto para sempre.
-          && request.resource.data.closingAt <= request.time.toMillis() + 35 * 60 * 1000
+          && request.resource.data.closingAt is int   // quando a volta começou (não é prazo: a volta não tem prazo)
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'closingAt']))
         // A pessoa marcada só escolhe de quem se passar enquanto a marca está aberta.
         || (resource.data.target == request.auth.uid && resource.data.status == 'open'
@@ -1461,9 +1461,13 @@ service cloud.firestore {
       allow create, update: if signedIn() && canRestore('oblivion_machines', uid);
       allow delete: if signedIn() && canRestoreDelete('oblivion_machines', uid);
       allow read: if signedIn() && (request.auth.uid == uid || isClockHolder() || isClipHolder());
-      // Só quem tem a 9h (o portador, quem a recebeu emprestada ou a Presilha com a 9h liberada) monta e mexe:
+      // Só quem tem a 9h (o portador, quem a recebeu emprestada ou a Presilha com um fragmento da 9h) monta:
       // no máximo 3 máquinas, e por no máximo 6 h (com 5 min de folga para o relógio do aparelho).
-      allow create, update: if signedIn() && request.auth.uid == uid && (hasHour(9) || (clipUnlocked('9') && !frozen()))
+      // A Presilha, sem fragmento, só mexe nas máquinas que já montou (um ciclo rodou, uma acabou).
+      allow create, update: if signedIn() && request.auth.uid == uid && (hasHour(9)
+        || (isClipHolder() && !frozen() && exists(/databases/$(database)/documents/oblivion_machines/$(uid))
+          && request.resource.data.startedAt == resource.data.startedAt
+          && request.resource.data.untilMs == resource.data.untilMs))
         && request.resource.data.holder == request.auth.uid
         && request.resource.data.holderName is string
         && request.resource.data.startedAt is number
