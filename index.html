@@ -160,8 +160,12 @@
                 <!-- Grade de aplicativos -->
                 <div class="app-grid" id="app-grid"></div>
 
-                <!-- Marcador de página -->
-                <div class="page-dots" aria-hidden="true"><span class="page-dot active"></span></div>
+                <!-- Navegação acessível entre páginas da grade -->
+                <nav class="home-pages" aria-label="Páginas de aplicativos">
+                    <button type="button" id="home-page-prev" aria-label="Página anterior de aplicativos">‹</button>
+                    <span id="home-page-label" aria-live="polite">Página 1 de 1</span>
+                    <button type="button" id="home-page-next" aria-label="Próxima página de aplicativos">›</button>
+                </nav>
 
                 <!-- Dock -->
                 <div class="dock" id="dock"></div>

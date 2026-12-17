@@ -568,6 +568,8 @@ const APPS = [
     { id: 'settings', label: 'Ajustes', icon: '⚙️', tile: 'tile-settings' },
 ];
 const DOCK_IDS = ['feed', 'chat', 'notifications', 'profile'];
+const HOME_PAGE_SIZE = 12;
+let homePage = 0;
 
 function appIconHTML(appDef) {
     const badge = appDef.badge ? `<span class="app-badge" data-badge="${appDef.badge}"></span>` : '';
@@ -584,10 +586,36 @@ function renderHomeIcons() {
     const grid = $('#app-grid');
     const dock = $('#dock');
     const apps = APPS.filter((a) => !a.weapon || (a.id === 'clip' ? clipIsHolder() : obvIsHolder()));
-    if (grid) grid.innerHTML = apps.map(appIconHTML).join('');
+    if (grid) {
+        grid.innerHTML = apps.map((app, index) => appIconHTML(app).replace('<button class="app-icon"', `<button data-home-page="${Math.floor(index / HOME_PAGE_SIZE)}" class="app-icon"`)).join('');
+        grid.dataset.pageCount = String(Math.max(1, Math.ceil(apps.length / HOME_PAGE_SIZE)));
+        setHomePage(homePage);
+    }
     if (dock) dock.innerHTML = DOCK_IDS.map((id) => appIconHTML(APPS.find((a) => a.id === id))).join('');
     renderBadges();
 }
+
+function setHomePage(page) {
+    const grid = $('#app-grid');
+    if (!grid) return;
+    const count = Number(grid.dataset.pageCount) || 1;
+    homePage = Math.max(0, Math.min(count - 1, page));
+    grid.querySelectorAll('[data-home-page]').forEach(icon => { icon.hidden = Number(icon.dataset.homePage) !== homePage; });
+    const prev = $('#home-page-prev'), next = $('#home-page-next'), label = $('#home-page-label');
+    if (prev) prev.disabled = homePage === 0;
+    if (next) next.disabled = homePage === count - 1;
+    if (label) label.textContent = `Página ${homePage + 1} de ${count}`;
+}
+$('#home-page-prev')?.addEventListener('click', () => setHomePage(homePage - 1));
+$('#home-page-next')?.addEventListener('click', () => setHomePage(homePage + 1));
+// Deslizar na grade é opcional: os botões funcionam também com teclado e leitor de tela.
+let homeSwipe = null;
+$('#app-grid')?.addEventListener('touchstart', (event) => { const t = event.touches[0]; homeSwipe = t ? { x: t.clientX, y: t.clientY } : null; }, { passive: true });
+$('#app-grid')?.addEventListener('touchend', (event) => {
+    const t = event.changedTouches[0];
+    if (homeSwipe && t) { const dx = t.clientX - homeSwipe.x, dy = t.clientY - homeSwipe.y; if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 1.5) setHomePage(homePage + (dx < 0 ? 1 : -1)); }
+    homeSwipe = null;
+}, { passive: true });
 
 /* ================= NAVEGAÇÃO (abrir/fechar apps) ================= */
 function closeAllAppWindows() {
@@ -7795,7 +7823,7 @@ setInterval(tickClock, 1000);
 /* ================= ATUALIZAÇÃO DO APP (NOVA VERSÃO) ================= */
 // ATENÇÃO: subir junto com version.json/sw.js em CADA release — se ficar pra
 // trás, o app acha que há atualização pra sempre e o aviso não some.
-const APP_VERSION = '12.1.0';
+const APP_VERSION = '12.2.0';
 const appVersionEl = $('#app-version');
 if (appVersionEl) appVersionEl.textContent = `Good Vibes 🌊 · O Refúgio · v${APP_VERSION}`;
 let swRegistration = null;
