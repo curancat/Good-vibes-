@@ -2529,3 +2529,28 @@ body.obv-frozen { overflow: hidden; }
 .clip-pips i.on { background: var(--gem, #6366f1); box-shadow: 0 0 0 1px color-mix(in srgb, var(--gem, #6366f1) 60%, #fff), 0 0 6px var(--gem, #6366f1); }
 #clip-hint { text-align: center; min-height: 2.6em; }
 #clip-status-text { text-align: center; }
+
+/* Zodíaco: apenas prévias locais, sem alterar dados ou funções. */
+.tile-zodiac { background: linear-gradient(150deg, #db9cff, #6d49cf); }
+.zodiac-body { padding-bottom: 36px; }
+.zodiac-hero { text-align: center; padding: 24px 18px; background: radial-gradient(circle at 50% 0%, rgba(176,137,235,.22), transparent 68%), var(--card-bg); }
+.zodiac-eyebrow { margin: 0 0 8px; color: #a774d0; font-size: 10px; font-weight: 800; letter-spacing: .15em; }
+.zodiac-hero h3 { margin: 0 0 10px; font: 700 24px 'Cinzel', serif; }
+.zodiac-hero p:not(.zodiac-eyebrow) { font-size: 13px; line-height: 1.6; color: var(--text-muted); }
+.zodiac-hero .zodiac-notice { margin: 15px 0 0; padding: 11px; border-radius: 12px; background: var(--chip-bg); }
+.zodiac-prices strong { font-size: 14px; }
+.zodiac-prices p { margin: 8px 0; line-height: 1.5; font-size: 13px; }
+.zodiac-prices small, .zodiac-note { color: var(--text-muted); font-size: 12px; line-height: 1.5; }
+.zodiac-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 9px; margin-bottom: 14px; }
+.zodiac-sign { min-height: 111px; display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 4px; padding: 8px 3px; border: 1px solid var(--border-color); border-radius: 17px; background: var(--card-bg); color: var(--text-color); cursor: pointer; font-weight: 700; }
+.zodiac-sign[aria-pressed="true"] { outline: 2px solid var(--sign-color); outline-offset: -2px; background: color-mix(in srgb, var(--sign-color) 14%, var(--card-solid)); }
+.zodiac-sign small { color: var(--text-muted); font-size: 10px; font-weight: 400; }
+.zodiac-glyph { color: var(--sign-color); font-size: 30px; line-height: 1; }
+.zodiac-controls p:first-child { margin-top: 0; line-height: 1.5; font-size: 13px; }
+.zodiac-controls button { margin: 2px 4px 4px 0; }
+html[data-zodiac] .app-window { background: linear-gradient(145deg, color-mix(in srgb, var(--zodiac-accent) 14%, transparent), transparent), var(--window-bg); }
+html[data-theme="dark"][data-zodiac] .app-window { background: linear-gradient(145deg, var(--zodiac-dark), #11162d 85%); }
+html[data-zodiac] .app-title, html[data-zodiac] .zodiac-hero h3 { font-family: var(--zodiac-font); }
+html[data-zodiac] .app-title::after { content: '  ' var(--zodiac-glyph); color: var(--zodiac-accent); }
+html[data-zodiac] #app-grid .app-icon-tile { background: linear-gradient(145deg, var(--zodiac-accent), var(--zodiac-dark)); }
+html[data-zodiac] .card { border-color: color-mix(in srgb, var(--zodiac-accent) 38%, transparent); }

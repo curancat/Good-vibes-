@@ -1,0 +1,44 @@
+import { readFileSync, existsSync } from 'node:fs';
+import assert from 'node:assert/strict';
+import { JSDOM } from 'jsdom';
+
+const html = readFileSync('index.html', 'utf8');
+const source = readFileSync('js/zodiac.js', 'utf8');
+const app = readFileSync('js/app.js', 'utf8');
+const sw = readFileSync('sw.js', 'utf8');
+const dom = new JSDOM(html, { url: 'https://good-vibes.example/', runScripts: 'outside-only' });
+const { window } = dom;
+let player;
+window.Audio = class {
+    constructor() { player = this; this.listeners = {}; this.paused = true; }
+    addEventListener(name, fn) { this.listeners[name] = fn; }
+    play() { this.paused = false; return Promise.resolve(); }
+    pause() { this.paused = true; }
+    removeAttribute() { this.src = ''; }
+    load() {}
+};
+window.eval(source);
+const $ = selector => window.document.querySelector(selector);
+let signs = [...window.document.querySelectorAll('[data-zodiac-id]')];
+assert.equal(signs.length, 12);
+assert.ok(app.includes("id: 'zodiac'"));
+assert.ok(sw.includes("'./js/zodiac.js'"));
+assert.ok(html.includes('Nenhum pagamento é cobrado'));
+assert.ok(html.includes('R$ 3') && html.includes('R$ 4') && html.includes('R$ 10'));
+for (const sign of signs) {
+    assert.ok(existsSync(`assets/zodiaco/${sign.dataset.zodiacId}.wav`));
+    window.document.querySelector(`[data-zodiac-id="${sign.dataset.zodiacId}"]`).click();
+    assert.equal(window.document.documentElement.dataset.zodiac, sign.dataset.zodiacId);
+}
+assert.equal($('[data-zodiac-id="peixes"]').getAttribute('aria-pressed'), 'true');
+$('#zodiac-music').click();
+await new Promise(resolve => setImmediate(resolve));
+assert.equal(player.paused, false);
+assert.equal(player.src, 'assets/zodiaco/peixes.wav');
+assert.ok($('#zodiac-music').textContent.includes('Parar'));
+$('#zodiac-reset').click();
+assert.equal(player.paused, true);
+assert.equal(window.document.documentElement.hasAttribute('data-zodiac'), false);
+assert.equal($('#zodiac-music').disabled, true);
+console.log('✓ Zodíaco: 12 prévias, trilhas, preços informativos e encerramento sem compra');
+dom.window.close();

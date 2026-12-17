@@ -370,6 +370,30 @@
                 </div>
             </section>
 
+            <!-- ============ APP: ZODÍACO (PRÉVIA, SEM COBRANÇA) ============ -->
+            <section class="app-window" id="app-zodiac" data-app="zodiac" aria-label="Zodíaco">
+                <header class="app-header">
+                    <button class="app-back" data-close-app aria-label="Voltar para a tela inicial"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg><span>Início</span></button>
+                    <h2 class="app-title">✨ Zodíaco</h2><span class="app-header-spacer"></span>
+                </header>
+                <div class="app-body zodiac-body">
+                    <div class="zodiac-hero card">
+                        <p class="zodiac-eyebrow">UMA CONSTELAÇÃO SÓ SUA</p>
+                        <h3>Encontre seu signo</h3>
+                        <p>Conheça 12 temas e escute as primeiras versões das trilhas. Escolha um signo para experimentar a decoração no seu aplicativo.</p>
+                        <p class="zodiac-notice"><strong>Prévia gratuita:</strong> loja em preparação. Nenhum pagamento é cobrado e nenhuma compra é realizada.</p>
+                    </div>
+                    <div class="zodiac-prices card"><strong>Preços planejados</strong><p>Tema R$ 3 · Tema + trilha R$ 4 · 3 a 7 signos com trilhas R$ 10</p><small>Os valores e produtos ainda não estão disponíveis para compra.</small></div>
+                    <div id="zodiac-grid" class="zodiac-grid" aria-label="Signos disponíveis para prévia"></div>
+                    <div class="zodiac-controls card">
+                        <p id="zodiac-status" role="status" aria-live="polite">Escolha um signo para experimentar.</p>
+                        <button type="button" id="zodiac-music" class="secondary-btn" disabled>▶ Ouvir trilha</button>
+                        <button type="button" id="zodiac-reset" class="secondary-btn">✕ Encerrar prévia</button>
+                        <p class="zodiac-note">As trilhas são demonstrações instrumentais. O tema é temporário e aparece só neste aparelho; não é salvo no perfil.</p>
+                    </div>
+                </div>
+            </section>
+
             <!-- ============ APP: AJUSTES ============ -->
             <section class="app-window" id="app-settings" data-app="settings" aria-label="Ajustes">
                 <header class="app-header">
@@ -1518,6 +1542,7 @@
 <script src="js/economy-data.js"></script>
 <script src="js/kitchen-data.js"></script>
 <script src="js/oblivion-data.js"></script>
+<script defer src="js/zodiac.js"></script>
 <script type="module" src="js/app.js"></script>
     <!-- ============ ÍCONES DA ARENA (SVG vetorial inline — sem emojis) ============ -->
     <svg width="0" height="0" style="position:absolute" aria-hidden="true">
