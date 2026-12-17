@@ -2,6 +2,8 @@
 
 Este código é uma fundação independente para Cloudflare Workers. **Não gera cobrança, não valida usuários, não recebe webhooks, não grava no Firestore e não libera produtos. Não usar para vendas.** `/health` informa o estado; `POST /quote` valida produto, signos e preço em centavos no servidor. Não recebe dados pessoais. Não vinculado ao site em produção. O módulo separado `firebase-auth.mjs` verifica assinatura e claims de ID tokens em testes locais, mas **ainda não está ligado a nenhuma rota** nem verifica revogação ou usuário desativado. Para testar localmente: `node --test tests/worker-pagamentos.test.mjs tests/worker-firebase-auth.test.mjs tests/worker-mercadopago-signature.test.mjs tests/worker-orders.test.mjs` a partir da raiz. O módulo `mercadopago-orders.mjs` prepara pedidos para a API com preços locais e chave idempotente, testado apenas com respostas simuladas; não foi validado com o Mercado Pago e não garante sozinho ambiente de teste ou persistência. O módulo `mercadopago-signature.mjs` verifica HMAC em testes sintéticos, mas também não está conectado ao Worker; aceita somente notificações com `data.id` e `x-request-id` presentes. Ainda faltam consulta à API, deduplicação e reconciliação; assinatura válida por si só não confirma pagamento.
 
+O módulo `pedidos.mjs` modela uma reserva idempotente com armazenamento atômico injetado. Seus testes usam memória; **não implementa Firestore**, não está ligado ao Worker nem autoriza compras.
+
 ## Antes de aceitar dinheiro
 
 - Integrar e testar em ambiente real a autenticação de ID token Firebase; completar verificação de revogação/usuário desativado, autorização, limites de cache e controles de abuso antes de expor rotas protegidas.

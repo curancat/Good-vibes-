@@ -59,6 +59,7 @@ let js = readFileSync(`${root}/js/app.js`, 'utf8');
 const rules = readFileSync(`${root}/firestore.rules`, 'utf8');
 const css = readFileSync(`${root}/css/style.css`, 'utf8');
 const sw = readFileSync(`${root}/sw.js`, 'utf8');
+const appVersion = JSON.parse(readFileSync(`${root}/version.json`, 'utf8')).version;
 const ecoSrc = readFileSync(`${root}/js/economy-data.js`, 'utf8');
 
 const codeFile = process.env.OBV_FORGE_CODE_FILE || '/home/user/codigo-da-forja.txt';
@@ -1080,10 +1081,10 @@ console.log('✓ dados: as 12 horas, custos, energia 10 (+10/h), idade 20→60, 
 assert.ok(html.includes('<script src="js/oblivion-data.js"></script>'), 'index.html carrega os dados do Relógio');
 assert.ok(html.includes('id="app-oblivion"') && html.includes('id="oblivion-popup"'), 'app e modal no HTML');
 assert.ok(!html.includes('obv-hit-banner'), 'o aviso de golpe da v10 saiu do HTML');
-assert.ok(sw.includes("'./js/oblivion-data.js'") && sw.includes('good-vibes-v12.0.0'), 'service worker: v12 e o arquivo de dados');
+assert.ok(sw.includes("'./js/oblivion-data.js'") && sw.includes(`good-vibes-v${appVersion}`), 'service worker: v12 e o arquivo de dados');
 assert.ok(css.includes('.tile-oblivion') && css.includes('.obv-picked') && css.includes('.obv-pips') && css.includes('.obv-stat.danger'), 'CSS do Relógio novo');
 assert.ok(!css.includes('#obv-penumbra') && !css.includes('.post-obv-tag') && !css.includes('.obv-hit-banner'), 'CSS da v10 saiu');
-assert.ok(js.includes("const APP_VERSION = '12.0.0'"), 'versão do app');
+assert.ok(js.includes(`const APP_VERSION = '${appVersion}'`), 'versão do app');
 const gone = ['oblivionApplyPayload', 'obvApplyHit', 'oblivionRegistryMove', 'oblivionReceiveFrom', 'obvOrderFeed', 'obvPenumbraSync', 'obvHitBannerSync', 'obvConsume', 'normalizeObvHit', 'obvShuffle', 'oblivionCheckLosses', 'obvSenderHoldsWeapon', 'obvPayloadKind', 'oblivionHasWeapon', 'obvSalePct', 'obvBalbucioNow', 'obvDoubleJobNow', 'oblivionArmedNow', 'obvClockNow', 'obvVeilAt', 'oblivionMutedNow', 'OBV.scramble', "buffValue('oblivion_luz')", 'FRAGMENTADO_MODES', 'HIT_TTL_MS', 'obvTraces', 'oblivionLoadCards'];
 assert.deepEqual(gone.filter((k) => js.includes(k)), [], 'nenhum resto da v10 no app');
 assert.ok(rules.includes('v6.4.0') && /match \/oblivion_weapons\/\{weaponId\}/.test(rules), 'regras v6.4.0: registro de unicidade');
