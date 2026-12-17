@@ -8,6 +8,8 @@ O módulo `checkout-service.mjs` conecta reserva de pedido à criação de check
 
 O adaptador `firestore-pedidos.mjs` utiliza criação de documento no REST e lê o registro existente em conflito (409), sem sobrescrevê-lo. Foi exercitado com respostas simuladas, **não com Firestore real ou emulador**. Recebe OAuth de serviço por função injetada; não fornece credenciais, não está conectado ao Worker nem modifica regras publicadas. O uso de credenciais de serviço ignora regras Firestore e depende de IAM: avaliar privilégio mínimo e isolamento antes de configurar acesso; não presumir isolamento por coleção.
 
+`confirmacao.mjs` e `direitos.mjs` avaliam dados simulados e planejam direitos em memória. Não estão conectados a rotas, não processam notificações nem liberam acesso. Os campos usados na resposta da Orders API, especialmente `live_mode`, devem ser verificados com dados reais do ambiente de teste; campos ausentes bloqueiam a confirmação. Ainda é obrigatório criar persistência atômica de direitos por pedido, reconciliar reembolsos e tratar posse de itens adquiridos por mais de um pedido antes de usar em produção.
+
 ## Antes de aceitar dinheiro
 
 - Integrar e testar em ambiente real a autenticação de ID token Firebase; completar verificação de revogação/usuário desativado, autorização, limites de cache e controles de abuso antes de expor rotas protegidas.
