@@ -1,70 +1,110 @@
-"""Gera 12 pequenas trilhas instrumentais sintetizadas, sem samples externos."""
-import math
-import random
-import struct
-import wave
-from pathlib import Path
+#!/usr/bin/env python3
+"""Arranjos instrumentais de prévia usando samples CC0 de piano e violão.
 
-RATE, LENGTH = 22050, 16
-OUT = Path(__file__).resolve().parents[1] / 'assets' / 'zodiaco'
-# Cada signo tem tonalidade, progressão e motivo diferentes.
+Exige numpy, soundfile, ffmpeg e a pasta de samples descrita em
+assets/zodiaco/CREDITOS-MUSICA.md. Não usa samples ou redes em tempo de execução do app.
+"""
+import argparse
+import math
+import subprocess
+import tempfile
+from pathlib import Path
+import numpy as np
+import soundfile as sf
+
+ROOT = Path(__file__).resolve().parents[1]
+OUT = ROOT / 'assets' / 'zodiaco'
+RATE = 32000
+# tom (MIDI), andamento, acordes (deslocamento, terça menor), padrão melódico,
+# padrão de arpejo, timbre principal. 8 compassos instrumentais para cada signo.
 THEMES = [
- ('aries', 48, [0, 5, 7, 3], [0, 7, 4, 9, 7, 4, 2, 0]),
- ('touro', 43, [0, 7, 5, 0], [0, 4, 7, 9, 7, 4, 2, 4]),
- ('gemeos', 50, [0, 2, 5, 7], [0, 4, 9, 7, 2, 7, 4, 11]),
- ('cancer', 45, [0, 5, 3, 7], [7, 4, 2, 0, 4, 7, 9, 7]),
- ('leao', 48, [0, 3, 5, 7], [0, 4, 7, 12, 9, 7, 4, 7]),
- ('virgem', 46, [0, 5, 7, 2], [0, 2, 4, 7, 4, 2, 0, 7]),
- ('libra', 48, [0, 7, 9, 5], [4, 7, 9, 7, 4, 2, 4, 7]),
- ('escorpiao', 45, [0, 3, 8, 7], [0, 3, 7, 10, 7, 5, 3, 0]),
- ('sagitario', 50, [0, 5, 9, 7], [0, 7, 9, 12, 7, 4, 7, 2]),
- ('capricornio', 43, [0, 3, 5, 7], [0, 3, 5, 7, 10, 7, 5, 3]),
- ('aquario', 46, [0, 2, 7, 5], [0, 7, 11, 9, 5, 7, 2, 4]),
- ('peixes', 45, [0, 8, 5, 7], [0, 3, 7, 10, 12, 10, 7, 3]),
+ ('aries', 48, 104, [(0,0),(5,0),(9,1),(7,0)], [0,2,4,2,5,4,2,0], [0,2,1,2,0,2,1,2], 'piano'),
+ ('touro', 48, 76, [(0,0),(7,0),(9,1),(5,0)], [2,1,0,2,4,2,1,0], [0,1,2,1,0,1,2,1], 'guitar'),
+ ('gemeos', 50, 100, [(0,0),(9,1),(5,0),(7,0)], [0,4,2,5,1,4,2,0], [0,2,1,2,1,0,2,1], 'piano'),
+ ('cancer', 45, 72, [(0,1),(5,0),(3,0),(7,0)], [4,2,1,0,1,2,4,2], [0,1,2,1,0,2,1,2], 'piano'),
+ ('leao', 48, 96, [(0,0),(5,0),(7,0),(0,0)], [0,2,4,5,4,2,5,4], [0,2,1,2,0,1,2,1], 'piano'),
+ ('virgem', 53, 80, [(0,0),(5,0),(2,1),(7,0)], [1,2,0,1,2,4,2,1], [0,1,2,1,2,1,0,1], 'guitar'),
+ ('libra', 48, 84, [(0,0),(9,1),(5,0),(7,0)], [2,4,2,1,0,1,2,4], [0,1,2,1,0,2,1,2], 'piano'),
+ ('escorpiao', 45, 76, [(0,1),(8,0),(5,1),(7,0)], [0,1,2,4,2,1,0,4], [0,2,1,0,2,1,2,1], 'guitar'),
+ ('sagitario', 50, 102, [(0,0),(7,0),(9,1),(5,0)], [0,2,5,4,2,4,1,0], [0,2,1,2,1,2,0,2], 'guitar'),
+ ('capricornio', 43, 78, [(0,0),(4,1),(5,0),(7,0)], [0,1,2,0,4,2,1,0], [0,1,2,1,0,1,2,1], 'piano'),
+ ('aquario', 50, 92, [(0,0),(5,0),(2,1),(7,0)], [0,4,1,5,2,4,1,2], [0,2,1,0,2,1,2,1], 'piano'),
+ ('peixes', 45, 74, [(0,1),(8,0),(3,0),(7,0)], [4,2,1,2,0,1,2,0], [0,1,2,1,0,2,1,2], 'guitar'),
 ]
 
-def freq(note):
-    return 440.0 * 2 ** ((note - 69) / 12)
+def load_samples(folder):
+    data = {}
+    for kind, notes in [('piano', [('C3',48),('C4',60),('C5',72)]), ('guitar', [('C3',48),('C4',60)])]:
+        for name, midi in notes:
+            signal, rate = sf.read(folder / f'{kind}-{name}.ogg', dtype='float32')
+            if signal.ndim > 1: signal = signal.mean(axis=1)
+            data[(kind,midi)] = (signal, rate)
+    return data
 
-def generate(name, root, progression, melody, seed):
-    rng = random.Random(seed)
-    samples = [0.0] * (RATE * LENGTH)
-    # Camadas suaves com ataques e saídas graduais evitam estalos nos acordes.
-    for bar, step in enumerate(progression):
-        minor = (name in ('cancer', 'escorpiao', 'capricornio', 'peixes')) or (bar == 2 and seed % 3 == 0)
-        notes = [root + step, root + step + (3 if minor else 4), root + step + 7]
-        start, duration = bar * 4, 4
-        for note in notes:
-            f = freq(note)
-            for j in range(duration * RATE):
-                x = j / RATE
-                env = min(1, x / 0.7, (duration - x) / 0.7)
-                t = start + x
-                samples[start * RATE + j] += .036 * env * (math.sin(2*math.pi*f*t) + .22*math.sin(2*math.pi*f*2*t))
-    # Um motivo sincopado e eco leve tornam as demonstrações distintas.
-    for n in range(16):
-        if n % 8 == (seed % 4) + 3: continue
-        start = n * 1.0 + (0.12 if seed % 2 and n % 4 == 2 else 0)
-        pitch = root + 12 + melody[(n + (seed // 3)) % len(melody)] + (12 if seed in (2, 6, 10) and n % 3 == 0 else 0)
-        f = freq(pitch)
-        amplitude = .07 + rng.random() * .02
-        for echo, gain in ((0, 1), (.24, .25)):
-            i0 = int((start + echo) * RATE)
-            for j in range(min(int(1.55 * RATE), len(samples) - i0)):
-                x = j / RATE
-                env = (1 - math.exp(-x * 24)) * math.exp(-x * (2.3 + seed % 3 * .25))
-                # Timbres suaves; não há locução ou canto.
-                signal = math.sin(2*math.pi*f*x) + .28*math.sin(2*math.pi*f*2*x) + .08*math.sin(2*math.pi*f*3*x)
-                samples[i0+j] += amplitude * gain * env * signal
-    frames = bytearray()
-    for i, v in enumerate(samples):
-        t = i / RATE
-        fade = min(1.0, t/.3, (LENGTH-t)/.5)
-        frames.extend(struct.pack('<h', int(max(-1, min(1, v * fade)) * 32767)))
-    with wave.open(str(OUT / (name + '.wav')), 'wb') as f:
-        f.setnchannels(1); f.setsampwidth(2); f.setframerate(RATE); f.writeframes(frames)
+def render(name, tonic, bpm, chords, melody, pattern, lead, sources, ffmpeg):
+    beat = 60.0 / bpm
+    length = 8 * 4 * beat
+    mix = np.zeros((int((length + 1.2) * RATE), 2), dtype=np.float32)
+    def note(kind, pitch, when, duration, gain, pan):
+        choices = [n for k,n in sources if k == kind]
+        source_note = min(choices, key=lambda n: abs(n - pitch))
+        signal, sample_rate = sources[(kind, source_note)]
+        ratio = 2 ** ((pitch-source_note)/12) * sample_rate / RATE
+        count = min(int(duration*RATE), int((len(signal)-1)/ratio))
+        if count <= 0: return
+        x = np.arange(count) * ratio
+        out = np.interp(x, np.arange(len(signal)), signal).astype(np.float32)
+        # Ataque e liberação suaves preservam o caráter dos instrumentos.
+        fadein = min(int(.015*RATE), count)
+        fadeout = min(int(.24*RATE), count)
+        out[:fadein] *= np.linspace(0,1,fadein,dtype=np.float32)
+        out[-fadeout:] *= np.linspace(1,0,fadeout,dtype=np.float32)
+        idx = int(when * RATE)
+        count = min(count, len(mix)-idx)
+        if count <= 0: return
+        out = out[:count] * gain
+        mix[idx:idx+count,0] += out * math.sqrt((1-pan)/2)
+        mix[idx:idx+count,1] += out * math.sqrt((1+pan)/2)
+    for bar in range(8):
+        shift, minor = chords[bar % 4]
+        chord = [tonic+shift, tonic+shift+(3 if minor else 4), tonic+shift+7, tonic+shift+12]
+        pos = bar * 4 * beat
+        # Baixo e arpejo em violão, com piano para dar corpo harmônico.
+        note('piano', chord[0]-12, pos, beat*3.5, .24, -.18)
+        for idx in range(8):
+            degree = pattern[(idx + (bar//4)) % 8]
+            note('guitar', chord[degree], pos + idx*.5*beat, beat*1.35, .12 if idx%2 else .16, -.38)
+        if bar % 2 == 0:
+            for n in chord[:3]: note('piano', n, pos, beat*3.3, .07, .14)
+        # Frases distintas, com pausas e variações no segundo ciclo.
+        for idx in range(4):
+            if (idx == 3 and bar % 4 == 3) or (idx == 1 and bar % 3 == 1): continue
+            degree = melody[(bar*2+idx+(bar//4))%len(melody)]
+            tones = [chord[0], chord[1], chord[2], chord[3], chord[1]+12, chord[2]+12]
+            pitch = tones[degree]
+            when = pos + (idx + (.15 if bar%2 and idx == 2 else 0)) * beat
+            note(lead, pitch, when, beat*(1.65 if idx == 2 else 1.15), .19, .32)
+    # Eco discreto e fade nas pontas para o reinício não estalar.
+    delayed = int(.24 * RATE)
+    mix[delayed:,0] += mix[:-delayed,1].copy() * .12
+    mix[delayed:,1] += mix[:-delayed,0].copy() * .10
+    count = int(length*RATE)
+    mix = mix[:count]
+    fadein, fadeout = int(.4*RATE), int(.8*RATE)
+    mix[:fadein] *= np.linspace(0,1,fadein,dtype=np.float32)[:,None]
+    mix[-fadeout:] *= np.linspace(1,0,fadeout,dtype=np.float32)[:,None]
+    peak = max(.001, float(np.max(np.abs(mix))))
+    mix *= .78 / peak
+    with tempfile.TemporaryDirectory() as tmp:
+        wav = Path(tmp)/'render.wav'
+        sf.write(wav, mix, RATE, subtype='PCM_16')
+        subprocess.run([ffmpeg, '-v','error','-y','-i',str(wav),'-codec:a','libmp3lame','-b:a','96k',str(OUT/(name+'.mp3'))], check=True)
+    print(f'{name}: {length:.1f}s')
 
 if __name__ == '__main__':
-    OUT.mkdir(parents=True, exist_ok=True)
-    for i, (name, root, progression, melody) in enumerate(THEMES):
-        generate(name, root, progression, melody, i + 1)
+    parser = argparse.ArgumentParser()
+    parser.add_argument('--samples', type=Path, required=True)
+    parser.add_argument('--ffmpeg', default='ffmpeg')
+    args = parser.parse_args()
+    source = load_samples(args.samples)
+    for settings in THEMES: render(*settings, source, args.ffmpeg)

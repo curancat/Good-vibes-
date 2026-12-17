@@ -2634,3 +2634,27 @@ html[data-zodiac="peixes"] { --zodiac-motion: zodiac-fish; --zodiac-duration: 8s
 @media (prefers-reduced-motion: reduce) {
     html[data-zodiac] .app-header::after, html[data-zodiac] .app-icon-tile::before { animation: none !important; }
 }
+
+/* Identidade visual de cada signo. A prévia é local e não substitui a capa salva. */
+html[data-zodiac="aries"] { --z-shape: 12px 28px 12px 28px; --z-bubble: 18px 5px 18px 5px; --z-button: 7px 20px 7px 20px; --z-panel: 10px 26px 10px 26px; --z-position: 50% 22%; }
+html[data-zodiac="touro"] { --z-shape: 38% 38% 22% 22%; --z-bubble: 22px 22px 8px 22px; --z-button: 24px; --z-panel: 24px 24px 12px 12px; --z-position: 50% 20%; }
+html[data-zodiac="gemeos"] { --z-shape: 12px 28px 28px 12px; --z-bubble: 7px 24px 7px 24px; --z-button: 10px 24px; --z-panel: 12px 26px 12px 26px; --z-position: 50% 20%; }
+html[data-zodiac="cancer"] { --z-shape: 50% 50% 34% 34%; --z-bubble: 26px 26px 8px 26px; --z-button: 25px 25px 8px 25px; --z-panel: 30px 30px 15px 15px; --z-position: 50% 28%; }
+html[data-zodiac="leao"] { --z-shape: 28% 28% 28% 28%; --z-bubble: 20px 8px 20px 8px; --z-button: 8px 22px 8px 22px; --z-panel: 26px 10px 26px 10px; --z-position: 50% 20%; }
+html[data-zodiac="virgem"] { --z-shape: 8px 32px 8px 32px; --z-bubble: 6px 22px 6px 22px; --z-button: 6px 19px 6px 19px; --z-panel: 8px 30px 8px 30px; --z-position: 50% 24%; }
+html[data-zodiac="libra"] { --z-shape: 32% 32% 32% 32%; --z-bubble: 24px 24px 24px 8px; --z-button: 25px; --z-panel: 24px 24px 24px 24px; --z-position: 50% 22%; }
+html[data-zodiac="escorpiao"] { --z-shape: 25px 6px 25px 6px; --z-bubble: 20px 5px 20px 5px; --z-button: 20px 5px 20px 5px; --z-panel: 22px 6px 22px 6px; --z-position: 50% 24%; }
+html[data-zodiac="sagitario"] { --z-shape: 6px 28px 6px 28px; --z-bubble: 8px 25px 8px 25px; --z-button: 6px 22px 6px 22px; --z-panel: 9px 25px 9px 25px; --z-position: 50% 22%; }
+html[data-zodiac="capricornio"] { --z-shape: 8px 8px 26px 26px; --z-bubble: 9px 9px 22px 9px; --z-button: 8px 8px 18px 18px; --z-panel: 8px 8px 24px 24px; --z-position: 50% 22%; }
+html[data-zodiac="aquario"] { --z-shape: 30% 12% 30% 12%; --z-bubble: 8px 25px 25px 8px; --z-button: 22px 8px 22px 8px; --z-panel: 26px 10px 26px 10px; --z-position: 50% 20%; }
+html[data-zodiac="peixes"] { --z-shape: 42% 18% 42% 18%; --z-bubble: 24px 9px 24px 9px; --z-button: 24px 8px 24px 8px; --z-panel: 28px 12px 28px 12px; --z-position: 50% 22%; }
+html[data-zodiac] .app-icon-tile { border-radius: var(--z-shape); }
+html[data-zodiac] .home-widget, html[data-zodiac] .card, html[data-zodiac] .chat-messages { border-radius: var(--z-panel); }
+html[data-zodiac] .chat-bubble, html[data-zodiac] .chat-bubble.them { border: 1px solid var(--border-color); border-radius: var(--z-bubble); background: color-mix(in srgb, var(--zodiac-dark) 74%, #151a31); color: #f8f7ff; }
+html[data-zodiac] .chat-bubble.me { border: 1px solid color-mix(in srgb, var(--zodiac-accent) 65%, transparent); border-radius: var(--z-bubble); background: linear-gradient(135deg, color-mix(in srgb, var(--zodiac-accent) 38%, #151728), var(--zodiac-dark)); color: #fff; }
+html[data-zodiac] .primary-btn, html[data-zodiac] .secondary-btn, html[data-zodiac] .chip-btn:not(.danger), html[data-zodiac] .chat-send-btn { border-radius: var(--z-button); }
+html[data-zodiac] .profile-avatar { border-color: var(--zodiac-accent); box-shadow: 0 0 0 4px color-mix(in srgb, var(--zodiac-accent) 24%, transparent), 0 0 30px color-mix(in srgb, var(--zodiac-accent) 35%, transparent); }
+.zodiac-profile-banner { display: none; }
+html[data-zodiac] .zodiac-profile-banner { position: relative; display: flex; align-items: flex-end; height: 112px; padding: 10px 12px; margin-bottom: 12px; overflow: hidden; border: 1px solid var(--border-color); border-radius: var(--z-panel); background: linear-gradient(0deg, rgba(5,9,24,.82), rgba(5,9,24,.10) 70%), var(--zodiac-wallpaper) var(--z-position) / cover no-repeat; }
+html[data-zodiac] .zodiac-profile-banner span { position: relative; z-index: 1; color: #fff; font: 700 10px Inter, sans-serif; letter-spacing: .12em; text-shadow: 0 1px 5px #000; }
+html[data-zodiac] .zodiac-profile-banner::after { content: ''; position: absolute; top: 3px; right: 10px; width: 72px; height: 72px; background: var(--zodiac-detail) center / contain no-repeat; opacity: .88; pointer-events: none; }

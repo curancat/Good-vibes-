@@ -47,8 +47,7 @@
         root.style.setProperty('--zodiac-dark', sign.dark);
         root.style.setProperty('--zodiac-font', `'${sign.font}', sans-serif`);
         root.style.setProperty('--zodiac-glyph', `'${sign.glyph}'`);
-        const extension = sign.id === 'aquario' || sign.id === 'peixes' ? 'svg' : 'jpg';
-        const wallpaper = new URL(`assets/zodiaco/${sign.id}.${extension}`, document.baseURI).href;
+        const wallpaper = new URL(`assets/zodiaco/${sign.id}.jpg`, document.baseURI).href;
         root.style.setProperty('--zodiac-wallpaper', `url("${wallpaper}")`);
         const detail = new URL(`assets/zodiaco/detalhes/${sign.id}.svg`, document.baseURI).href;
         root.style.setProperty('--zodiac-detail', `url("${detail}")`);
@@ -66,7 +65,7 @@
         if (playing) { stop(); status.textContent = `Trilha de ${selected.name} pausada.`; return; }
         const sign = selected;
         const currentRequest = ++request;
-        audio.src = `assets/zodiaco/${sign.id}.wav`;
+        audio.src = `assets/zodiaco/${sign.id}.mp3`;
         try {
             await audio.play();
             if (currentRequest !== request) return;
