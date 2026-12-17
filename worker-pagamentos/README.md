@@ -4,10 +4,12 @@ Este código é uma fundação independente para Cloudflare Workers. **Não gera
 
 O módulo `pedidos.mjs` modela uma reserva idempotente com armazenamento atômico injetado. Seus testes usam memória; **não implementa Firestore**, não está ligado ao Worker nem autoriza compras.
 
+O adaptador `firestore-pedidos.mjs` utiliza criação de documento no REST e lê o registro existente em conflito (409), sem sobrescrevê-lo. Foi exercitado com respostas simuladas, **não com Firestore real ou emulador**. Recebe OAuth de serviço por função injetada; não fornece credenciais, não está conectado ao Worker nem modifica regras publicadas. O uso de credenciais de serviço ignora regras Firestore e depende de IAM: avaliar privilégio mínimo e isolamento antes de configurar acesso; não presumir isolamento por coleção.
+
 ## Antes de aceitar dinheiro
 
 - Integrar e testar em ambiente real a autenticação de ID token Firebase; completar verificação de revogação/usuário desativado, autorização, limites de cache e controles de abuso antes de expor rotas protegidas.
-- Criar pedido persistente atômico, com preço calculado no servidor e chave de idempotência estável, antes da chamada externa. Tratar falhas, reenvios e reconciliação.
+- Integrar e testar a criação atômica de pedidos no Firestore real/emulador, com identidade autorizada e preço calculado no servidor. Persistir idempotência antes da chamada externa; tratar falhas, reenvios e reconciliação.
 - Integrar Checkout Pro **Orders API** em modo de teste, usando segredo no Cloudflare (nunca no Git). Validar configuração de Pix, resultado e URLs de retorno.
 - Receber e validar assinatura de webhook conforme documentação do produto; consultar a order diretamente na API do Mercado Pago. Conferir ambiente, recebedor, referência do pedido, moeda, valor total, situação de pagamento efetivamente aprovado, reembolsos e duplicatas. Nunca conceder posse pelo retorno do navegador.
 - Gravar posse em Firestore com identidade de serviço e privilégio mínimo; clientes nunca podem escrever compras. Criar regras e testes reais no emulador, transações idempotentes e tratamento de perda de webhook.
