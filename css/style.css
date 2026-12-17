@@ -2658,3 +2658,14 @@ html[data-zodiac] .profile-avatar { border-color: var(--zodiac-accent); box-shad
 html[data-zodiac] .zodiac-profile-banner { position: relative; display: flex; align-items: flex-end; height: 112px; padding: 10px 12px; margin-bottom: 12px; overflow: hidden; border: 1px solid var(--border-color); border-radius: var(--z-panel); background: linear-gradient(0deg, rgba(5,9,24,.82), rgba(5,9,24,.10) 70%), var(--zodiac-wallpaper) var(--z-position) / cover no-repeat; }
 html[data-zodiac] .zodiac-profile-banner span { position: relative; z-index: 1; color: #fff; font: 700 10px Inter, sans-serif; letter-spacing: .12em; text-shadow: 0 1px 5px #000; }
 html[data-zodiac] .zodiac-profile-banner::after { content: ''; position: absolute; top: 3px; right: 10px; width: 72px; height: 72px; background: var(--zodiac-detail) center / contain no-repeat; opacity: .88; pointer-events: none; }
+
+/* Variações de recorte dentro de cada tema, sem modificar a área clicável. */
+html[data-zodiac] #app-grid .app-icon:nth-child(3n + 2) .app-icon-tile {
+    border-radius: var(--z-panel);
+}
+html[data-zodiac] #app-grid .app-icon:nth-child(3n) .app-icon-tile {
+    border-radius: var(--z-button);
+}
+html[data-zodiac] .dock .app-icon-tile { border-radius: var(--z-button); }
+html[data-zodiac] .profile-avatar:not(.cos-framed) { border-radius: var(--z-shape); }
+html[data-zodiac] .app-header { border-radius: var(--z-panel); }

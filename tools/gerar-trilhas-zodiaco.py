@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Arranjos instrumentais de prévia usando samples CC0 de piano e violão.
+"""Arranjos instrumentais de prévia usando samples CC0 de piano, violão de nylon e violão de aço.
 
 Exige numpy, soundfile, ffmpeg e a pasta de samples descrita em
 assets/zodiaco/CREDITOS-MUSICA.md. Não usa samples ou redes em tempo de execução do app.
@@ -16,7 +16,7 @@ ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / 'assets' / 'zodiaco'
 RATE = 32000
 # tom (MIDI), andamento, acordes (deslocamento, terça menor), padrão melódico,
-# padrão de arpejo, timbre principal. 8 compassos instrumentais para cada signo.
+# padrão de arpejo, timbre principal. 16 compassos instrumentais para cada signo.
 THEMES = [
  ('aries', 48, 104, [(0,0),(5,0),(9,1),(7,0)], [0,2,4,2,5,4,2,0], [0,2,1,2,0,2,1,2], 'piano'),
  ('touro', 48, 76, [(0,0),(7,0),(9,1),(5,0)], [2,1,0,2,4,2,1,0], [0,1,2,1,0,1,2,1], 'guitar'),
@@ -34,7 +34,7 @@ THEMES = [
 
 def load_samples(folder):
     data = {}
-    for kind, notes in [('piano', [('C3',48),('C4',60),('C5',72)]), ('guitar', [('C3',48),('C4',60)])]:
+    for kind, notes in [('piano', [('C3',48),('C4',60),('C5',72)]), ('guitar', [('C3',48),('C4',60)]), ('steel', [('C3',48),('C4',60)])]:
         for name, midi in notes:
             signal, rate = sf.read(folder / f'{kind}-{name}.ogg', dtype='float32')
             if signal.ndim > 1: signal = signal.mean(axis=1)
@@ -43,7 +43,18 @@ def load_samples(folder):
 
 def render(name, tonic, bpm, chords, melody, pattern, lead, sources, ffmpeg):
     beat = 60.0 / bpm
-    length = 8 * 4 * beat
+    # Valsa, balada, sincopado e marcha têm compassos e acentuações próprios.
+    styles = {
+        'aries': ('driving', 'steel'), 'touro': ('waltz', 'guitar'),
+        'gemeos': ('syncopated', 'steel'), 'cancer': ('waltz', 'piano'),
+        'leao': ('driving', 'piano'), 'virgem': ('waltz', 'guitar'),
+        'libra': ('waltz', 'piano'), 'escorpiao': ('sparse', 'guitar'),
+        'sagitario': ('driving', 'steel'), 'capricornio': ('sparse', 'piano'),
+        'aquario': ('syncopated', 'steel'), 'peixes': ('waltz', 'guitar'),
+    }
+    style, lead = styles[name]
+    beats = 3 if style == 'waltz' else 4
+    length = 16 * beats * beat
     mix = np.zeros((int((length + 1.2) * RATE), 2), dtype=np.float32)
     def note(kind, pitch, when, duration, gain, pan):
         choices = [n for k,n in sources if k == kind]
@@ -65,25 +76,38 @@ def render(name, tonic, bpm, chords, melody, pattern, lead, sources, ffmpeg):
         out = out[:count] * gain
         mix[idx:idx+count,0] += out * math.sqrt((1-pan)/2)
         mix[idx:idx+count,1] += out * math.sqrt((1+pan)/2)
-    for bar in range(8):
+    for bar in range(16):
         shift, minor = chords[bar % 4]
         chord = [tonic+shift, tonic+shift+(3 if minor else 4), tonic+shift+7, tonic+shift+12]
-        pos = bar * 4 * beat
-        # Baixo e arpejo em violão, com piano para dar corpo harmônico.
-        note('piano', chord[0]-12, pos, beat*3.5, .24, -.18)
-        for idx in range(8):
-            degree = pattern[(idx + (bar//4)) % 8]
-            note('guitar', chord[degree], pos + idx*.5*beat, beat*1.35, .12 if idx%2 else .16, -.38)
+        pos = bar * beats * beat
+        # A seção B muda a instrumentação e as notas da melodia.
+        section = bar // 8
+        note('piano', chord[0]-12, pos, beat*(beats-.3), .23, -.18)
+        if style == 'waltz':
+            steps = [(0,0), (1,1), (1.5,2), (2,1), (2.5,2)]
+        elif style == 'syncopated':
+            steps = [(0,0), (.75,2), (1.5,1), (2.25,2), (3,1), (3.5,2)]
+        elif style == 'sparse':
+            steps = [(0,0), (1,2), (2.5,1), (3.25,2)]
+        else:
+            steps = [(0,0), (.5,2), (1,1), (1.5,2), (2,0), (2.5,2), (3,1), (3.5,2)]
+        accompaniment = 'steel' if section and style in ('driving','syncopated') else 'guitar'
+        for idx, (offset, degree) in enumerate(steps):
+            degree = pattern[(idx + bar//4) % 8] if style == 'driving' else degree
+            note(accompaniment, chord[degree], pos + offset*beat, beat*1.3, .10 if idx%2 else .14, -.38)
         if bar % 2 == 0:
-            for n in chord[:3]: note('piano', n, pos, beat*3.3, .07, .14)
-        # Frases distintas, com pausas e variações no segundo ciclo.
-        for idx in range(4):
-            if (idx == 3 and bar % 4 == 3) or (idx == 1 and bar % 3 == 1): continue
-            degree = melody[(bar*2+idx+(bar//4))%len(melody)]
+            for n in chord[:3]: note('piano', n, pos, beat*(beats-.5), .06, .14)
+        # Ritmos de frase, pausas e respostas variam entre os estilos e seções.
+        offsets = {'waltz': [0, 1, 2], 'syncopated': [0, .75, 2, 3.25],
+                   'sparse': [0, 1.5, 3], 'driving': [0, 1, 2, 3]}[style]
+        for idx, offset in enumerate(offsets):
+            if (idx == len(offsets)-1 and bar % 4 == 3) or (idx == 1 and bar % 3 == 1): continue
+            degree = melody[(bar*2+idx+section*3)%len(melody)]
             tones = [chord[0], chord[1], chord[2], chord[3], chord[1]+12, chord[2]+12]
-            pitch = tones[degree]
-            when = pos + (idx + (.15 if bar%2 and idx == 2 else 0)) * beat
-            note(lead, pitch, when, beat*(1.65 if idx == 2 else 1.15), .19, .32)
+            note(lead, tones[degree], pos + offset*beat, beat*(1.45 if idx == 1 else 1.05), .17, .32)
+        if section and bar % 2 == 1:
+            note('steel' if lead != 'steel' else 'piano', chord[2]+12,
+                 pos + (beats-.5)*beat, beat*.7, .09, -.04)
     # Eco discreto e fade nas pontas para o reinício não estalar.
     delayed = int(.24 * RATE)
     mix[delayed:,0] += mix[:-delayed,1].copy() * .12

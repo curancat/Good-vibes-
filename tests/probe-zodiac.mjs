@@ -29,6 +29,8 @@ assert.ok(html.includes('Nenhum pagamento é cobrado'));
 assert.ok(html.includes('zodiac-profile-banner'));
 assert.ok(css.includes('html[data-zodiac] .chat-bubble'));
 assert.ok(css.includes('var(--z-button)'));
+assert.ok(css.includes('#app-grid .app-icon:nth-child(3n + 2)'));
+assert.ok(css.includes('.profile-avatar:not(.cos-framed)'));
 assert.ok(html.includes('R$ 3') && html.includes('R$ 4') && html.includes('R$ 10'));
 for (const sign of signs) {
     assert.ok(existsSync(`assets/zodiaco/${sign.dataset.zodiacId}.mp3`));
@@ -49,7 +51,7 @@ assert.equal($('[data-zodiac-id="peixes"]').getAttribute('aria-pressed'), 'true'
 $('#zodiac-music').click();
 await new Promise(resolve => setImmediate(resolve));
 assert.equal(player.paused, false);
-assert.equal(player.src, 'assets/zodiaco/peixes.mp3');
+assert.equal(player.src, 'assets/zodiaco/peixes.mp3?v=12.3.1');
 assert.ok($('#zodiac-music').textContent.includes('Parar'));
 $('#zodiac-reset').click();
 assert.equal(player.paused, true);
