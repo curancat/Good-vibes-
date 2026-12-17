@@ -35,6 +35,7 @@ jobs:
       - name: Executar emulador oficial e testes
         run: |
           set -o pipefail
+          cp ../../firestore.rules firestore.test.rules
           npx firebase emulators:exec --project demo-good-vibes-rules --only firestore --config firebase.json 'npm test' 2>&1 | tee /tmp/firestore-run.log || {
             tail -35 /tmp/firestore-run.log | while IFS= read -r line; do echo "::error::$line"; done
             exit 1
