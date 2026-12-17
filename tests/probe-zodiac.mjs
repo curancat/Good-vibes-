@@ -47,6 +47,8 @@ for (const sign of signs) {
     assert.ok(window.document.documentElement.style.getPropertyValue('--zodiac-detail').includes(`/assets/zodiaco/detalhes/${sign.dataset.zodiacId}.svg`));
 }
 assert.equal(animations.size, 12);
+assert.ok($('#zodiac-track-credit').textContent.includes('Cave 4 — HoliznaCC0'));
+assert.ok(html.includes('https://creativecommons.org/publicdomain/zero/1.0/'));
 assert.equal($('[data-zodiac-id="peixes"]').getAttribute('aria-pressed'), 'true');
 $('#zodiac-music').click();
 await new Promise(resolve => setImmediate(resolve));
@@ -61,5 +63,6 @@ assert.equal(window.document.documentElement.style.getPropertyValue('--zodiac-de
 assert.ok(css.includes('prefers-reduced-motion: reduce'));
 assert.ok(css.includes('animation: none !important'));
 assert.equal($('#zodiac-music').disabled, true);
+assert.ok($('#zodiac-track-credit').textContent.includes('selecione um signo'));
 console.log('✓ Zodíaco: 12 prévias, trilhas, preços informativos e encerramento sem compra');
 dom.window.close();

@@ -15,6 +15,13 @@
         { id: 'aquario', name: 'Aquário', glyph: '♒', color: '#3b9aaf', dark: '#193b47', font: 'Inter' },
         { id: 'peixes', name: 'Peixes', glyph: '♓', color: '#728ac7', dark: '#272f4e', font: 'Alegreya' }
     ];
+    const tracks = {
+        aries: 'Beginning 1', touro: 'Beginning 2', gemeos: 'Beginning 3',
+        cancer: 'Beginning 4', leao: 'Beginning 5', virgem: 'Beginning 6',
+        libra: 'Beginning 7', escorpiao: 'Cave 1', sagitario: 'Beginning 3 v 2',
+        capricornio: 'Cave 2', aquario: 'Cave 3', peixes: 'Cave 4'
+    };
+    const credit = document.getElementById('zodiac-track-credit');
     const grid = document.getElementById('zodiac-grid');
     const status = document.getElementById('zodiac-status');
     const play = document.getElementById('zodiac-music');
@@ -52,6 +59,7 @@
         const detail = new URL(`assets/zodiaco/detalhes/${sign.id}.svg`, document.baseURI).href;
         root.style.setProperty('--zodiac-detail', `url("${detail}")`);
         status.textContent = `Prévia de ${sign.name} ativa neste aparelho. A trilha é opcional.`;
+        if (credit) credit.textContent = `Trilha: ${tracks[sign.id]} — HoliznaCC0 (Free Music Archive). Áudio recodificado para o aplicativo.`;
         play.disabled = false;
         renderButtons();
     }
@@ -82,6 +90,7 @@
         ['--zodiac-accent', '--zodiac-dark', '--zodiac-font', '--zodiac-glyph', '--zodiac-wallpaper', '--zodiac-detail'].forEach(key => root.style.removeProperty(key));
         play.disabled = true;
         status.textContent = 'Prévia encerrada. Escolha um signo para experimentar.';
+        if (credit) credit.textContent = 'Trilhas de HoliznaCC0; selecione um signo para ver a faixa.';
         renderButtons();
     });
     audio.addEventListener('error', () => { if (selected) status.textContent = 'Não foi possível carregar a trilha. Verifique sua conexão.'; });
