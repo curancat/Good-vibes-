@@ -12,7 +12,7 @@ function encode(record) {
     valorCentavos:{integerValue:String(record.valorCentavos)}, moeda:{stringValue:record.moeda}, status:{stringValue:record.status}
   }};
 }
-function decode(document) {
+export function decodeOrder(document) {
   const f = document?.fields;
   const strings = ['uid','orderId','produto','moeda','status'];
   if (!f || strings.some(key => typeof f[key]?.stringValue !== 'string') || !Array.isArray(f.signos?.arrayValue?.values) || !f.signos.arrayValue.values.every(v => typeof v.stringValue === 'string') || !/^\d+$/.test(f.valorCentavos?.integerValue || '')) throw new Error('Registro de pedido inválido');
@@ -34,11 +34,11 @@ export function firestoreOrderStore({projectId,getAccessToken,fetcher=fetch}) {
       if (typeof token !== 'string' || !token || /[\r\n]/.test(token)) throw new Error('Autorização indisponível');
       const headers = {Authorization:`Bearer ${token}`, 'Content-Type':'application/json', Accept:'application/json'};
       const created = await fetcher(`${base}?documentId=${id}`,{method:'POST',headers,body:JSON.stringify(encode(record))});
-      if (created.ok) return decode(await created.json());
+      if (created.ok) return decodeOrder(await created.json());
       if (created.status !== 409) throw new Error('Não foi possível registrar o pedido');
       const existing = await fetcher(`${base}/${id}`,{method:'GET',headers});
       if (!existing.ok) throw new Error('Não foi possível consultar o pedido');
-      return decode(await existing.json());
+      return decodeOrder(await existing.json());
     }
   };
 }

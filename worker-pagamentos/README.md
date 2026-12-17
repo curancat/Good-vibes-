@@ -10,7 +10,7 @@ O adaptador `firestore-pedidos.mjs` utiliza criação de documento no REST e lê
 
 `confirmacao.mjs` e `direitos.mjs` avaliam dados simulados e planejam direitos em memória. Não estão conectados a rotas, não processam notificações nem liberam acesso. Os campos usados na resposta da Orders API, especialmente `live_mode`, devem ser verificados com dados reais do ambiente de teste; campos ausentes bloqueiam a confirmação. Ainda é obrigatório criar persistência atômica de direitos por pedido, reconciliar reembolsos e tratar posse de itens adquiridos por mais de um pedido antes de usar em produção.
 
-O `webhook-service.mjs` integra as verificações em testes com persistência falsa: rejeita assinatura inválida, consulta uma order simulada e chama uma transação idempotente **injetada**. Essa transação ainda não foi implementada no Firestore. Não há endpoint publicado, controle de concorrência real, reconciliação de reembolsos ou conferência do formato da API em ambiente real; reembolsos retornam erro temporário e exigem revisão manual. Não usar para vendas.
+O `webhook-service.mjs` integra as verificações em testes com persistência falsa: rejeita assinatura inválida, consulta uma order simulada e chama uma transação idempotente **injetada**. Existe agora um adaptador experimental de commit atômico, mas ele ainda não foi validado no Firestore ou no emulador, nem conectado a uma rota pública. Não há endpoint publicado, controle de concorrência real, reconciliação de reembolsos ou conferência do formato da API em ambiente real; reembolsos retornam erro temporário e exigem revisão manual. Não usar para vendas.
 
 ## Antes de aceitar dinheiro
 
@@ -18,7 +18,7 @@ O `webhook-service.mjs` integra as verificações em testes com persistência fa
 - Integrar e testar a criação atômica de pedidos no Firestore real/emulador, com identidade autorizada e preço calculado no servidor. Persistir idempotência antes da chamada externa; tratar falhas, reenvios e reconciliação.
 - Integrar Checkout Pro **Orders API** em modo de teste, usando segredo no Cloudflare (nunca no Git). Validar configuração de Pix, resultado e URLs de retorno.
 - Receber e validar assinatura de webhook conforme documentação do produto; consultar a order diretamente na API do Mercado Pago. Conferir ambiente, recebedor, referência do pedido, moeda, valor total, situação de pagamento efetivamente aprovado, reembolsos e duplicatas. Nunca conceder posse pelo retorno do navegador.
-- Gravar posse em Firestore com identidade de serviço e privilégio mínimo; clientes nunca podem escrever compras. Criar regras e testes reais no emulador, transações idempotentes e tratamento de perda de webhook.
+- Validar o adaptador experimental de concessões em Firestore com identidade de serviço e privilégio mínimo; clientes nunca podem escrever compras. Criar regras e testes reais no emulador, transações idempotentes e tratamento de perda de webhook.
 - Implementar tela de pedidos e liberação de temas comprados, suporte e políticas de reembolso. Testar ponta a ponta antes de produção, revisar custos, privacidade e licenças de cada faixa.
 
 Referências: https://www.mercadopago.com.br/developers/pt/docs/checkout-pro-orders/create-order ; https://developers.cloudflare.com/workers/configuration/secrets/ ; https://firebase.google.com/docs/auth/admin/verify-id-tokens
@@ -26,3 +26,7 @@ Referências: https://www.mercadopago.com.br/developers/pt/docs/checkout-pro-ord
 ## Atenção às regras existentes
 
 A regra genérica `/{dmRoom}/{messageId}` também casava documentos de outras coleções, e as condições de restauração de DM não limitavam o nome a `dm_`. O arquivo local agora restringe as duas condições; o teste é estático e **não prova segurança no emulador**, nem significa que as regras foram publicadas. Antes de introduzir coleções de pedidos ou posses, revisar todas as regras sobrepostas, testar no emulador (incluindo cenários de poderes e ataques) e publicar somente após revisão. Nenhuma coleção de compras ou posse foi criada.
+
+### Persistência experimental de concessões
+
+`firestore-confirmacao.mjs` tenta um commit com atualização condicionada à versão do pedido e criação de documento de concessão único por pedido. Uma resposta perdida é reconciliada relendo ambos os documentos. Os testes usam servidor falso: **não demonstram segurança do Firestore real nem das regras**. Não há leitura de posse no app, revogação por reembolso, tratamento de múltiplas compras, autenticação de serviço, rota pública ou validação em emulador. Nunca configurar credenciais ou aceitar pagamentos antes dessas verificações.

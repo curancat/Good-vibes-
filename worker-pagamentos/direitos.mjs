@@ -1,5 +1,5 @@
 /** Gera um plano de direitos em memória. Não grava, não libera acesso.
- * Futuramente cada concessão terá origem num pedido imutável e gravação atômica.
+ * A persistência experimental fica no adaptador Firestore separado.
  */
 import {quote} from './worker.mjs';
 export function planejarDireitos(saved, parecer) {

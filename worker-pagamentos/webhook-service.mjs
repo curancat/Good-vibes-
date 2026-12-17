@@ -5,10 +5,10 @@ import { planejarDireitos } from './direitos.mjs';
 const ORDER_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 /**
- * As dependências são injetadas deliberadamente; ainda não há implementação
- * de applyConfirmedOnce em Firestore. Ela DEVE gravar pedido + concessões numa
- * única transação idempotente, proteger contra reembolsos e revalidação antiga,
- * e manter a origem de cada direito para não desfazer outras compras.
+ * As dependências são injetadas deliberadamente. O adaptador Firestore existe
+ * em separado, mas ainda não foi validado com Firestore real ou emulador.
+ * A integração precisa proteger contra reembolsos e revalidação antiga e
+ * manter a origem de cada direito para não desfazer outras compras.
  * Não usar em produção sem testes reais, reconciliação e revisão.
  */
 export async function processTestWebhook({request, secret, accessToken, sellerId, store, fetcher = fetch}) {
