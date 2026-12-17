@@ -1,10 +1,10 @@
 # Worker da lojinha — preparação, sem pagamento
 
-Este código é uma fundação independente para Cloudflare Workers. **Não gera cobrança, não valida usuários, não recebe webhooks, não grava no Firestore e não libera produtos. Não usar para vendas.** `/health` informa o estado; `POST /quote` valida produto, signos e preço em centavos no servidor. Não recebe dados pessoais. Não vinculado ao site em produção. Para testar localmente: `node --test tests/worker-pagamentos.test.mjs` a partir da raiz.
+Este código é uma fundação independente para Cloudflare Workers. **Não gera cobrança, não valida usuários, não recebe webhooks, não grava no Firestore e não libera produtos. Não usar para vendas.** `/health` informa o estado; `POST /quote` valida produto, signos e preço em centavos no servidor. Não recebe dados pessoais. Não vinculado ao site em produção. O módulo separado `firebase-auth.mjs` verifica assinatura e claims de ID tokens em testes locais, mas **ainda não está ligado a nenhuma rota** nem verifica revogação ou usuário desativado. Para testar localmente: `node --test tests/worker-pagamentos.test.mjs tests/worker-firebase-auth.test.mjs` a partir da raiz.
 
 ## Antes de aceitar dinheiro
 
-- Implementar autenticação de ID token Firebase (assinatura, emissor, audience, expiração e usuário), autorização e controles de abuso.
+- Integrar e testar em ambiente real a autenticação de ID token Firebase; completar verificação de revogação/usuário desativado, autorização, limites de cache e controles de abuso antes de expor rotas protegidas.
 - Criar pedido persistente atômico, com preço calculado no servidor e chave de idempotência estável, antes da chamada externa. Tratar falhas, reenvios e reconciliação.
 - Integrar Checkout Pro **Orders API** em modo de teste, usando segredo no Cloudflare (nunca no Git). Validar configuração de Pix, resultado e URLs de retorno.
 - Receber e validar assinatura de webhook conforme documentação do produto; consultar a order diretamente na API do Mercado Pago. Conferir ambiente, recebedor, referência do pedido, moeda, valor total, situação de pagamento efetivamente aprovado, reembolsos e duplicatas. Nunca conceder posse pelo retorno do navegador.
