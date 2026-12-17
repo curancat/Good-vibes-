@@ -65,7 +65,7 @@
         if (playing) { stop(); status.textContent = `Trilha de ${selected.name} pausada.`; return; }
         const sign = selected;
         const currentRequest = ++request;
-        audio.src = `assets/zodiaco/${sign.id}.mp3?v=12.3.1`;
+        audio.src = `assets/zodiaco/${sign.id}.mp3?v=12.3.2`;
         try {
             await audio.play();
             if (currentRequest !== request) return;

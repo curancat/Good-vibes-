@@ -51,7 +51,7 @@ assert.equal($('[data-zodiac-id="peixes"]').getAttribute('aria-pressed'), 'true'
 $('#zodiac-music').click();
 await new Promise(resolve => setImmediate(resolve));
 assert.equal(player.paused, false);
-assert.equal(player.src, 'assets/zodiaco/peixes.mp3?v=12.3.1');
+assert.equal(player.src, 'assets/zodiaco/peixes.mp3?v=12.3.2');
 assert.ok($('#zodiac-music').textContent.includes('Parar'));
 $('#zodiac-reset').click();
 assert.equal(player.paused, true);

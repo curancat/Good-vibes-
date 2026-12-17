@@ -1,6 +1,31 @@
-# Trilhas de prévia do Zodíaco
+# Trilhas atuais das prévias do Zodíaco
 
-As 12 trilhas instrumentais são arranjos algorítmicos deste projeto, feitos a partir de amostras de piano, violão de nylon e violão de aço gravadas da biblioteca **Meta Open Sound**. São demonstrações para avaliação; não foram validadas por audição em todos os dispositivos, nem se declara que os samples sejam exclusivos.
+Músicas de **HoliznaCC0**, baixadas pelo usuário do Free Music Archive e recodificadas em MP3 de 96 kb/s para reduzir o tamanho. A seleção é provisória e não implica exclusividade. As páginas dos álbuns informam CC0 1.0 Universal; verifique também a página individual de cada faixa. Os arquivos completos acompanham o site público.
+
+- [Gamer Soundtrack: Beginnings](https://freemusicarchive.org/music/holiznacc0/gamer-soundtrack-beginnings/)
+- [Gamer Soundtrack: Caves](https://freemusicarchive.org/music/holiznacc0/gamer-soundtrack-caves/)
+- [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/)
+
+| Signo | Faixa |
+|---|---|
+| Áries | Beginning 1 |
+| Touro | Beginning 2 |
+| Gêmeos | Beginning 3 |
+| Câncer | Beginning 4 |
+| Leão | Beginning 5 |
+| Virgem | Beginning 6 |
+| Libra | Beginning 7 |
+| Escorpião | Cave 1 |
+| Sagitário | Beginning 3 v 2 |
+| Capricórnio | Cave 2 |
+| Aquário | Cave 3 |
+| Peixes | Cave 4 |
+
+---
+
+# Arranjos instrumentais anteriores (não são as trilhas atuais)
+
+As 12 trilhas instrumentais anteriores eram arranjos algorítmicos deste projeto, feitos a partir de amostras de piano, violão de nylon e violão de aço gravadas da biblioteca **Meta Open Sound**. São demonstrações para avaliação; não foram validadas por audição em todos os dispositivos, nem se declara que os samples sejam exclusivos.
 
 As coleções de instrumentos Meta Piano, Meta Nylon Guitar e Meta Steel Guitar são disponibilizadas pela Meta sob **CC0 1.0 Universal**. Links para a origem e licença das próprias coleções:
 
