@@ -2591,3 +2591,46 @@ html[data-zodiac] .app-icon-tile::before { content: var(--zodiac-glyph); positio
 html[data-zodiac] .card { background-image: linear-gradient(135deg, color-mix(in srgb, var(--zodiac-accent) 12%, transparent), transparent 55%); box-shadow: 0 8px 24px rgba(0,0,0,.22); }
 html[data-zodiac] .modal-content { color: var(--text-color); }
 @media (max-height: 700px) { .app-grid { align-content: start; } .home-pages { padding-bottom: 4px; } }
+
+/* Desenhos e movimentos próprios dos signos. Os elementos são só decoração. */
+html[data-zodiac] .app-header::after {
+    content: ''; position: absolute; right: 12px; bottom: 3px; width: 58px; height: 58px;
+    background: var(--zodiac-detail) center / contain no-repeat; opacity: .8; pointer-events: none;
+    transform-origin: center; animation: var(--zodiac-motion) var(--zodiac-duration, 7s) ease-in-out infinite;
+}
+html[data-zodiac] .app-body {
+    background: var(--zodiac-detail) right 15px bottom 22px / 115px no-repeat,
+        radial-gradient(circle at 100% 0%, color-mix(in srgb, var(--zodiac-accent) 14%, transparent), transparent 55%);
+}
+html[data-zodiac] .app-icon-tile::before {
+    content: ''; width: 24px; height: 24px; right: 0; bottom: 0; opacity: .82;
+    background: var(--zodiac-detail) center / contain no-repeat; pointer-events: none;
+    animation: var(--zodiac-motion) var(--zodiac-duration, 7s) ease-in-out infinite;
+}
+html[data-zodiac="aries"] { --zodiac-motion: zodiac-flame; --zodiac-duration: 5s; }
+html[data-zodiac="touro"] { --zodiac-motion: zodiac-leaf; --zodiac-duration: 8s; }
+html[data-zodiac="gemeos"] { --zodiac-motion: zodiac-wings; --zodiac-duration: 6s; }
+html[data-zodiac="cancer"] { --zodiac-motion: zodiac-moon; --zodiac-duration: 9s; }
+html[data-zodiac="leao"] { --zodiac-motion: zodiac-sun; --zodiac-duration: 8s; }
+html[data-zodiac="virgem"] { --zodiac-motion: zodiac-wheat; --zodiac-duration: 9s; }
+html[data-zodiac="libra"] { --zodiac-motion: zodiac-balance; --zodiac-duration: 8s; }
+html[data-zodiac="escorpiao"] { --zodiac-motion: zodiac-scorpion; --zodiac-duration: 9s; }
+html[data-zodiac="sagitario"] { --zodiac-motion: zodiac-arrow; --zodiac-duration: 8s; }
+html[data-zodiac="capricornio"] { --zodiac-motion: zodiac-mountain; --zodiac-duration: 10s; }
+html[data-zodiac="aquario"] { --zodiac-motion: zodiac-wave; --zodiac-duration: 7s; }
+html[data-zodiac="peixes"] { --zodiac-motion: zodiac-fish; --zodiac-duration: 8s; }
+@keyframes zodiac-flame { 0%,100% { transform: translateY(0) scale(1); } 50% { transform: translateY(-3px) scale(1.07, .96); } }
+@keyframes zodiac-leaf { 0%,100% { transform: rotate(-4deg); } 50% { transform: rotate(5deg); } }
+@keyframes zodiac-wings { 0%,100% { transform: translateY(0) scaleX(1); } 50% { transform: translateY(-4px) scaleX(.89); } }
+@keyframes zodiac-moon { 0%,100% { transform: translateY(0); opacity: .7; } 50% { transform: translateY(-4px); opacity: 1; } }
+@keyframes zodiac-sun { 0%,100% { transform: rotate(-5deg) scale(1); } 50% { transform: rotate(5deg) scale(1.07); } }
+@keyframes zodiac-wheat { 0%,100% { transform: rotate(-3deg) translateX(-1px); } 50% { transform: rotate(4deg) translateX(1px); } }
+@keyframes zodiac-balance { 0%,100% { transform: rotate(-5deg); } 50% { transform: rotate(5deg); } }
+@keyframes zodiac-scorpion { 0%,100% { transform: translateX(0); } 50% { transform: translateX(3px); } }
+@keyframes zodiac-arrow { 0%,100% { transform: translate(0,0); } 50% { transform: translate(3px,-3px); } }
+@keyframes zodiac-mountain { 0%,100% { transform: translateY(0); opacity: .75; } 50% { transform: translateY(-2px); opacity: 1; } }
+@keyframes zodiac-wave { 0%,100% { transform: translateX(-3px); } 50% { transform: translateX(3px); } }
+@keyframes zodiac-fish { 0%,100% { transform: translate(0,0) rotate(-3deg); } 50% { transform: translate(3px,-3px) rotate(3deg); } }
+@media (prefers-reduced-motion: reduce) {
+    html[data-zodiac] .app-header::after, html[data-zodiac] .app-icon-tile::before { animation: none !important; }
+}
