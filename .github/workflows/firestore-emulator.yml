@@ -33,4 +33,9 @@ jobs:
           java-version: '21'
       - run: npm ci --no-audit --no-fund
       - name: Executar emulador oficial e testes
-        run: npx firebase emulators:exec --project demo-good-vibes-rules --only firestore --config firebase.json 'npm test'
+        run: |
+          set -o pipefail
+          npx firebase emulators:exec --project demo-good-vibes-rules --only firestore --config firebase.json 'npm test' 2>&1 | tee /tmp/firestore-run.log || {
+            tail -35 /tmp/firestore-run.log | while IFS= read -r line; do echo "::error::$line"; done
+            exit 1
+          }
