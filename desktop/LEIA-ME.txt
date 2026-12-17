@@ -1,0 +1,34 @@
+GOOD VIBES — PREPARAÇÃO PARA COMPUTADOR (NÃO É UMA BUILD PRONTA)
+
+Este pacote contém o código de uma janela Electron que abre o site público
+https://curancat.github.io/Good-vibes-/ . Precisa de internet e utiliza o
+mesmo serviço Firebase e as mesmas contas do site. Não inclui o site nem cria
+uma versão independente; mudanças no site afetam o aplicativo. Os dados locais
+do navegador existente não são automaticamente transferidos. Não há integração
+com Steamworks ou login Steam.
+
+A janela e o processo de empacotamento ainda não foram testados. Antes de
+publicar, teste login, criação de conta, navegação, mídia, permissões, conexão,
+atualizações, resolução da tela e funcionamento do Firebase nas duas plataformas.
+As regras do Firestore v6.9.0 ainda precisam ser publicadas separadamente.
+
+GERAR AS PASTAS PARA WINDOWS E LINUX (x64)
+1. Instale Node.js LTS e npm no computador; descompacte este arquivo.
+2. Abra o terminal nesta pasta e execute: npm ci
+   (A instalação baixa o Electron pela internet.)
+3. Windows: npm run build:windows
+4. Linux: npm run build:linux
+5. Veja as pastas criadas em build/. Teste o executável junto com TODOS os
+   arquivos de sua pasta: GoodVibes.exe no Windows ou GoodVibes no Linux.
+   No Linux, bibliotecas gráficas e permissões de execução podem ser necessárias.
+
+STEAM: este ZIP de código-fonte não é um produto pronto para upload. Depois de
+montar e testar, use o Steamworks/SteamPipe para criar depots separados por
+sistema operacional, definir os executáveis e enviar cada pasta gerada. Também
+serão necessários cadastro e configuração do produto e aprovação pela Valve.
+Não compartilhe credenciais da conta Steam.
+
+GERAÇÃO PELO GITHUB ACTIONS
+O fluxo "Versões desktop" cria dois artefatos independentes na aba Actions do
+repositório. Baixe o artefato, extraia o pacote contido nele e teste no sistema
+correspondente. O arquivo Linux .tar.gz preserva a permissão de execução.

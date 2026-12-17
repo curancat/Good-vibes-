@@ -1,0 +1,52 @@
+name: Versões desktop
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'desktop/**'
+      - '.github/workflows/desktop-build.yml'
+permissions:
+  contents: read
+jobs:
+  build:
+    name: Empacotar ${{ matrix.platform }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: windows
+            os: windows-latest
+          - platform: linux
+            os: ubuntu-latest
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        working-directory: desktop
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: desktop/package-lock.json
+      - run: npm ci --no-audit --no-fund
+      - run: node --check main.js
+      - run: npm run build:${{ matrix.platform }}
+      - name: Conferir executável Windows
+        if: matrix.platform == 'windows'
+        shell: pwsh
+        run: |
+          if (!(Test-Path 'build/GoodVibes-win32-x64/GoodVibes.exe')) { throw 'Executável ausente' }
+          Compress-Archive -Path 'build/GoodVibes-win32-x64' -DestinationPath 'GoodVibes-Windows-x64.zip'
+      - name: Conferir executável Linux
+        if: matrix.platform == 'linux'
+        shell: bash
+        run: |
+          test -x build/GoodVibes-linux-x64/GoodVibes
+          tar -C build -czf GoodVibes-Linux-x64.tar.gz GoodVibes-linux-x64
+      - uses: actions/upload-artifact@v4
+        with:
+          name: GoodVibes-${{ matrix.platform }}-x64
+          path: desktop/GoodVibes-${{ matrix.platform == 'windows' && 'Windows-x64.zip' || 'Linux-x64.tar.gz' }}
+          if-no-files-found: error
+          retention-days: 30
