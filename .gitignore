@@ -12,3 +12,8 @@ node_modules/
 
 # Builds desktop
 desktop/build/
+
+# Builds Android
+android/.gradle/
+android/**/build/
+*.apk
