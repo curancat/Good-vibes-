@@ -880,8 +880,8 @@ service cloud.firestore {
     match /{dmRoom}/{messageId} {
       // 1h (Impostor): o portador devolve o documento ao que era quando a marca abriu.
       // A anotação das conversas fica em current/dm/{sala}/messages/{id} (ver o diário da marca).
-      allow create, update: if signedIn() && canRestore4('dm', dmRoom, 'messages', messageId);
-      allow delete: if signedIn() && canRestoreDelete4('dm', dmRoom, 'messages', messageId);
+      allow create, update: if signedIn() && dmRoom.matches('dm_.*') && canRestore4('dm', dmRoom, 'messages', messageId);
+      allow delete: if signedIn() && dmRoom.matches('dm_.*') && canRestoreDelete4('dm', dmRoom, 'messages', messageId);
       allow read: if signedIn() && (
         dmRoom.matches('dm_.*' + request.auth.uid + '.*')
         // 2h (Olhos em você): o portador do Relógio e quem olha junto com ele.

@@ -12,3 +12,7 @@ Este código é uma fundação independente para Cloudflare Workers. **Não gera
 - Implementar tela de pedidos e liberação de temas comprados, suporte e políticas de reembolso. Testar ponta a ponta antes de produção, revisar custos, privacidade e licenças de cada faixa.
 
 Referências: https://www.mercadopago.com.br/developers/pt/docs/checkout-pro-orders/create-order ; https://developers.cloudflare.com/workers/configuration/secrets/ ; https://firebase.google.com/docs/auth/admin/verify-id-tokens
+
+## Atenção às regras existentes
+
+A regra genérica `/{dmRoom}/{messageId}` também casava documentos de outras coleções, e as condições de restauração de DM não limitavam o nome a `dm_`. O arquivo local agora restringe as duas condições; o teste é estático e **não prova segurança no emulador**, nem significa que as regras foram publicadas. Antes de introduzir coleções de pedidos ou posses, revisar todas as regras sobrepostas, testar no emulador (incluindo cenários de poderes e ataques) e publicar somente após revisão. Nenhuma coleção de compras ou posse foi criada.

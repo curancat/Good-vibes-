@@ -1,4 +1,5 @@
 import { test } from 'node:test';
+import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
 import worker, { quote, SIGNS } from '../worker-pagamentos/worker.mjs';
 
@@ -15,4 +16,11 @@ test('endpoint só faz simulação; checkout e webhook indisponíveis', async ()
   r = await worker.fetch(new Request('https://example.test/quote', {method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({produto:'pacote',signos:['aries','leao','peixes']})})); assert.equal((await r.json()).valorCentavos,1000);
   r = await worker.fetch(new Request('https://example.test/quote', {method:'POST',headers:{'content-type':'application/json'},body:'{}'})); assert.equal(r.status,400);
   for (const route of ['/checkout','/webhook']) { r = await worker.fetch(new Request('https://example.test'+route,{method:'POST'})); assert.equal(r.status,404); }
+});
+
+test('regra genérica de DM limita também restaurações a coleções dm_', () => {
+  const rules = readFileSync(new URL('../firestore.rules', import.meta.url), 'utf8');
+  const generic = rules.split('match /{dmRoom}/{messageId} {')[1].split('// ---------- ÍNDICE DE PVs ----------')[0];
+  assert.match(generic, /dmRoom\.matches\('dm_\.\*'\) && canRestore4/);
+  assert.match(generic, /dmRoom\.matches\('dm_\.\*'\) && canRestoreDelete4/);
 });
