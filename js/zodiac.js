@@ -47,6 +47,9 @@
         root.style.setProperty('--zodiac-dark', sign.dark);
         root.style.setProperty('--zodiac-font', `'${sign.font}', sans-serif`);
         root.style.setProperty('--zodiac-glyph', `'${sign.glyph}'`);
+        const extension = sign.id === 'aquario' || sign.id === 'peixes' ? 'svg' : 'jpg';
+        const wallpaper = new URL(`assets/zodiaco/${sign.id}.${extension}`, document.baseURI).href;
+        root.style.setProperty('--zodiac-wallpaper', `url("${wallpaper}")`);
         status.textContent = `Prévia de ${sign.name} ativa neste aparelho. A trilha é opcional.`;
         play.disabled = false;
         renderButtons();
@@ -75,7 +78,7 @@
     reset.addEventListener('click', () => {
         stop(); selected = null;
         delete root.dataset.zodiac;
-        ['--zodiac-accent', '--zodiac-dark', '--zodiac-font', '--zodiac-glyph'].forEach(key => root.style.removeProperty(key));
+        ['--zodiac-accent', '--zodiac-dark', '--zodiac-font', '--zodiac-glyph', '--zodiac-wallpaper'].forEach(key => root.style.removeProperty(key));
         play.disabled = true;
         status.textContent = 'Prévia encerrada. Escolha um signo para experimentar.';
         renderButtons();

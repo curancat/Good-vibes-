@@ -27,8 +27,11 @@ assert.ok(html.includes('Nenhum pagamento é cobrado'));
 assert.ok(html.includes('R$ 3') && html.includes('R$ 4') && html.includes('R$ 10'));
 for (const sign of signs) {
     assert.ok(existsSync(`assets/zodiaco/${sign.dataset.zodiacId}.wav`));
+    const ext = ['aquario', 'peixes'].includes(sign.dataset.zodiacId) ? 'svg' : 'jpg';
+    assert.ok(existsSync(`assets/zodiaco/${sign.dataset.zodiacId}.${ext}`));
     window.document.querySelector(`[data-zodiac-id="${sign.dataset.zodiacId}"]`).click();
     assert.equal(window.document.documentElement.dataset.zodiac, sign.dataset.zodiacId);
+    assert.ok(window.document.documentElement.style.getPropertyValue('--zodiac-wallpaper').includes(`/assets/zodiaco/${sign.dataset.zodiacId}.${ext}`));
 }
 assert.equal($('[data-zodiac-id="peixes"]').getAttribute('aria-pressed'), 'true');
 $('#zodiac-music').click();
@@ -39,6 +42,7 @@ assert.ok($('#zodiac-music').textContent.includes('Parar'));
 $('#zodiac-reset').click();
 assert.equal(player.paused, true);
 assert.equal(window.document.documentElement.hasAttribute('data-zodiac'), false);
+assert.equal(window.document.documentElement.style.getPropertyValue('--zodiac-wallpaper'), '');
 assert.equal($('#zodiac-music').disabled, true);
 console.log('✓ Zodíaco: 12 prévias, trilhas, preços informativos e encerramento sem compra');
 dom.window.close();
