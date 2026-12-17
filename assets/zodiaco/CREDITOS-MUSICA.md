@@ -21,6 +21,14 @@ Músicas de **HoliznaCC0**, baixadas pelo usuário do Free Music Archive e recod
 | Aquário | Cave 3 |
 | Peixes | Cave 4 |
 
+## Conferência de direitos antes de comercializar
+
+As páginas dos dois álbuns no Free Music Archive declaram CC0 1.0 e indicam que a licença de cada faixa deve ser conferida individualmente. As páginas individuais não retornaram o conteúdo da licença nesta verificação; portanto **as 12 licenças individuais continuam pendentes**. Não afirmar que foram verificadas nem iniciar venda antes de conferir e guardar os registros.
+
+Outra referência: [Gamer Music na página do artista no Bandcamp](https://holiznacc0.bandcamp.com/album/gamer-music) lista várias das faixas e a biografia do artista menciona CC0, mas a página do álbum também mostra “some rights reserved”. Não é suficiente, isoladamente, para resolver a licença específica de cada gravação. É importante conferir a página da faixa no Free Music Archive e, havendo dúvida ou samples de terceiros, pedir esclarecimento ao titular.
+
+Páginas a conferir: [Beginning 1](https://freemusicarchive.org/music/holiznacc0/gamer-soundtrack-beginnings/beginning-1/), [Beginning 2](https://freemusicarchive.org/music/holiznacc0/gamer-soundtrack-beginnings/beginning-2/), [Beginning 3](https://freemusicarchive.org/music/holiznacc0/gamer-soundtrack-beginnings/beginning-3/), [Beginning 4](https://freemusicarchive.org/music/holiznacc0/gamer-soundtrack-beginnings/beginning-4/), [Beginning 5](https://freemusicarchive.org/music/holiznacc0/gamer-soundtrack-beginnings/beginning-5/), [Beginning 6](https://freemusicarchive.org/music/holiznacc0/gamer-soundtrack-beginnings/beginning-6/), [Beginning 7](https://freemusicarchive.org/music/holiznacc0/gamer-soundtrack-beginnings/beginning-7/), [Beginning 3 v 2](https://freemusicarchive.org/music/holiznacc0/gamer-soundtrack-beginnings/beginning-3-v-2/), [Cave 1](https://freemusicarchive.org/music/holiznacc0/gamer-soundtrack-caves/cave-1/), [Cave 2](https://freemusicarchive.org/music/holiznacc0/gamer-soundtrack-caves/cave-2/), [Cave 3](https://freemusicarchive.org/music/holiznacc0/gamer-soundtrack-caves/cave-3/) e [Cave 4](https://freemusicarchive.org/music/holiznacc0/gamer-soundtrack-caves/cave-4/).
+
 ---
 
 # Arranjos instrumentais anteriores (não são as trilhas atuais)

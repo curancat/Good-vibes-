@@ -28,8 +28,11 @@ export async function processTestWebhook({request, secret, accessToken, sellerId
     const verdict = avaliarOrder({provider, saved, expectedProviderId:providerId, expectedSellerId:sellerId, expectedLiveMode:false});
     if (verdict.resultado === 'inconsistente') return {status:422, code:'inconsistent'};
     if (verdict.resultado === 'revisao') {
-      // Reembolso não altera posse até existir uma transação de reconciliação segura.
-      return {status:503, code:'manual_review_required'};
+      // Suspende somente a concessão deste pedido até revisão; não afeta outras compras.
+      if (typeof store.applyReviewOnce !== 'function') return {status:503, code:'manual_review_required'};
+      const result = await store.applyReviewOnce({order:saved,providerId});
+      if (!['reviewed','already_reviewed'].includes(result)) throw new Error('Resultado não reconhecido');
+      return {status:200, code:result};
     }
     if (verdict.resultado === 'pendente') return {status:200, code:'pending'};
     const rights = planejarDireitos(saved,verdict);

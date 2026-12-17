@@ -34,3 +34,10 @@ test('falha de persistência não confirma recebimento; dados ambíguos rejeitad
  assert.equal((await processTestWebhook(params(s))).status,503);
  assert.equal((await processTestWebhook(params(s,{request:request(sig,`?type=order&data.id=${id}&data.id=outro`)}))).status,400);
 });
+
+test('reembolso chama suspensão transacional somente do pedido confirmado',async()=>{
+ const s=store(); let suspended=0;
+ s.applyReviewOnce=async ({order,providerId})=>{assert.equal(order.uid,'user-a');assert.equal(providerId,id);suspended++;return 'reviewed';};
+ const result=await processTestWebhook(params(s,{fetcher:async()=>Response.json({...provider,status:'refunded',status_detail:'refunded'})}));
+ assert.equal(result.code,'reviewed'); assert.equal(suspended,1); assert.equal(s.result,null);
+});

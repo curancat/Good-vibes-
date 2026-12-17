@@ -34,12 +34,14 @@ export function firestoreConfirmationStore({projectId,getAccessToken,fetcher=fet
     if(order.orderId!==id) throw new Error('Pedido inválido');
     return {order,updateTime:document.updateTime};
   }
-  async function alreadyApplied(order,providerId,h) {
-    const grant=await readDocument('store_grants',order.orderId,h);
+  function checkGrant(grant,order,providerId) {
     const f=grant?.fields;
     if(!f || f.uid?.stringValue!==order.uid || f.orderId?.stringValue!==order.orderId || f.providerId?.stringValue!==providerId ||
        f.produto?.stringValue!==order.produto || f.tema?.booleanValue!==true || f.trilha?.booleanValue!==(order.produto!=='tema') ||
        !Array.isArray(f.signos?.arrayValue?.values) || JSON.stringify(f.signos.arrayValue.values.map(v=>v.stringValue))!==JSON.stringify(order.signos)) throw new Error('Concessão inconsistente');
+  }
+  async function alreadyApplied(order,providerId,h) {
+    checkGrant(await readDocument('store_grants',order.orderId,h),order,providerId);
     return 'already_applied';
   }
   return {
@@ -47,6 +49,30 @@ export function firestoreConfirmationStore({projectId,getAccessToken,fetcher=fet
       if(!ORDER_ID.test(id || '')) throw new Error('ID inválido');
       const loaded=await loadOrder(id,await headers());
       return loaded?.order || null;
+    },
+    async applyReviewOnce({order,providerId}) {
+      if(!order || !ORDER_ID.test(order.orderId || '') || typeof providerId!=='string' || !PROVIDER_ID.test(providerId)) throw new Error('Pedido inválido');
+      const h=await headers();
+      const loaded=await loadOrder(order.orderId,h);
+      if(!loaded || !sameOrder(loaded.order,order)) throw new Error('Pedido alterado');
+      const grant=await readDocument('store_grants',order.orderId,h);
+      if(loaded.order.status==='revisao') {
+        if(grant) throw new Error('Concessão inconsistente');
+        return 'already_reviewed';
+      }
+      if(!['reservado','confirmado'].includes(loaded.order.status)) throw new Error('Estado inválido');
+      if(loaded.order.status==='confirmado' && !grant) throw new Error('Concessão ausente');
+      if(grant) {
+        checkGrant(grant,loaded.order,providerId);
+        if(typeof grant.updateTime!=='string' || !grant.updateTime) throw new Error('Versão da concessão ausente');
+      }
+      const body={writes:[{update:{name:`${root}/store_orders/${order.orderId}`,fields:{status:{stringValue:'revisao'}}},updateMask:{fieldPaths:['status']},currentDocument:{updateTime:loaded.updateTime}}]};
+      if(grant) body.writes.push({delete:`${root}/store_grants/${order.orderId}`,currentDocument:{updateTime:grant.updateTime}});
+      const response=await fetcher(`https://firestore.googleapis.com/v1/projects/${projectId}/databases/(default)/documents:commit`,{method:'POST',headers:h,body:JSON.stringify(body)});
+      if(response.ok) return 'reviewed';
+      const reread=await loadOrder(order.orderId,h);
+      if(reread && sameOrder(reread.order,order) && reread.order.status==='revisao' && !await readDocument('store_grants',order.orderId,h)) return 'already_reviewed';
+      throw new Error('Revisão não gravada');
     },
     async applyConfirmedOnce({order,providerId,rights}) {
       if(!order || !ORDER_ID.test(order.orderId || '') || typeof providerId!=='string' || !PROVIDER_ID.test(providerId)) throw new Error('Pedido inválido');
