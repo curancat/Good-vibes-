@@ -1,0 +1,18 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import worker, { quote, SIGNS } from '../worker-pagamentos/worker.mjs';
+
+test('preços e regras dos produtos são calculados no servidor', () => {
+  assert.deepEqual(quote({produto:'tema', signos:['aries']}), {produto:'tema',signos:['aries'],valorCentavos:300,moeda:'BRL',disponivelParaCompra:false});
+  assert.equal(quote({produto:'tema_trilha', signos:['peixes']}).valorCentavos, 400);
+  for (const n of [3, 7]) assert.equal(quote({produto:'pacote', signos:SIGNS.slice(0,n)}).valorCentavos, 1000);
+});
+test('não aceita preços enviados pelo cliente, repetidos ou quantidades fora da regra', () => {
+  for (const input of [{produto:'tema',signos:['aries'],valorCentavos:1},{produto:'pacote',signos:['aries','aries','leao']},{produto:'pacote',signos:SIGNS.slice(0,2)},{produto:'pacote',signos:SIGNS.slice(0,8)},{produto:'tema',signos:['outro']},{produto:'toString',signos:['aries']}]) assert.throws(() => quote(input));
+});
+test('endpoint só faz simulação; checkout e webhook indisponíveis', async () => {
+  let r = await worker.fetch(new Request('https://example.test/health')); assert.equal((await r.json()).pagamentos, false);
+  r = await worker.fetch(new Request('https://example.test/quote', {method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({produto:'pacote',signos:['aries','leao','peixes']})})); assert.equal((await r.json()).valorCentavos,1000);
+  r = await worker.fetch(new Request('https://example.test/quote', {method:'POST',headers:{'content-type':'application/json'},body:'{}'})); assert.equal(r.status,400);
+  for (const route of ['/checkout','/webhook']) { r = await worker.fetch(new Request('https://example.test'+route,{method:'POST'})); assert.equal(r.status,404); }
+});

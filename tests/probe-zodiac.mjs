@@ -47,6 +47,16 @@ for (const sign of signs) {
     assert.ok(window.document.documentElement.style.getPropertyValue('--zodiac-detail').includes(`/assets/zodiaco/detalhes/${sign.dataset.zodiacId}.svg`));
 }
 assert.equal(animations.size, 12);
+const product = $('#zodiac-product');
+const checks = [...window.document.querySelectorAll('#zodiac-shop-signs input')];
+assert.equal(checks.length, 12);
+product.value = 'pacote'; product.dispatchEvent(new window.Event('change'));
+for (const box of checks.slice(0,3)) { box.checked = true; box.dispatchEvent(new window.Event('change', {bubbles:true})); }
+assert.ok($('#zodiac-shop-summary').textContent.includes('R$ 10'));
+assert.ok($('#zodiac-shop-credits').textContent.includes('HoliznaCC0'));
+for (const box of checks.slice(3,8)) { box.checked = true; box.dispatchEvent(new window.Event('change', {bubbles:true})); }
+assert.ok($('#zodiac-shop-summary').textContent.includes('8 selecionados'));
+assert.equal(window.document.querySelector('.zodiac-shop button').disabled, true);
 assert.ok($('#zodiac-track-credit').textContent.includes('Cave 4 — HoliznaCC0'));
 assert.ok(html.includes('https://creativecommons.org/publicdomain/zero/1.0/'));
 assert.equal($('[data-zodiac-id="peixes"]').getAttribute('aria-pressed'), 'true');

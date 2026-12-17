@@ -1,0 +1,14 @@
+# Worker da lojinha — preparação, sem pagamento
+
+Este código é uma fundação independente para Cloudflare Workers. **Não gera cobrança, não valida usuários, não recebe webhooks, não grava no Firestore e não libera produtos. Não usar para vendas.** `/health` informa o estado; `POST /quote` valida produto, signos e preço em centavos no servidor. Não recebe dados pessoais. Não vinculado ao site em produção. Para testar localmente: `node --test tests/worker-pagamentos.test.mjs` a partir da raiz.
+
+## Antes de aceitar dinheiro
+
+- Implementar autenticação de ID token Firebase (assinatura, emissor, audience, expiração e usuário), autorização e controles de abuso.
+- Criar pedido persistente atômico, com preço calculado no servidor e chave de idempotência estável, antes da chamada externa. Tratar falhas, reenvios e reconciliação.
+- Integrar Checkout Pro **Orders API** em modo de teste, usando segredo no Cloudflare (nunca no Git). Validar configuração de Pix, resultado e URLs de retorno.
+- Receber e validar assinatura de webhook conforme documentação do produto; consultar a order diretamente na API do Mercado Pago. Conferir ambiente, recebedor, referência do pedido, moeda, valor total, situação de pagamento efetivamente aprovado, reembolsos e duplicatas. Nunca conceder posse pelo retorno do navegador.
+- Gravar posse em Firestore com identidade de serviço e privilégio mínimo; clientes nunca podem escrever compras. Criar regras e testes reais no emulador, transações idempotentes e tratamento de perda de webhook.
+- Implementar tela de pedidos e liberação de temas comprados, suporte e políticas de reembolso. Testar ponta a ponta antes de produção, revisar custos, privacidade e licenças de cada faixa.
+
+Referências: https://www.mercadopago.com.br/developers/pt/docs/checkout-pro-orders/create-order ; https://developers.cloudflare.com/workers/configuration/secrets/ ; https://firebase.google.com/docs/auth/admin/verify-id-tokens

@@ -63,6 +63,25 @@
         play.disabled = false;
         renderButtons();
     }
+    // Carrinho ilustrativo local: nenhuma compra, pedido ou posse é criada.
+    const product = document.getElementById('zodiac-product');
+    const shopSigns = document.getElementById('zodiac-shop-signs');
+    const shopSummary = document.getElementById('zodiac-shop-summary');
+    const shopCredits = document.getElementById('zodiac-shop-credits');
+    if (product && shopSigns && shopSummary && shopCredits) {
+        shopSigns.innerHTML = signs.map(sign => `<label><input type="checkbox" value="${sign.id}"> ${sign.glyph} ${sign.name}</label>`).join('');
+        const updateShop = () => {
+            const chosen = [...shopSigns.querySelectorAll('input:checked')].map(input => signs.find(sign => sign.id === input.value)).filter(Boolean);
+            const bundle = product.value === 'pacote';
+            const valid = bundle ? chosen.length >= 3 && chosen.length <= 7 : chosen.length === 1;
+            const price = bundle ? 'R$ 10' : product.value === 'tema_trilha' ? 'R$ 4' : 'R$ 3';
+            shopSummary.textContent = valid ? `Simulação: ${price} · ${chosen.map(sign => sign.name).join(', ')}. Não disponível para compra.` : bundle ? `Selecione de 3 a 7 signos (${chosen.length} selecionados).` : `Selecione 1 signo (${chosen.length} selecionados).`;
+            shopCredits.textContent = product.value !== 'tema' && chosen.length ? `Músicas de HoliznaCC0: ${chosen.map(sign => `${sign.name}: ${tracks[sign.id]}`).join(' · ')}. Áudios recodificados.` : '';
+        };
+        product.addEventListener('change', updateShop);
+        shopSigns.addEventListener('change', updateShop);
+        updateShop();
+    }
     grid.addEventListener('click', event => {
         const button = event.target.closest('[data-zodiac-id]');
         const sign = signs.find(item => item.id === button?.dataset.zodiacId);

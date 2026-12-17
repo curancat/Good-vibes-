@@ -390,6 +390,21 @@
                         <p class="zodiac-notice"><strong>Prévia gratuita:</strong> loja em preparação. Nenhum pagamento é cobrado e nenhuma compra é realizada.</p>
                     </div>
                     <div class="zodiac-prices card"><strong>Preços planejados</strong><p>Tema R$ 3 · Tema + trilha R$ 4 · 3 a 7 signos com trilhas R$ 10</p><small>Os valores e produtos ainda não estão disponíveis para compra.</small></div>
+                    <section class="zodiac-shop card" aria-labelledby="zodiac-shop-title">
+                        <h3 id="zodiac-shop-title">Monte seu pacote <small>— simulação</small></h3>
+                        <p>Escolha um produto e os signos. Esta simulação não cria pedido, não salva a seleção e não cobra.</p>
+                        <label for="zodiac-product">Produto</label>
+                        <select id="zodiac-product">
+                            <option value="tema">Tema — R$ 3</option>
+                            <option value="tema_trilha">Tema + trilha — R$ 4</option>
+                            <option value="pacote">3 a 7 temas + trilhas — R$ 10</option>
+                        </select>
+                        <fieldset><legend>Signos</legend><div id="zodiac-shop-signs" class="zodiac-shop-signs"></div></fieldset>
+                        <p id="zodiac-shop-summary" role="status" aria-live="polite"></p>
+                        <p id="zodiac-shop-credits" class="zodiac-note"></p>
+                        <p class="zodiac-note">As faixas são de HoliznaCC0, disponibilizadas no Free Music Archive; a licença individual ainda está em verificação. Os links dos álbuns estão abaixo.</p>
+                        <button type="button" class="secondary-btn" disabled>Compra indisponível</button>
+                    </section>
                     <div id="zodiac-grid" class="zodiac-grid" aria-label="Signos disponíveis para prévia"></div>
                     <div class="zodiac-controls card">
                         <p id="zodiac-status" role="status" aria-live="polite">Escolha um signo para experimentar.</p>
