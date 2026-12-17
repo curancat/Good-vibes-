@@ -1,4 +1,4 @@
 {
-  "version": "12.0.0",
-  "notes": "v12.0.0 — Presilha de joias: cada rastro coletado dá 1 joia da hora, que fica na caixa. A Presilha agora tem uma grade de 12 encaixes: quantas joias do mesmo tipo estão encaixadas é o nível da skill (1 a 3; nível 2 é o que o Relógio faz, 1 é menos, 3 é mais) e usar a skill (ou desfazer a magia) gasta todas as joias encaixadas dela — as da caixa são reserva. Duas joias diferentes lado a lado formam uma skill combinada: as duas horas em um só procedimento, cada uma no seu nível. A 3h não se usa: só desfaz a marca de quem recebeu uma hora emprestada. Receita nova na Mesa de Trabalho: 1 Barra de Cobre + 1 Quartzo. As regras do banco mudam (v6.9.0): publique no Console."
+  "version": "12.0.1",
+  "notes": "v12.0.1 — Corrige a remoção da Presilha do Baú ao guardá-la ou entregá-la. Receita: 1 Barra de Cobre acima de 1 Quartzo na Mesa de Trabalho. Para as joias da v12, publique as regras v6.9.0 no Console do Firebase."
 }

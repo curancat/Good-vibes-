@@ -2093,7 +2093,10 @@ async function saveEconomy(patch) {
     if (obvIsFrozen()) return;   // 5h (Pausa): o app está congelado; os tempos são acertados quando a pausa acabar
     economyState = { ...economyState, ...patch };
     try {
-        await obvSetDoc(ecoUserRef(), patch, { merge: true });
+        // O inventário é um mapa completo: mesclar suas chaves manteria itens removidos.
+        const opts = Object.prototype.hasOwnProperty.call(patch, 'inv')
+            ? { mergeFields: Object.keys(patch) } : { merge: true };
+        await obvSetDoc(ecoUserRef(), patch, opts);
     } catch (err) {
         console.warn('Falha ao salvar a economia:', err?.message);
         showToast('Não consegui salvar sua economia. Verifique as regras do Firestore.', 'error');
@@ -7791,7 +7794,7 @@ setInterval(tickClock, 1000);
 /* ================= ATUALIZAÇÃO DO APP (NOVA VERSÃO) ================= */
 // ATENÇÃO: subir junto com version.json/sw.js em CADA release — se ficar pra
 // trás, o app acha que há atualização pra sempre e o aviso não some.
-const APP_VERSION = '12.0.0';
+const APP_VERSION = '12.0.1';
 const appVersionEl = $('#app-version');
 if (appVersionEl) appVersionEl.textContent = `Good Vibes 🌊 · O Refúgio · v${APP_VERSION}`;
 let swRegistration = null;
@@ -11074,7 +11077,7 @@ async function clipGiftTo(uid, name) {
             const d = (await tx.get(ref)).data() || {};
             const inv = { ...(d.inv || {}) };
             delete inv[OBV.CLIP_ID];
-            await tx.set(ref, { inv }, { merge: true });
+            await tx.update(ref, { inv });
             await tx.set(doc(collection(db, 'gifts')), { from: currentUser.uid, fromName: currentUserProfile.name || 'Alguém', to: uid, status: 'pending', createdAt: serverTimestamp(), materialId: OBV.CLIP_ID, materialQty: 1 });
             await tx.update(cref, { holder: uid, holderName: String(name || '').slice(0, 60) });
         });
@@ -11100,7 +11103,7 @@ async function clipStore() {
             const d = (await tx.get(ref)).data() || {};
             const inv = { ...(d.inv || {}) };
             delete inv[OBV.CLIP_ID];
-            await tx.set(ref, { inv }, { merge: true });
+            await tx.update(ref, { inv });
             await tx.update(cref, { holder: '', holderName: '' });
         });
         clipRegistry = { ...(clipRegistry || {}), holder: '', holderName: '' };

@@ -711,7 +711,11 @@ const setDoc = async (ref, patch, opts) => {
   const merged = { ...(m[ref.id] || {}), ...patch };
   if (!restoreOk(op, ref, patch, merged)) checkWrite(op, ref, ref.col === 'oblivion_machines' ? merged : patch);   // as regras veem o documento inteiro
   if (ref.col.startsWith('oblivion_impostor_log/')) m[ref.id] = { before: clone(patch.before), at: patch.at, markId: patch.markId };
-  else { const p = withTs(patch); m[ref.id] = ref.col.startsWith('oblivion_blackmail') || ref.col.startsWith('oblivion_illusion') || !(opts && opts.merge) ? { ...p } : { ...(m[ref.id] || {}), ...p }; }
+  else {
+    const p = withTs(patch);
+    if (opts?.merge && p.inv && Object.keys(p.inv).length) p.inv = { ...(m[ref.id]?.inv || {}), ...p.inv }; // merge recursivo do Firestore
+    m[ref.id] = ref.col.startsWith('oblivion_blackmail') || ref.col.startsWith('oblivion_illusion') || !(opts && (opts.merge || opts.mergeFields)) ? { ...p } : { ...(m[ref.id] || {}), ...p };
+  }
   touch();
 };
 const updateDoc = async (ref, patch) => {
@@ -4103,6 +4107,7 @@ if (!FORGE_CODE) {
   assert.deepEqual([$('#clip-box-count').textContent, $('#clip-grid-count').textContent, boxOf(1), boxOf(4), boxOf(6), boxOf(2), boxOf(11)], ['3', '2', 1, 1, 1, 0, 0], 'com as joias que foram junto (3 na caixa: 1h, 4h e 6h; 2 na grade: 2h e 11h)');
   assert.equal(await ev('clipCraftBlock()'), 'ela já está com você', 'Bia não cria outra');
   // guardar: o registro fica sem portador; quem montar a receita fica com ela
+  store.users.u999.inv.__regression_material = 3; // um mapa não vazio não deve conservar a Presilha
   click($('#clip-store-btn'));
   await sleep(250);
   assert.ok($('#confirm-modal').classList.contains('active'), 'guardar pede confirmação');
@@ -4110,6 +4115,7 @@ if (!FORGE_CODE) {
   $('#confirm-ok-btn').click();
   await until(() => clipReg().holder === '', 8000);
   assert.deepEqual([clipReg().holder, clipReg().holderName, store.users.u999.inv[C]], ['', '', undefined], 'guardada: sem portador e fora do baú');
+  assert.equal(store.users.u999.inv.__regression_material, 3, 'guardar preserva os outros materiais');
   assert.deepEqual([clipReg().slots.slice(0, 3), boxOf(6)], [['', '2', '11'], 1], 'as joias e a grade continuam no registro');
   await sleep(400);
   assert.equal(clipIcon(), null, 'sem a Presilha: nenhum ícone');
