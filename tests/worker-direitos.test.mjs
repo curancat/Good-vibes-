@@ -12,4 +12,6 @@ test('tema individual não inclui música; pacote inclui cada tema e trilha',()=
 test('não planeja acesso para pagamento pendente, outra conta ou valor divergente',()=>{
  for(const bad of [{...ok,resultado:'pendente'},{...ok,uid:'b'},{...ok,orderId:'outro'}]) assert.throws(()=>planejarDireitos(order,bad));
  assert.throws(()=>planejarDireitos({...order,valorCentavos:1},ok));
+ assert.throws(()=>planejarDireitos({...order,status:'reembolsado'},ok));
+ assert.equal(planejarDireitos({...order,status:'confirmado'},ok).length,1);
 });

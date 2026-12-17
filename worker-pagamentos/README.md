@@ -10,6 +10,8 @@ O adaptador `firestore-pedidos.mjs` utiliza criação de documento no REST e lê
 
 `confirmacao.mjs` e `direitos.mjs` avaliam dados simulados e planejam direitos em memória. Não estão conectados a rotas, não processam notificações nem liberam acesso. Os campos usados na resposta da Orders API, especialmente `live_mode`, devem ser verificados com dados reais do ambiente de teste; campos ausentes bloqueiam a confirmação. Ainda é obrigatório criar persistência atômica de direitos por pedido, reconciliar reembolsos e tratar posse de itens adquiridos por mais de um pedido antes de usar em produção.
 
+O `webhook-service.mjs` integra as verificações em testes com persistência falsa: rejeita assinatura inválida, consulta uma order simulada e chama uma transação idempotente **injetada**. Essa transação ainda não foi implementada no Firestore. Não há endpoint publicado, controle de concorrência real, reconciliação de reembolsos ou conferência do formato da API em ambiente real; reembolsos retornam erro temporário e exigem revisão manual. Não usar para vendas.
+
 ## Antes de aceitar dinheiro
 
 - Integrar e testar em ambiente real a autenticação de ID token Firebase; completar verificação de revogação/usuário desativado, autorização, limites de cache e controles de abuso antes de expor rotas protegidas.

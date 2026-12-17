@@ -1,0 +1,43 @@
+/** Orquestração experimental, sem rota pública nem persistência real. */
+import { verifyOrderNotification } from './mercadopago-signature.mjs';
+import { consultarOrder, avaliarOrder } from './confirmacao.mjs';
+import { planejarDireitos } from './direitos.mjs';
+const ORDER_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+/**
+ * As dependências são injetadas deliberadamente; ainda não há implementação
+ * de applyConfirmedOnce em Firestore. Ela DEVE gravar pedido + concessões numa
+ * única transação idempotente, proteger contra reembolsos e revalidação antiga,
+ * e manter a origem de cada direito para não desfazer outras compras.
+ * Não usar em produção sem testes reais, reconciliação e revisão.
+ */
+export async function processTestWebhook({request, secret, accessToken, sellerId, store, fetcher = fetch}) {
+  if (!(request instanceof Request) || request.method !== 'POST' || !store || typeof store.getOrder !== 'function' || typeof store.applyConfirmedOnce !== 'function') return {status:400, code:'invalid_request'};
+  const url = new URL(request.url);
+  const ids = url.searchParams.getAll('data.id');
+  const types = url.searchParams.getAll('type');
+  if (ids.length !== 1 || types.length !== 1 || types[0] !== 'order') return {status:400, code:'invalid_event'};
+  const providerId = ids[0];
+  const valid = await verifyOrderNotification({secret, signature:request.headers.get('x-signature'), requestId:request.headers.get('x-request-id'), dataId:providerId});
+  if (!valid) return {status:401, code:'invalid_signature'};
+  try {
+    const provider = await consultarOrder({providerId, accessToken}, fetcher);
+    if (typeof provider.external_reference !== 'string' || !ORDER_ID.test(provider.external_reference)) return {status:422, code:'invalid_reference'};
+    const saved = await store.getOrder(provider.external_reference.toLowerCase());
+    if (!saved) return {status:404, code:'order_not_found'};
+    const verdict = avaliarOrder({provider, saved, expectedProviderId:providerId, expectedSellerId:sellerId, expectedLiveMode:false});
+    if (verdict.resultado === 'inconsistente') return {status:422, code:'inconsistent'};
+    if (verdict.resultado === 'revisao') {
+      // Reembolso não altera posse até existir uma transação de reconciliação segura.
+      return {status:503, code:'manual_review_required'};
+    }
+    if (verdict.resultado === 'pendente') return {status:200, code:'pending'};
+    const rights = planejarDireitos(saved,verdict);
+    const result = await store.applyConfirmedOnce({order:saved, providerId, rights});
+    if (result !== 'applied' && result !== 'already_applied') throw new Error('Resultado não reconhecido');
+    return {status:200, code:result};
+  } catch {
+    // Falhas não devem ser reconhecidas como sucesso: Mercado Pago pode reenviar.
+    return {status:503, code:'retry_later'};
+  }
+}
