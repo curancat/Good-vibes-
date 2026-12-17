@@ -4,6 +4,8 @@ Este código é uma fundação independente para Cloudflare Workers. **Não gera
 
 O módulo `pedidos.mjs` modela uma reserva idempotente com armazenamento atômico injetado. Seus testes usam memória; **não implementa Firestore**, não está ligado ao Worker nem autoriza compras.
 
+O módulo `checkout-service.mjs` conecta reserva de pedido à criação de checkout apenas por dependências injetadas; testes são simulados. Não é uma rota, não garante credenciais de teste e não libera produtos. A recuperação de falhas, autenticação, status, pagamento, reembolso e reconciliação ainda não estão integrados.
+
 O adaptador `firestore-pedidos.mjs` utiliza criação de documento no REST e lê o registro existente em conflito (409), sem sobrescrevê-lo. Foi exercitado com respostas simuladas, **não com Firestore real ou emulador**. Recebe OAuth de serviço por função injetada; não fornece credenciais, não está conectado ao Worker nem modifica regras publicadas. O uso de credenciais de serviço ignora regras Firestore e depende de IAM: avaliar privilégio mínimo e isolamento antes de configurar acesso; não presumir isolamento por coleção.
 
 ## Antes de aceitar dinheiro

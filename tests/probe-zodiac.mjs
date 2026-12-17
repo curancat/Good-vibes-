@@ -48,15 +48,28 @@ for (const sign of signs) {
 }
 assert.equal(animations.size, 12);
 const product = $('#zodiac-product');
-const checks = [...window.document.querySelectorAll('#zodiac-shop-signs input')];
+let checks = [...window.document.querySelectorAll('#zodiac-grid input')];
 assert.equal(checks.length, 12);
+assert.ok(checks.every(box => box.type === 'radio'));
+checks[0].click(); checks[1].click();
+assert.equal(window.document.querySelectorAll('#zodiac-grid input:checked').length, 1);
+assert.equal(checks[1].checked, true);
+assert.ok($('#zodiac-shop-summary').textContent.includes('R$ 3'));
 product.value = 'pacote'; product.dispatchEvent(new window.Event('change'));
-for (const box of checks.slice(0,3)) { box.checked = true; box.dispatchEvent(new window.Event('change', {bubbles:true})); }
+checks = [...window.document.querySelectorAll('#zodiac-grid input')];
+assert.ok(checks.every(box => box.type === 'checkbox'));
+checks[0].click(); checks[2].click();
 assert.ok($('#zodiac-shop-summary').textContent.includes('R$ 10'));
 assert.ok($('#zodiac-shop-credits').textContent.includes('HoliznaCC0'));
-for (const box of checks.slice(3,8)) { box.checked = true; box.dispatchEvent(new window.Event('change', {bubbles:true})); }
-assert.ok($('#zodiac-shop-summary').textContent.includes('8 selecionados'));
-assert.equal(window.document.querySelector('.zodiac-shop button').disabled, true);
+for (const box of checks.slice(3,7)) box.click();
+assert.equal(window.document.querySelectorAll('#zodiac-grid input:checked').length, 7);
+assert.equal(checks[7].disabled, true);
+checks[0].click();
+assert.equal(checks[7].disabled, false);
+product.value = 'tema_trilha'; product.dispatchEvent(new window.Event('change'));
+assert.equal(window.document.querySelectorAll('#zodiac-grid input:checked').length, 1);
+assert.ok($('#zodiac-shop-summary').textContent.includes('R$ 4'));
+assert.equal($('#zodiac-buy-disabled').disabled, true);
 assert.ok($('#zodiac-track-credit').textContent.includes('Cave 4 — HoliznaCC0'));
 assert.ok(html.includes('https://creativecommons.org/publicdomain/zero/1.0/'));
 assert.equal($('[data-zodiac-id="peixes"]').getAttribute('aria-pressed'), 'true');

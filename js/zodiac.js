@@ -43,8 +43,26 @@
         playing = false;
         play.textContent = '▶ Ouvir trilha';
     }
+    const product = document.getElementById('zodiac-product');
+    const shopSummary = document.getElementById('zodiac-shop-summary');
+    const shopCredits = document.getElementById('zodiac-shop-credits');
+    let chosenIds = [];
     function renderButtons() {
-        grid.innerHTML = signs.map(sign => `<button type="button" class="zodiac-sign" data-zodiac-id="${sign.id}" aria-pressed="${selected?.id === sign.id}" style="--sign-color:${sign.color}"><span class="zodiac-glyph" aria-hidden="true">${sign.glyph}</span><span>${sign.name}</span><small>Experimentar</small></button>`).join('');
+        const bundle = product?.value === 'pacote';
+        grid.innerHTML = signs.map(sign => {
+            const checked = chosenIds.includes(sign.id);
+            const disabled = bundle && chosenIds.length >= 7 && !checked;
+            return `<div class="zodiac-choice" style="--sign-color:${sign.color}"><label class="zodiac-choice-label"><input type="${bundle ? 'checkbox' : 'radio'}" name="zodiac-selection" value="${sign.id}" ${checked ? 'checked' : ''} ${disabled ? 'disabled' : ''}><span class="zodiac-glyph" aria-hidden="true">${sign.glyph}</span><span>${sign.name}</span></label><button type="button" class="zodiac-preview" data-zodiac-id="${sign.id}" aria-pressed="${selected?.id === sign.id}">Experimentar</button></div>`;
+        }).join('');
+    }
+    function updateShop() {
+        if (!product || !shopSummary || !shopCredits) return;
+        const chosen = signs.filter(sign => chosenIds.includes(sign.id));
+        const bundle = product.value === 'pacote';
+        const valid = bundle ? chosen.length >= 3 && chosen.length <= 7 : chosen.length === 1;
+        const price = bundle ? 'R$ 10' : product.value === 'tema_trilha' ? 'R$ 4' : 'R$ 3';
+        shopSummary.textContent = valid ? `Seleção simulada: ${price} · ${chosen.map(sign => sign.name).join(', ')}. Não disponível para compra.` : bundle ? `Selecione de 3 a 7 signos (${chosen.length} selecionados).` : `Selecione 1 signo (${chosen.length} selecionados).`;
+        shopCredits.textContent = product.value !== 'tema' && chosen.length ? `Músicas de HoliznaCC0: ${chosen.map(sign => `${sign.name}: ${tracks[sign.id]}`).join(' · ')}. Áudios recodificados.` : '';
     }
     function select(sign) {
         stop();
@@ -61,27 +79,26 @@
         status.textContent = `Prévia de ${sign.name} ativa neste aparelho. A trilha é opcional.`;
         if (credit) credit.textContent = `Trilha: ${tracks[sign.id]} — HoliznaCC0 (Free Music Archive). Áudio recodificado para o aplicativo.`;
         play.disabled = false;
-        renderButtons();
+        grid.querySelectorAll('[data-zodiac-id]').forEach(button => button.setAttribute('aria-pressed', String(button.dataset.zodiacId === sign.id)));
     }
-    // Carrinho ilustrativo local: nenhuma compra, pedido ou posse é criada.
-    const product = document.getElementById('zodiac-product');
-    const shopSigns = document.getElementById('zodiac-shop-signs');
-    const shopSummary = document.getElementById('zodiac-shop-summary');
-    const shopCredits = document.getElementById('zodiac-shop-credits');
-    if (product && shopSigns && shopSummary && shopCredits) {
-        shopSigns.innerHTML = signs.map(sign => `<label><input type="checkbox" value="${sign.id}"> ${sign.glyph} ${sign.name}</label>`).join('');
-        const updateShop = () => {
-            const chosen = [...shopSigns.querySelectorAll('input:checked')].map(input => signs.find(sign => sign.id === input.value)).filter(Boolean);
-            const bundle = product.value === 'pacote';
-            const valid = bundle ? chosen.length >= 3 && chosen.length <= 7 : chosen.length === 1;
-            const price = bundle ? 'R$ 10' : product.value === 'tema_trilha' ? 'R$ 4' : 'R$ 3';
-            shopSummary.textContent = valid ? `Simulação: ${price} · ${chosen.map(sign => sign.name).join(', ')}. Não disponível para compra.` : bundle ? `Selecione de 3 a 7 signos (${chosen.length} selecionados).` : `Selecione 1 signo (${chosen.length} selecionados).`;
-            shopCredits.textContent = product.value !== 'tema' && chosen.length ? `Músicas de HoliznaCC0: ${chosen.map(sign => `${sign.name}: ${tracks[sign.id]}`).join(' · ')}. Áudios recodificados.` : '';
-        };
-        product.addEventListener('change', updateShop);
-        shopSigns.addEventListener('change', updateShop);
+    // Seleção ilustrativa não é compra; experimentar não seleciona nem concede itens.
+    product?.addEventListener('change', () => {
+        if (product.value !== 'pacote') chosenIds = chosenIds.slice(0, 1);
+        renderButtons(); updateShop();
+    });
+    grid.addEventListener('change', event => {
+        const input = event.target;
+        if (!input.matches('input[name="zodiac-selection"]')) return;
+        if (product.value === 'pacote') {
+            if (input.checked && chosenIds.length < 7 && !chosenIds.includes(input.value)) chosenIds.push(input.value);
+            if (!input.checked) chosenIds = chosenIds.filter(id => id !== input.value);
+        } else chosenIds = input.checked ? [input.value] : [];
+        // Atualiza apenas o estado desabilitado: mantém o foco no controle escolhido.
+        grid.querySelectorAll('input[name="zodiac-selection"]').forEach(item => {
+            item.disabled = product.value === 'pacote' && chosenIds.length >= 7 && !item.checked;
+        });
         updateShop();
-    }
+    });
     grid.addEventListener('click', event => {
         const button = event.target.closest('[data-zodiac-id]');
         const sign = signs.find(item => item.id === button?.dataset.zodiacId);
@@ -110,9 +127,10 @@
         play.disabled = true;
         status.textContent = 'Prévia encerrada. Escolha um signo para experimentar.';
         if (credit) credit.textContent = 'Trilhas de HoliznaCC0; selecione um signo para ver a faixa.';
-        renderButtons();
+        grid.querySelectorAll('[data-zodiac-id]').forEach(button => button.setAttribute('aria-pressed', 'false'));
     });
     audio.addEventListener('error', () => { if (selected) status.textContent = 'Não foi possível carregar a trilha. Verifique sua conexão.'; });
     document.addEventListener('visibilitychange', () => { if (document.hidden && playing) { stop(); status.textContent = 'Trilha pausada enquanto o aplicativo está em segundo plano.'; } });
     renderButtons();
+    updateShop();
 })();
