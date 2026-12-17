@@ -24,3 +24,13 @@ test('regra genérica de DM limita também restaurações a coleções dm_', () 
   assert.match(generic, /dmRoom\.matches\('dm_\.\*'\) && canRestore4/);
   assert.match(generic, /dmRoom\.matches\('dm_\.\*'\) && canRestoreDelete4/);
 });
+
+test('proposta de regras da loja não concede escrita direta ao cliente', () => {
+  const rules = readFileSync(new URL('../firestore.rules', import.meta.url), 'utf8');
+  for (const path of ['store_orders','store_grants']) {
+    const block = rules.split(`match /${path}/{orderId} {`)[1]?.split('}')[0];
+    assert.ok(block);
+    assert.match(block, /resource\.data\.uid == request\.auth\.uid/);
+    assert.match(block, /allow write: if false/);
+  }
+});

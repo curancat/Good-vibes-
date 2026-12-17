@@ -30,3 +30,7 @@ A regra genérica `/{dmRoom}/{messageId}` também casava documentos de outras co
 ### Persistência experimental de concessões
 
 `firestore-confirmacao.mjs` tenta um commit com atualização condicionada à versão do pedido e criação de documento de concessão único por pedido. Uma resposta perdida é reconciliada relendo ambos os documentos. Os testes usam servidor falso: **não demonstram segurança do Firestore real nem das regras**. Não há leitura de posse no app, revogação por reembolso, tratamento de múltiplas compras, autenticação de serviço, rota pública ou validação em emulador. Nunca configurar credenciais ou aceitar pagamentos antes dessas verificações.
+
+### Consulta e regras propostas
+
+`consulta-direitos.mjs` consulta concessões por UID verificado e combina tema e trilha de compras separadas. Apenas testes simulados; não está em uma rota nem no app e não trata reembolsos. As regras locais propõem leitura do comprador e proibição de escrita pelo cliente para `store_orders` e `store_grants`. Os testes de texto não executam as regras; é obrigatório testar permissões sobrepostas e consultas no emulador. **Regras não foram publicadas.** Identidades de serviço usam IAM e ignoram essas regras.

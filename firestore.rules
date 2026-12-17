@@ -874,6 +874,19 @@ service cloud.firestore {
       allow delete: if false;
     }
 
+    // ---------- LOJA (EM PREPARAÇÃO) ----------
+    // Leitura somente pelo comprador. Nenhum cliente pode escrever pedidos ou
+    // concessões. O backend de serviço usa IAM e não está sujeito a estas regras.
+    // IMPORTANTE: não publicar sem testes no emulador e revisão de todas as regras.
+    match /store_orders/{orderId} {
+      allow read: if signedIn() && resource.data.uid == request.auth.uid;
+      allow write: if false;
+    }
+    match /store_grants/{orderId} {
+      allow read: if signedIn() && resource.data.uid == request.auth.uid;
+      allow write: if false;
+    }
+
     // ---------- MENSAGENS DIRETAS ----------
     // Salas no formato dm_{uidA}_{uidB} (uids ordenados por quem
     // criou). Só quem tem o próprio uid no nome da sala lê/escreve.
