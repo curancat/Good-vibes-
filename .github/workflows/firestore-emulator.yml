@@ -1,0 +1,36 @@
+name: Testes de regras Firestore (emulador)
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'firestore.rules'
+      - 'tests/firestore-emulator/**'
+      - '.github/workflows/firestore-emulator.yml'
+  pull_request:
+    paths:
+      - 'firestore.rules'
+      - 'tests/firestore-emulator/**'
+      - '.github/workflows/firestore-emulator.yml'
+permissions:
+  contents: read
+jobs:
+  rules:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: tests/firestore-emulator
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: tests/firestore-emulator/package-lock.json
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - run: npm ci --no-audit --no-fund
+      - name: Executar emulador oficial e testes
+        run: npx firebase emulators:exec --project demo-good-vibes-rules --only firestore --config firebase.json 'npm test'
