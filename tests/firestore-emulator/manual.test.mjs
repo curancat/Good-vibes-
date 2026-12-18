@@ -82,3 +82,21 @@ test('reserva manual usa conta e preço do servidor, é idempotente e isolada da
   assert.equal((await getDoc(doc(ctx.firestore(),'store_orders',id))).exists(),false);
  });
 });
+
+test('fluxo manual simulado: reserva autenticada, nenhuma concessão antes da aprovação e liberação isolada',async()=>{
+ const {reservarPedidoManualExperimental}=await import('../../worker-pagamentos/pedido-manual-experimental.mjs');
+ const id='30d092db-33bd-4cd9-92f8-9da1b9b10f7d';
+ const verify=async token=>{if(token!=='sessao-ficticia-alice')throw Error('sessão inválida');return {uid:'alice'};};
+ const request={token:'sessao-ficticia-alice',orderId:id,selection:{produto:'pacote',signos:['aries','touro','peixes']},verificarSessao:verify,store:firestorePedidoManual(config)};
+ const pedido=await reservarPedidoManualExperimental(request);
+ assert.equal(pedido.uid,'alice');assert.equal(pedido.valorCentavos,1000);
+ assert.deepEqual(Object.keys(await consultarDireitos({...config,uid:'alice'})),[]);
+ const autorizacao={operador:'operador-ficticio',orderId:id,referencia:'pix-ficticio-456',autorizar:async()=>true,store};
+ await assert.rejects(concederManualExperimental({...autorizacao,autorizar:async()=>false}));
+ assert.deepEqual(Object.keys(await consultarDireitos({...config,uid:'alice'})),[]);
+ assert.equal(await concederManualExperimental(autorizacao),'aplicado');
+ assert.equal(await concederManualExperimental(autorizacao),'ja_aplicado');
+ const rights=await consultarDireitos({...config,uid:'alice'});
+ for(const sign of ['aries','touro','peixes']) assert.deepEqual(rights[sign],{tema:true,trilha:true});
+ assert.deepEqual(Object.keys(await consultarDireitos({...config,uid:'bob'})),[]);
+});
