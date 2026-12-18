@@ -2703,3 +2703,6 @@ html[data-zodiac] .app-header { border-radius: var(--z-panel); }
 .zodiac-tabs [role="tab"]:focus-visible { outline: 3px solid var(--zodiac-accent, #9b6cbe); outline-offset: 2px; }
 .zodiac-shop [role="tabpanel"][hidden] { display: none; }
 .zodiac-shop #zodiac-cart-status:empty { display: none; }
+
+/* Ícone da prévia pública; a autorização real não é feita pela interface. */
+.tile-admin-preview { background: linear-gradient(150deg, #b390e2, #4e397d); }

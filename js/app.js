@@ -565,6 +565,7 @@ const APPS = [
     { id: 'oblivion', label: 'Relógio', icon: '⏱️', tile: 'tile-oblivion', weapon: true },   // só aparece para quem está no registro como portador
     { id: 'clip', label: 'Presilha', icon: '🧷', tile: 'tile-clip', weapon: true },   // a segunda arma do Oblívio: só para quem está com ela
     { id: 'zodiac', label: 'Zodíaco', icon: '✨', tile: 'tile-zodiac' },
+    { id: 'admin-preview', label: 'Admin · prévia', icon: '🛡️', tile: 'tile-admin-preview' },
     { id: 'settings', label: 'Ajustes', icon: '⚙️', tile: 'tile-settings' },
 ];
 const DOCK_IDS = ['feed', 'chat', 'notifications', 'profile'];

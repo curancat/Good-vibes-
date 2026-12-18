@@ -2,13 +2,15 @@ import {readFileSync} from 'node:fs';
 import {pathToFileURL} from 'node:url';
 import assert from 'node:assert/strict';
 import {JSDOM} from 'jsdom';
-const html=readFileSync('tools/admin-loja-laboratorio.html','utf8');
+const embedded=process.env.GV_ADMIN_EMBUTIDO==='1';
+const html=readFileSync(embedded?'index.html':'tools/admin-loja-laboratorio.html','utf8');
 const dom=new JSDOM(html,{url:'https://exemplo.invalido/tools/admin-loja-laboratorio.html'});
 const {window}=dom;globalThis.document=window.document;
 // Qualquer tentativa de rede é uma falha do teste.
 globalThis.fetch=()=>{throw Error('A prévia não deve acessar a rede');};
 await import(pathToFileURL(`${process.cwd()}/js/admin-loja-laboratorio.mjs`).href);
 const $=id=>window.document.getElementById(id),tick=()=>new Promise(r=>setImmediate(r));
+if(embedded)assert.ok($('app-admin-preview').contains($('admin-panel-pedido')));
 assert.match($('admin-status').textContent,/fictício carregado/);
 assert.equal($('admin-panel-pedido').hidden,false);assert.equal($('admin-panel-conferencia').hidden,true);
 assert.equal($('admin-items').children.length,3);assert.equal($('admin-total').textContent,'R$ 5,21');

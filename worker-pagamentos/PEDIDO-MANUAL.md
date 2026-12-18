@@ -76,3 +76,5 @@ O modelo não é uma interface pronta, não autentica ou autoriza ninguém e nã
 ### Prévia visual administrativa
 
 `tools/admin-loja-laboratorio.html` apresenta abas de pedido, conferência e histórico, ligadas apenas a um exemplo fixo na memória. Pode ser aberto como página estática; não recebe credenciais nem dados de clientes, não acessa backend ou Pix e não concede nada. Atualizar a página apaga o exemplo. O acesso à demonstração não é autorização de operador. A interface administrativa verdadeira ainda precisará de login, autorização no servidor, dados reais protegidos, histórico persistente, tratamento de erros e a migração segura da economia.
+
+A mesma demonstração está disponível dentro do Good Vibes como o app **Admin · prévia**. O ícone e os dados fictícios são públicos: isso não constitui controle de acesso. Não há leitura de contas, pedidos ou pagamentos reais. O app administrativo operacional só poderá ser ligado após a autorização ser validada no servidor e a economia estar protegida; ocultar o ícone não é proteção.
