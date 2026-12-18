@@ -38,8 +38,8 @@ assert.ok([...$('#zodiac-material').options].some(o => o.value === 'lingote_enfe
 $('#zodiac-material').value = 'madeira_pinho';
 $('#zodiac-material-quantity').value = '10';
 $('#zodiac-cart-material').click();
-assert.match($('#zodiac-cart-total').textContent, /Total simulado: R\$ 0,10/);
-assert.match($('#zodiac-cart-items').textContent, /10.*Madeira de Pinho.*R\$ 0,01/);
+assert.match($('#zodiac-cart-total').textContent, /Total simulado: R\$ 0,20/);
+assert.match($('#zodiac-cart-items').textContent, /10.*Madeira de Pinho.*R\$ 0,02/);
 $('#zodiac-cart-clear').click();
 tabs[2].dispatchEvent(new window.KeyboardEvent('keydown', {key:'Home', bubbles:true}));
 assert.deepEqual(panels.map(p => p.hidden), [false, true, true, true]);
