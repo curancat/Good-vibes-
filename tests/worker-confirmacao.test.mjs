@@ -41,3 +41,11 @@ test('identificador da aplicação deve estar configurado e corresponder ao reto
  assert.equal(avaliarOrder({...params,expectedApplicationId:'abc'}).resultado,'inconsistente');
  assert.equal(avaliarOrder({...params,provider:{...provider,integration_data:{application_id:'99999'}}}).resultado,'inconsistente');
 });
+
+test('reembolsos e contestações exigem revisão mesmo com status creditado',()=>{
+ for(const field of ['refunds','chargebacks']) {
+  assert.equal(avaliarOrder({...params,provider:{...provider,transactions:{...provider.transactions,[field]:[{status:'in_process'}]}}}).resultado,'revisao');
+  assert.equal(avaliarOrder({...params,provider:{...provider,transactions:{...provider.transactions,[field]:[]}}}).resultado,'confirmado');
+  assert.equal(avaliarOrder({...params,provider:{...provider,transactions:{...provider.transactions,[field]:{}}}}).resultado,'inconsistente');
+ }
+});

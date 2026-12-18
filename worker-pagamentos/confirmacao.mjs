@@ -21,6 +21,14 @@ export function avaliarOrder({provider, saved, expectedProviderId, expectedSelle
       provider.type !== 'online' || provider.processing_mode !== 'manual') return {resultado:'inconsistente'};
   // Reembolsos e chargebacks exigem reconciliação; nunca presumir uma nova venda.
   if (['refunded','partially_refunded','charged_back'].includes(provider.status_detail) || ['refunded','charged_back'].includes(provider.status)) return {resultado:'revisao'};
+  // Mesmo com status principal creditado, listas de reembolsos/contestações
+  // requerem revisão. É uma suspensão conservadora, não decisão definitiva.
+  const tx=provider.transactions;
+  if (tx !== undefined && (tx === null || typeof tx !== 'object' || Array.isArray(tx))) return {resultado:'inconsistente'};
+  for (const field of ['refunds','chargebacks']) {
+    if (tx?.[field] !== undefined && !Array.isArray(tx[field])) return {resultado:'inconsistente'};
+    if (tx?.[field]?.length) return {resultado:'revisao'};
+  }
   if (provider.status !== 'processed' || provider.status_detail !== 'accredited') return {resultado:'pendente'};
   if (cents(provider.total_paid_amount) !== saved.valorCentavos) return {resultado:'inconsistente'};
   const payments = provider.transactions?.payments;

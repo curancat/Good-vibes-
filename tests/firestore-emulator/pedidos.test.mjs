@@ -101,3 +101,24 @@ test('checkout vincula Order antes da notificação simulada liberar direitos',a
  assert.equal(response.code,'already_applied');
  assert.deepEqual((await getRights('alice')).aries,{tema:true,trilha:true});
 });
+
+test('resposta antiga de aprovação não restaura compra suspensa por reembolso',async()=>{
+ const {firestoreVinculoOrder}=await import('../../worker-pagamentos/firestore-vinculo-order.mjs');
+ const {reconcileTestOrder}=await import('../../worker-pagamentos/webhook-service.mjs');
+ const order=await reserve(ids[0]), providerId='ORDTST123';
+ await firestoreVinculoOrder(config)({order,providerId});
+ await fulfillment.applyConfirmedOnce({order,providerId,rights:rights(order)});
+ const approved={id:providerId,external_reference:ids[0],user_id:'12345',integration_data:{application_id:'67890'},live_mode:false,currency:'BRL',type:'online',processing_mode:'manual',total_amount:'4.00',total_paid_amount:'4.00',status:'processed',status_detail:'accredited',transactions:{payments:[{status:'processed',status_detail:'accredited',paid_amount:'4.00'}]}};
+ let current={...approved,transactions:{...approved.transactions,refunds:[{status:'processed'}]}};
+ const fakeProvider=async url=>{
+  if(url!==`https://api.mercadopago.com/v1/orders/${providerId}`) throw Error('Rede externa não permitida');
+  return Response.json(current);
+ };
+ const args={orderId:ids[0],accessToken:'falso',sellerId:'12345',applicationId:'67890',store:fulfillment,fetcher:fakeProvider};
+ assert.equal((await reconcileTestOrder(args)).code,'reviewed');
+ assert.deepEqual(Object.keys(await getRights('alice')),[]);
+ current=approved; // Uma leitura atrasada de um estado anteriormente aprovado.
+ assert.equal((await reconcileTestOrder(args)).status,503);
+ assert.equal((await fulfillment.getOrder(ids[0])).status,'revisao');
+ assert.deepEqual(Object.keys(await getRights('alice')),[]);
+});
