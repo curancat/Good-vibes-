@@ -20,7 +20,7 @@ beforeEach(async()=>{
   for(const id of ids)await setDoc(doc(db,'laboratorio_gold_orders',id),{orderId:id,uid:'alice',catalogo:'preparacao-1',status:'reservado',moeda:'BRL',valorCentavos:10,itens:[{produto:'gold',quantidade:100}]});
  });
 });
-async function get(col,id){return env.withSecurityRulesDisabled(async ctx=>(await getDoc(doc(ctx.firestore(),col,id))).data());}
+async function get(col,id){let data;await env.withSecurityRulesDisabled(async ctx=>{data=(await getDoc(doc(ctx.firestore(),col,id))).data();});return data;}
 test('crédito é atômico, idempotente e usa valor salvo no pedido',async()=>{
  const entrega=criarEntregaGoldLaboratorio(config);
  assert.equal(await entrega({...args(),gold:999999,uid:'bob'}),'aplicado');
