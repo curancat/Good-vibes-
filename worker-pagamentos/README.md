@@ -16,6 +16,10 @@ O `webhook-service.mjs` integra as verificações em testes com persistência fa
 
 `tests/worker-loja-integrada.test.mjs` exercita os módulos de login, reserva, checkout, notificação, concessão e consulta com chaves e serviços totalmente fictícios. Não é um teste Pix real, não garante compatibilidade da API real e não substitui testes no emulador Firestore nem em Mercado Pago Test. Os módulos não foram conectados a rotas públicas ou ao app.
 
+### Rotas experimentais isoladas
+
+`rotas-experimentais.mjs` oferece um roteador de teste com funções injetadas para autenticar, iniciar checkout, consultar direitos e processar webhook. Ele **não está importado pelo Worker publicado**, não é um endpoint implantável e não deve receber credenciais reais ou ser exposto à internet. Os testes cobrem validação de entrada, identidade verificada, limite do corpo e fluxo integrado com serviços falsos. Permanecem pendentes os controles contra abuso, revogação de sessão, ligação segura às credenciais, validação dos formatos reais e testes reais de Pix e reembolso.
+
 ## Antes de aceitar dinheiro
 
 - Integrar e testar em ambiente real a autenticação de ID token Firebase; completar verificação de revogação/usuário desativado, autorização, limites de cache e controles de abuso antes de expor rotas protegidas.

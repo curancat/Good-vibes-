@@ -81,3 +81,25 @@ test('fluxo simulado: login, pedido, Pix pendente, confirmação, concessão e d
  const commits=fake.calls.filter(([url])=>url.endsWith('/documents:commit'));
  assert.equal(commits.length,1);
 });
+
+test('rotas experimentais integram checkout, webhook e direitos exclusivamente com serviços falsos',async()=>{
+ const {criarRotasExperimentais}=await import('../worker-pagamentos/rotas-experimentais.mjs');
+ const fake=makeFakeServices(), identity={uid};
+ const orders=firestoreOrderStore({projectId:project,getAccessToken,fetcher:fake.fetcher});
+ const fulfillment=firestoreConfirmationStore({projectId:project,getAccessToken,fetcher:fake.fetcher});
+ const route=criarRotasExperimentais({
+  verifyToken:async token=>{if(token!=='ficticio') throw Error('inválido');return identity;},
+  checkout:args=>prepareCheckout({...args,store:orders,accessToken:'mp-ficticio',fetcher:fake.fetcher}),
+  rights:verifiedUid=>consultarDireitos({projectId:project,uid:verifiedUid,getAccessToken,fetcher:fake.fetcher}),
+  webhook:request=>processTestWebhook({request,secret,accessToken:'mp-ficticio',sellerId:accountId,store:fulfillment,fetcher:fake.fetcher})
+ });
+ const created=await route(new Request('https://example.test/test/checkout',{method:'POST',headers:{authorization:'Bearer ficticio','content-type':'application/json'},body:JSON.stringify({orderId,selection:{produto:'tema_trilha',signos:['aries']}})}));
+ assert.equal(created.status,200);
+ async function hook(){const signed=await signedNotification();return route(new Request(signed.url.replace('/webhook','/test/webhook'),signed));}
+ assert.equal((await (await hook()).json()).code,'pending');
+ fake.approve();
+ assert.equal((await (await hook()).json()).code,'applied');
+ assert.equal((await (await hook()).json()).code,'already_applied');
+ const got=await route(new Request('https://example.test/test/rights',{headers:{authorization:'Bearer ficticio'}}));
+ assert.deepEqual((await got.json()).direitos.aries,{tema:true,trilha:true});
+});
