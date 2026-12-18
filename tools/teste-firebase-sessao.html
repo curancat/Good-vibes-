@@ -181,11 +181,32 @@
               ? "presente, texto numérico"
               : "presente, formato inesperado"
             : "ausente";
+          // Comparação apenas informativa: não valida assinatura nem substitui o backend.
+          const authTime = decodePayload(token).auth_time;
+          const validSince =
+            typeof u.validSince === "string" && /^\d{1,15}$/.test(u.validSince)
+              ? Number(u.validSince)
+              : NaN;
+          let comparison = "não foi possível comparar";
+          if (
+            Number.isSafeInteger(authTime) &&
+            Number.isSafeInteger(validSince)
+          ) {
+            comparison =
+              authTime < validSince
+                ? "autenticação anterior ao limite"
+                : authTime === validSince
+                  ? "autenticação igual ao limite"
+                  : "autenticação posterior ao limite";
+          }
           return (
             "Consulta concluída.\nProjeto do token: corresponde ao projeto de teste.\nCampo disabled: " +
             disabled +
             "\nCampo validSince: " +
             since +
+            "\nComparação de horários: " +
+            comparison +
+            "\nComparação informativa; não confirma assinatura ou revogação no backend." +
             "\nNenhum identificador ou dado pessoal incluído neste resultado."
           );
         }
