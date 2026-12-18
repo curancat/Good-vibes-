@@ -15,9 +15,16 @@ test('rejeita valores, conta, ambiente, referência e transações divergentes',
 });
 test('consulta somente endpoint oficial e não aceita ID devolvido diferente',async()=>{
  let called=0;
- const fetcher=async(url,options)=>{called++; assert.equal(url,'https://api.mercadopago.com/v1/orders/ORDTST123'); assert.equal(options.headers.Authorization,'Bearer ficticio'); return Response.json(provider);};
+ const fetcher=async(url,options)=>{called++; assert.equal(url,'https://api.mercadopago.com/v1/orders/ORDTST123'); assert.equal(options.headers.Authorization,'Bearer ficticio'); assert.equal(options.redirect,'error'); return Response.json(provider);};
  assert.equal((await consultarOrder({providerId:'ORDTST123',accessToken:'ficticio'},fetcher)).id,'ORDTST123');
  await assert.rejects(consultarOrder({providerId:'../rota',accessToken:'ficticio'},fetcher));
  await assert.rejects(consultarOrder({providerId:'ORDTST123',accessToken:'ficticio'},async()=>Response.json({...provider,id:'ORDOUTRO'})));
  assert.equal(called,1);
+});
+
+test('exemplo sem informação confiável de ambiente não libera compra',()=>{
+ // Campos ilustrativos da documentação não provam se a resposta GET identifica
+ // de modo confiável o ambiente. A ausência de live_mode precisa falhar fechada.
+ const {live_mode, ...documentedShape}=provider;
+ assert.equal(avaliarOrder({...params,provider:documentedShape}).resultado,'inconsistente');
 });

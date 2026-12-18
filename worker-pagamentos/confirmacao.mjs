@@ -29,7 +29,7 @@ export function avaliarOrder({provider, saved, expectedProviderId, expectedSelle
 
 export async function consultarOrder({providerId,accessToken}, fetcher = fetch) {
   if (typeof providerId !== 'string' || !/^ORD[A-Za-z0-9_-]{1,125}$/.test(providerId) || typeof accessToken !== 'string' || !accessToken || /[\r\n]/.test(accessToken)) throw new Error('Consulta inválida');
-  const response = await fetcher(`https://api.mercadopago.com/v1/orders/${providerId}`, {headers:{Accept:'application/json',Authorization:`Bearer ${accessToken}`}});
+  const response = await fetcher(`https://api.mercadopago.com/v1/orders/${providerId}`, {redirect:'error',headers:{Accept:'application/json',Authorization:`Bearer ${accessToken}`}});
   if (!response.ok) throw new Error('Falha ao consultar pedido');
   const result = await response.json();
   if (!result || result.id !== providerId) throw new Error('Resposta inválida');

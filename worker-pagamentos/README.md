@@ -56,3 +56,5 @@ A regra genérica `/{dmRoom}/{messageId}` também casava documentos de outras co
 `consulta-direitos.mjs` consulta concessões por UID verificado e combina tema e trilha de compras separadas. Testada com respostas simuladas e no emulador oficial; não está em uma rota pública nem no app. A suspensão experimental remove a concessão específica antes desta consulta, mas não foi validada em ambiente real. As regras locais propõem leitura do comprador e proibição de escrita pelo cliente para `store_orders` e `store_grants`. Os testes de texto não executam as regras; é obrigatório testar permissões sobrepostas e consultas no emulador. **Regras não foram publicadas.** Identidades de serviço usam IAM e ignoram essas regras.
 
 A revisão de isolamento e permissões está em [`ISOLAMENTO-E-PERMISSOES.md`](ISOLAMENTO-E-PERMISSOES.md).
+
+Pendências específicas dos contratos do provedor: [`CONTRATO-MERCADO-PAGO.md`](CONTRATO-MERCADO-PAGO.md).

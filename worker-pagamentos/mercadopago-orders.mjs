@@ -16,7 +16,7 @@ export async function createCheckoutOrder({selection, orderId, accessToken}, fet
     items: [{title: titles[priced.produto], unit_price:value, quantity:1}]
   };
   const response = await fetcher('https://api.mercadopago.com/v1/orders', {
-    method:'POST', headers:{ 'Content-Type':'application/json', Accept:'application/json', Authorization:`Bearer ${accessToken}`, 'X-Idempotency-Key':orderId },
+    method:'POST', redirect:'error', headers:{ 'Content-Type':'application/json', Accept:'application/json', Authorization:`Bearer ${accessToken}`, 'X-Idempotency-Key':orderId },
     body:JSON.stringify(payload)
   });
   if (!response.ok) throw new Error('Falha ao criar pedido no Mercado Pago');

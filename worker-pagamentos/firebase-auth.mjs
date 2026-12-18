@@ -16,7 +16,7 @@ function parsePart(part) {
 
 async function getKeys(fetcher, now, force = false) {
   if (!force && cachedKeys && now < validUntil) return cachedKeys;
-  const response = await fetcher(JWKS_URL, { headers: { accept: 'application/json' } });
+  const response = await fetcher(JWKS_URL, { redirect: 'error', headers: { accept: 'application/json' } });
   if (!response.ok) throw new Error('Chaves Firebase indisponíveis');
   const body = await response.json();
   if (!Array.isArray(body.keys) || !body.keys.length) throw new Error('Chaves Firebase inválidas');

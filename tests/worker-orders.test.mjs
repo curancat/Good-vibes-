@@ -6,7 +6,7 @@ const args={selection:{produto:'pacote',signos:['aries','touro','leao']},orderId
 test('monta pedido com preço do servidor e idempotência estável; não efetua rede',async()=>{
  let calls=0;
  const fetcher=async(url,options)=>{
-   calls++; assert.equal(url,'https://api.mercadopago.com/v1/orders');
+   calls++; assert.equal(url,'https://api.mercadopago.com/v1/orders'); assert.equal(options.redirect,'error');
    assert.equal(options.headers['X-Idempotency-Key'],orderId);
    const body=JSON.parse(options.body);
    assert.equal(body.total_amount,'10.00'); assert.equal(body.items[0].unit_price,'10.00');
