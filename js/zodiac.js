@@ -94,15 +94,25 @@
     const materialSelect = document.getElementById('zodiac-material');
     const materialQuantity = document.getElementById('zodiac-material-quantity');
     const materialAdd = document.getElementById('zodiac-cart-material');
-    // Lista para planejamento somente. Não autoriza esses materiais ou preços para venda.
+    // Referência visual, não catálogo de venda. O backend continua bloqueando materiais.
+    const materialPrice = gold => gold <= 20 ? 1 : gold <= 75 ? 2 : gold <= 200 ? 5 : 10;
+    const reais = value => `R$ ${(value / 100).toFixed(2).replace('.', ',')}`;
     const materialOptions = [...(window.GV_ECO?.RAW_MATERIALS || []), ...(window.GV_ECO?.REFINED_MATERIALS || [])]
-        .filter(item => item && typeof item.id === 'string' && /^[\p{L}\p{N}_-]{1,64}$/u.test(item.id) && typeof item.name === 'string' && !item.weapon && !item.unique);
-    const materialById = new Map(materialOptions.map(item => [item.id, {id:item.id, name:item.name, emoji:item.emoji || ''}]));
+        .filter(item => item && typeof item.id === 'string' && /^[\p{L}\p{N}_-]{1,64}$/u.test(item.id) && typeof item.name === 'string' && !item.weapon && !item.unique && Number.isSafeInteger(item.price) && item.price > 0);
+    const materialById = new Map(materialOptions.map(item => [item.id, {id:item.id, name:item.name, emoji:item.emoji || '', gold:item.price, cents:materialPrice(item.price)}]));
     if (materialSelect && materialAdd && materialById.size) {
         materialSelect.replaceChildren();
         const placeholder = document.createElement('option'); placeholder.value = ''; placeholder.textContent = 'Escolha um material'; materialSelect.append(placeholder);
         [...materialById.values()].sort((a,b) => a.name.localeCompare(b.name, 'pt-BR')).forEach(item => {
-            const option = document.createElement('option'); option.value = item.id; option.textContent = `${item.emoji} ${item.name}`; materialSelect.append(option);
+            const option = document.createElement('option'); option.value = item.id; option.textContent = `${item.emoji} ${item.name} — ${reais(item.cents)}/un.`; materialSelect.append(option);
+            const body = document.getElementById('zodiac-material-prices');
+            if (body) {
+                const row = document.createElement('tr');
+                for (const text of [`${item.emoji} ${item.name}`, String(item.gold), reais(item.cents)]) {
+                    const cell = document.createElement('td'); cell.textContent = text; row.append(cell);
+                }
+                body.append(row);
+            }
         });
         materialSelect.disabled = false; materialAdd.disabled = false;
     }
@@ -112,14 +122,13 @@
     const cartStatus = document.getElementById('zodiac-cart-status');
     const priceCents = Object.freeze({tema:300, tema_trilha:400, pacote:1000});
     const productNames = Object.freeze({tema:'Tema', tema_trilha:'Tema + trilha', pacote:'Pacote de temas + trilhas'});
-    const reais = value => `R$ ${(value / 100).toFixed(2).replace('.', ',')}`;
     function renderCart() {
         if (!cartItems || !cartTotal) return;
         cartItems.replaceChildren();
         cart.forEach((item, index) => {
             const li = document.createElement('li');
             const desc = document.createElement('span');
-            desc.textContent = item.product === 'material' ? `${item.quantity.toLocaleString('pt-BR')} × ${item.name} — preço pendente` : item.product === 'gold' ? `${item.quantity.toLocaleString('pt-BR')} gold` : `${productNames[item.product]}: ${item.signs.map(id => signs.find(sign => sign.id === id).name).join(', ')} — ${reais(item.price)}`;
+            desc.textContent = item.product === 'material' ? `${item.quantity.toLocaleString('pt-BR')} × ${item.name} — ${reais(item.cents)}/un. — ${reais(item.cents * item.quantity)}` : item.product === 'gold' ? `${item.quantity.toLocaleString('pt-BR')} gold` : `${productNames[item.product]}: ${item.signs.map(id => signs.find(sign => sign.id === id).name).join(', ')} — ${reais(item.price)}`;
             const remove = document.createElement('button');
             remove.type = 'button'; remove.className = 'secondary-btn'; remove.textContent = 'Remover';
             remove.setAttribute('aria-label', `Remover ${desc.textContent} do carrinho`);
@@ -130,8 +139,8 @@
             li.append(desc, remove); cartItems.append(li);
         });
         // Unidade inteira interna: décimo de centavo. Arredondar só no total.
-        const tenths = cart.reduce((sum, item) => sum + (item.product === 'material' ? 0 : item.product === 'gold' ? item.quantity : item.price * 10), 0);
-        cartTotal.textContent = cart.some(item => item.product === 'material') ? `Subtotal simulado (sem materiais): ${reais(Math.ceil(tenths / 10))} · total indisponível: materiais sem preço.` : `Total simulado: ${reais(Math.ceil(tenths / 10))}`;
+        const tenths = cart.reduce((sum, item) => sum + (item.product === 'material' ? item.cents * item.quantity * 10 : item.product === 'gold' ? item.quantity : item.price * 10), 0);
+        cartTotal.textContent = `Total simulado: ${reais(Math.ceil(tenths / 10))}`;
     }
     cartAdd?.addEventListener('click', () => {
         if (!product || !cartStatus) return;
@@ -170,9 +179,9 @@
         if (previous < 0 && cart.filter(item => item.product === 'material').length >= 20) {
             cartStatus.textContent = 'A simulação aceita até 20 materiais diferentes.'; return;
         }
-        const item = {product:'material', id:material.id, name:material.name, quantity};
+        const item = {product:'material', id:material.id, name:material.name, cents:material.cents, quantity};
         if (previous < 0) cart.push(item); else cart[previous] = item;
-        renderCart(); cartStatus.textContent = 'Material planejado sem preço. Não há pedido nem compra.';
+        renderCart(); cartStatus.textContent = 'Material adicionado à simulação. Não há pedido nem compra.';
     });
     cartClear?.addEventListener('click', () => {
         cart.length = 0; renderCart();
