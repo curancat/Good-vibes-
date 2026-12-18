@@ -1,0 +1,58 @@
+/** Somente emulador e dados fictícios. Não habilita vendas. */
+import {test,before,after,beforeEach} from 'node:test';
+import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
+import {initializeTestEnvironment,assertFails} from '@firebase/rules-unit-testing';
+import {doc,setDoc,getDoc,updateDoc} from 'firebase/firestore';
+import {criarEntregaMateriaisLaboratorio} from '../../worker-pagamentos/firestore-materiais-laboratorio.mjs';
+if(process.env.FIRESTORE_EMULATOR_HOST!=='127.0.0.1:8080')throw Error('Emulador local obrigatório');
+const projectId='demo-good-vibes-rules',ids=['93d092db-33bd-4cd9-92f8-9da1b9b10f7d','70d092db-33bd-4cd9-92f8-9da1b9b10f7d'];
+const fetcher=(url,opts)=>{const u=new URL(url);if(u.origin!=='https://firestore.googleapis.com'||!u.pathname.startsWith(`/v1/projects/${projectId}/databases/(default)/documents`))throw Error('Rede externa proibida');return fetch(`http://127.0.0.1:8080${u.pathname}${u.search}`,opts);};
+const config={projectId,fetcher,getAccessToken:async()=> 'owner',autorizar:async token=>{if(token!=='sessao-ficticia')throw Error('Não autorizado');return {uid:'operador-ficticio'};},catalogo:'laboratorio-1',materiais:{madeira_ficticia:8,lingote_fictício:25},goldPorCentavo:10};
+const args=(id=ids[0])=>({credencialOperador:'sessao-ficticia',orderId:id,referencia:'pix-ficticio-123'});
+const order=id=>({orderId:id,uid:'alice',catalogo:'laboratorio-1',status:'reservado',moeda:'BRL',valorCentavos:21,itens:[{produto:'gold',quantidade:100},{produto:'material',materialId:'madeira_ficticia',quantidade:10},{produto:'material',materialId:'lingote_fictício',quantidade:1}]});
+let env;
+before(async()=>{env=await initializeTestEnvironment({projectId,firestore:{rules:await readFile(new URL('../../firestore.rules',import.meta.url),'utf8')}});});
+after(async()=>{if(env)await env.cleanup();});
+beforeEach(async()=>{await env.clearFirestore();await env.withSecurityRulesDisabled(async ctx=>{
+ const db=ctx.firestore();await setDoc(doc(db,'laboratorio_materiais_contas','alice'),{gold:50,inv:{madeira_ficticia:2,outro_item:4},perfil:'preservado'});
+ for(const id of ids)await setDoc(doc(db,'laboratorio_materiais_pedidos',id),order(id));
+});});
+async function get(col,id){let data;await env.withSecurityRulesDisabled(async ctx=>{data=(await getDoc(doc(ctx.firestore(),col,id))).data();});return data;}
+test('concede quantidades salvas e gold de modo atômico com recibo, sem duplicar',async()=>{
+ const entregar=criarEntregaMateriaisLaboratorio(config);
+ assert.equal(await entregar({...args(),uid:'outra',materiais:{madeira_ficticia:999}}),'aplicado');assert.equal(await entregar(args()),'ja_aplicado');
+ const account=await get('laboratorio_materiais_contas','alice');assert.equal(account.gold,150);assert.deepEqual(account.inv,{madeira_ficticia:12,lingote_fictício:1,outro_item:4});assert.equal(account.perfil,'preservado');
+ const receipt=await get('laboratorio_materiais_recibos',ids[0]);assert.equal(receipt.operador,'operador-ficticio');assert.ok(receipt.at);assert.doesNotMatch(JSON.stringify(receipt),/sessao-ficticia|pix-ficticio-123/);
+ await assert.rejects(entregar(args(ids[1])));assert.equal((await get('laboratorio_materiais_pedidos',ids[1])).status,'reservado');
+});
+test('entregas concorrentes não perdem materiais, nem repetem o pedido',async()=>{
+ const entregar=criarEntregaMateriaisLaboratorio(config),a=args(),b={...args(ids[1]),referencia:'pix-ficticio-456'};
+ const settled=await Promise.allSettled([entregar(a),entregar(b)]);assert.ok(settled.some(x=>x.status==='fulfilled'));
+ await entregar(a);await entregar(b);const account=await get('laboratorio_materiais_contas','alice');assert.equal(account.gold,250);assert.equal(account.inv.madeira_ficticia,22);assert.equal(account.inv.lingote_fictício,2);
+});
+test('resposta perdida e chamadas simultâneas do mesmo pedido não duplicam',async()=>{
+ let lost=false;const entregar=criarEntregaMateriaisLaboratorio({...config,fetcher:async(url,opts)=>{const res=await fetcher(url,opts);if(url.endsWith('/documents:commit')&&!lost){lost=true;throw Error('resposta perdida');}return res;}});
+ const r=await Promise.allSettled([entregar(args()),entregar(args())]);assert.ok(r.some(x=>x.status==='fulfilled'));assert.equal(await entregar(args()),'ja_aplicado');
+ assert.equal((await get('laboratorio_materiais_contas','alice')).inv.madeira_ficticia,12);
+});
+test('pedido adulterado, operador não autorizado e inventário inválido falham sem entrega',async()=>{
+ const entregar=criarEntregaMateriaisLaboratorio(config);await assert.rejects(entregar({...args(),credencialOperador:'outro'}));
+ await env.withSecurityRulesDisabled(ctx=>updateDoc(doc(ctx.firestore(),'laboratorio_materiais_pedidos',ids[0]),{valorCentavos:1}));await assert.rejects(entregar(args()));
+ await env.withSecurityRulesDisabled(async ctx=>{await setDoc(doc(ctx.firestore(),'laboratorio_materiais_pedidos',ids[0]),order(ids[0]));await updateDoc(doc(ctx.firestore(),'laboratorio_materiais_contas','alice'),{inv:{madeira_ficticia:-10}});});
+ await assert.rejects(entregar(args()));assert.equal((await get('laboratorio_materiais_pedidos',ids[0])).status,'reservado');
+});
+test('repetição detecta adulteração no pedido, recibo e referência',async()=>{
+ const entregar=criarEntregaMateriaisLaboratorio(config);await entregar(args());
+ await env.withSecurityRulesDisabled(ctx=>updateDoc(doc(ctx.firestore(),'laboratorio_materiais_recibos',ids[0]),{operador:''}));await assert.rejects(entregar(args()));
+ await env.withSecurityRulesDisabled(ctx=>updateDoc(doc(ctx.firestore(),'laboratorio_materiais_recibos',ids[0]),{operador:'operador-ficticio'}));
+ await env.withSecurityRulesDisabled(ctx=>updateDoc(doc(ctx.firestore(),'laboratorio_materiais_pedidos',ids[0]),{itens:[{produto:'gold',quantidade:101},{produto:'material',materialId:'madeira_ficticia',quantidade:10},{produto:'material',materialId:'lingote_fictício',quantidade:1}]}));
+ await assert.rejects(entregar(args()));assert.equal((await get('laboratorio_materiais_contas','alice')).gold,150);
+});
+test('referências diferentes para mesmo pedido só permitem uma entrega',async()=>{
+ const entregar=criarEntregaMateriaisLaboratorio(config);const r=await Promise.allSettled([entregar(args()),entregar({...args(),referencia:'pix-ficticio-789'})]);assert.equal(r.filter(x=>x.status==='fulfilled').length,1);
+ assert.equal((await get('laboratorio_materiais_contas','alice')).inv.madeira_ficticia,12);
+});
+test('clientes não escrevem coleções de laboratório',async()=>{
+ const db=env.authenticatedContext('alice').firestore();for(const col of ['laboratorio_materiais_pedidos','laboratorio_materiais_contas','laboratorio_materiais_recibos','laboratorio_materiais_referencias'])await assertFails(setDoc(doc(db,col,'alice'),{gold:999999}));
+});
