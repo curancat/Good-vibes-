@@ -72,3 +72,7 @@ O laboratório também registra direitos fictícios de temas e trilhas junto com
 `js/loja-admin-carrinho-laboratorio.mjs` é somente um modelo de interface para dados fictícios. Copia o resumo de conta e linhas, verifica formatos, exige a marcação de conferência de conta e Pix antes de chamar a função de liberação e não envia valores/quantidades editáveis nessa chamada. Testa também respostas atrasadas e falhas. Limpar a tela **não cancela** uma operação que já chegou ao servidor; após erro ou interrupção é necessário consultar o estado do pedido novamente.
 
 O modelo não é uma interface pronta, não autentica ou autoriza ninguém e não confirma pagamento. Permissões, saldo, recotação, idempotência e histórico pertencem ao backend confiável e continuam necessários antes de ligar qualquer painel ao jogo.
+
+### Prévia visual administrativa
+
+`tools/admin-loja-laboratorio.html` apresenta abas de pedido, conferência e histórico, ligadas apenas a um exemplo fixo na memória. Pode ser aberto como página estática; não recebe credenciais nem dados de clientes, não acessa backend ou Pix e não concede nada. Atualizar a página apaga o exemplo. O acesso à demonstração não é autorização de operador. A interface administrativa verdadeira ainda precisará de login, autorização no servidor, dados reais protegidos, histórico persistente, tratamento de erros e a migração segura da economia.
