@@ -1,0 +1,65 @@
+/** Somente emulador e dados fictícios; não comprova IAM ou autenticação real. */
+import {test,before,after,beforeEach} from 'node:test';
+import assert from 'node:assert/strict';
+import {initializeTestEnvironment,assertFails} from '@firebase/rules-unit-testing';
+import {doc,setDoc,getDoc} from 'firebase/firestore';
+import {firestoreConcessaoManual} from '../../worker-pagamentos/firestore-concessao-manual.mjs';
+import {concederManualExperimental} from '../../worker-pagamentos/concessao-manual-experimental.mjs';
+import {consultarDireitos} from '../../worker-pagamentos/consulta-direitos.mjs';
+const projectId='demo-good-vibes-rules',ids=['93d092db-33bd-4cd9-92f8-9da1b9b10f7d','70d092db-33bd-4cd9-92f8-9da1b9b10f7d'];
+if(process.env.FIRESTORE_EMULATOR_HOST!=='127.0.0.1:8080') throw Error('Emulador local obrigatório');
+const fetcher=(url,opts)=>{
+ const u=new URL(url);
+ if(u.origin!=='https://firestore.googleapis.com'||!u.pathname.startsWith(`/v1/projects/${projectId}/databases/(default)/documents`)) throw Error('Rede externa proibida');
+ return fetch(`http://127.0.0.1:8080${u.pathname}${u.search}`,opts);
+};
+const config={projectId,fetcher,getAccessToken:async()=> 'owner'};
+const store=firestoreConcessaoManual(config);
+const args=id=>({operador:'operador-ficticio',orderId:id,referencia:'pix-ficticio-123',autorizar:async()=>true,store});
+let env;
+before(async()=>{env=await initializeTestEnvironment({projectId});});
+after(async()=>{if(env)await env.cleanup();});
+beforeEach(async()=>{
+ await env.clearFirestore();
+ await env.withSecurityRulesDisabled(async ctx=>{
+  for(const id of ids) await setDoc(doc(ctx.firestore(),'manual_store_orders',id),{uid:'alice',orderId:id,produto:'tema_trilha',signos:['aries'],valorCentavos:400,moeda:'BRL',status:'reservado'});
+ });
+});
+
+test('concede atomicamente e recusa reuso da transferência em outro pedido',async()=>{
+ assert.equal(await concederManualExperimental(args(ids[0])),'aplicado');
+ assert.equal(await concederManualExperimental(args(ids[0])),'ja_aplicado');
+ await assert.rejects(concederManualExperimental(args(ids[1])));
+ assert.equal((await store.getOrder(ids[1])).status,'reservado');
+ assert.deepEqual((await consultarDireitos({...config,uid:'alice'})).aries,{tema:true,trilha:true});
+ assert.deepEqual(Object.keys(await consultarDireitos({...config,uid:'bob'})),[]);
+});
+
+test('repetições concorrentes não duplicam concessão nem reutilizam referência',async()=>{
+ const outcomes=await Promise.allSettled([concederManualExperimental(args(ids[0])),concederManualExperimental(args(ids[1]))]);
+ assert.equal(outcomes.filter(x=>x.status==='fulfilled').length,1);
+ const states=await Promise.all(ids.map(id=>store.getOrder(id)));
+ assert.equal(states.filter(x=>x.status==='confirmado').length,1);
+ assert.equal(states.filter(x=>x.status==='reservado').length,1);
+});
+
+test('resultado perdido só é reconciliado se os três documentos conferem',async()=>{
+ let lost=false;
+ const wrapped=firestoreConcessaoManual({...config,fetcher:async(url,opts)=>{
+  const response=await fetcher(url,opts);
+  if(url.endsWith('/documents:commit')&&!lost){lost=true;throw Error('falha fictícia');}
+  return response;
+ }});
+ assert.equal(await concederManualExperimental({...args(ids[0]),store:wrapped}),'ja_aplicado');
+ assert.equal(lost,true);
+ await env.withSecurityRulesDisabled(ctx=>setDoc(doc(ctx.firestore(),'store_grants',ids[0]),{uid:'bob'}));
+ await assert.rejects(concederManualExperimental({...args(ids[0]),store:wrapped}));
+});
+
+test('clientes não podem criar pedidos manuais, concessões ou referências por conta própria',async()=>{
+ const db=env.authenticatedContext('alice').firestore();
+ await assertFails(setDoc(doc(db,'manual_store_orders',ids[1]),{uid:'alice',status:'confirmado'}));
+ await assertFails(setDoc(doc(db,'store_grants',ids[1]),{uid:'alice'}));
+ await assertFails(setDoc(doc(db,'manual_pix_references','ficticio'),{uid:'alice'}));
+ await assertFails(getDoc(doc(db,'manual_pix_references','ficticio')));
+});
