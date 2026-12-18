@@ -29,14 +29,21 @@
     if (!grid || !status || !play || !reset) return;
     const root = document.documentElement;
     const audio = new Audio();
-    audio.loop = true;
+    // Amostra por reprodução; pode ser reiniciada pelo usuário.
+    const PREVIEW_SECONDS = 30;
+    audio.loop = false;
     audio.volume = 0.25;
     let selected = null;
     let playing = false;
+    let starting = false;
+    let timer = null;
     let request = 0;
 
     function stop() {
         request++;
+        if (timer !== null) clearTimeout(timer);
+        timer = null;
+        starting = false;
         audio.pause();
         audio.removeAttribute('src');
         audio.load();
@@ -106,18 +113,22 @@
     });
     play.addEventListener('click', async () => {
         if (!selected) return;
-        if (playing) { stop(); status.textContent = `Trilha de ${selected.name} pausada.`; return; }
+        if (playing || starting) { stop(); status.textContent = `Prévia de ${selected.name} interrompida.`; return; }
         const sign = selected;
         const currentRequest = ++request;
         audio.src = `assets/zodiaco/${sign.id}.mp3?v=12.3.2`;
+        starting = true;
+        play.textContent = '⏸ Parar prévia';
         try {
             await audio.play();
             if (currentRequest !== request) return;
+            starting = false;
             playing = true;
             play.textContent = '⏸ Parar trilha';
-            status.textContent = `Ouvindo a demonstração de ${sign.name}.`;
+            status.textContent = `Ouvindo até ${PREVIEW_SECONDS} segundos da demonstração de ${sign.name}.`;
+            timer = setTimeout(finishPreview, PREVIEW_SECONDS * 1000);
         } catch {
-            if (currentRequest === request) status.textContent = 'Não foi possível tocar a trilha. Verifique sua conexão e tente novamente.';
+            if (currentRequest === request) { stop(); status.textContent = 'Não foi possível tocar a trilha. Verifique sua conexão e tente novamente.'; }
         }
     });
     reset.addEventListener('click', () => {
@@ -129,8 +140,25 @@
         if (credit) credit.textContent = 'Trilhas de HoliznaCC0; selecione um signo para ver a faixa.';
         grid.querySelectorAll('[data-zodiac-id]').forEach(button => button.setAttribute('aria-pressed', 'false'));
     });
-    audio.addEventListener('error', () => { if (selected) status.textContent = 'Não foi possível carregar a trilha. Verifique sua conexão.'; });
-    document.addEventListener('visibilitychange', () => { if (document.hidden && playing) { stop(); status.textContent = 'Trilha pausada enquanto o aplicativo está em segundo plano.'; } });
+    function finishPreview() {
+        if (!playing) return;
+        const sign = selected;
+        stop();
+        status.textContent = `Amostra de ${sign.name} encerrada. Toque para ouvir novamente.`;
+    }
+    audio.addEventListener('timeupdate', () => { if (playing && audio.currentTime >= PREVIEW_SECONDS) finishPreview(); });
+    audio.addEventListener('ended', finishPreview);
+    audio.addEventListener('error', () => {
+        if (selected && (playing || starting)) { stop(); status.textContent = 'Não foi possível carregar a trilha. Verifique sua conexão.'; }
+    });
+    document.addEventListener('visibilitychange', () => { if (document.hidden && (playing || starting)) { stop(); status.textContent = 'Prévia interrompida enquanto o aplicativo está em segundo plano.'; } });
+    window.addEventListener('pagehide', () => { if (playing || starting) stop(); });
+    const zodiacWindow = document.getElementById('app-zodiac');
+    if (zodiacWindow) new MutationObserver(() => {
+        if ((!zodiacWindow.classList.contains('active') || zodiacWindow.classList.contains('closing')) && (playing || starting)) {
+            stop(); status.textContent = 'Prévia interrompida ao sair do Zodíaco.';
+        }
+    }).observe(zodiacWindow, {attributes:true, attributeFilter:['class']});
     renderButtons();
     updateShop();
 })();

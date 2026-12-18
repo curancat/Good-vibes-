@@ -4,6 +4,11 @@ on:
   push:
     paths:
       - 'worker-pagamentos/**'
+      - 'js/zodiac.js'
+      - 'index.html'
+      - 'sw.js'
+      - 'version.json'
+      - 'tests/zodiac-preview.test.mjs'
       - 'js/loja-*-experimental.mjs'
       - 'tests/worker-*.test.mjs'
       - 'tests/loja-*.test.mjs'
@@ -16,6 +21,11 @@ on:
   pull_request:
     paths:
       - 'worker-pagamentos/**'
+      - 'js/zodiac.js'
+      - 'index.html'
+      - 'sw.js'
+      - 'version.json'
+      - 'tests/zodiac-preview.test.mjs'
       - 'js/loja-*-experimental.mjs'
       - 'tests/worker-*.test.mjs'
       - 'tests/loja-*.test.mjs'
@@ -40,3 +50,4 @@ jobs:
           node --test tests/worker-*.test.mjs tests/loja-*.test.mjs
           tests/*-ferramenta.test.mjs tests/consultar-order-teste.test.mjs
           tests/criar-order-teste.test.mjs tests/diagnostico-firebase.test.mjs
+          tests/zodiac-preview.test.mjs

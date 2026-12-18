@@ -1,0 +1,43 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import vm from 'node:vm';
+const code=readFileSync(new URL('../js/zodiac.js',import.meta.url),'utf8');
+function setup({delayed=false}={}) {
+ const elements=Object.create(null),timers=new Map();let timerId=0,observer,player,resolvePlay;
+ const make=()=>({listeners:{},textContent:'',dataset:{},value:'tema',disabled:false,style:{setProperty(){},removeProperty(){}},addEventListener(name,fn){this.listeners[name]=fn;},querySelectorAll(){return [];},dispatch(name,event={}){return this.listeners[name]?.(event);}});
+ for(const id of ['zodiac-track-credit','zodiac-grid','zodiac-status','zodiac-music','zodiac-reset','zodiac-product','zodiac-shop-summary','zodiac-shop-credits','app-zodiac'])elements[id]=make();
+ let classes=new Set(['active']);elements['app-zodiac'].classList={contains:c=>classes.has(c)};
+ const document={documentElement:make(),baseURI:'https://example.test/',hidden:false,listeners:{},getElementById:id=>elements[id]||null,addEventListener(name,fn){this.listeners[name]=fn;}};
+ const window={listeners:{},addEventListener(name,fn){this.listeners[name]=fn;}};
+ class Audio {constructor(){player=this;this.listeners={};this.currentTime=0;this.paused=true;} addEventListener(name,fn){this.listeners[name]=fn;} play(){this.paused=false;return delayed?new Promise(r=>{resolvePlay=r;}):Promise.resolve();} pause(){this.paused=true;} removeAttribute(){this.src='';} load(){this.currentTime=0;}}
+ class MutationObserver{constructor(cb){observer=cb;}observe(){}}
+ vm.runInNewContext(code,{document,window,Audio,MutationObserver,URL,setTimeout:(cb,ms)=>{const id=++timerId;timers.set(id,{cb,ms});return id;},clearTimeout:id=>timers.delete(id)});
+ const select=id=>elements['zodiac-grid'].dispatch('click',{target:{closest:()=>({dataset:{zodiacId:id}})}});
+ return {elements,document,window,player,timers,select,resolvePlay:()=>resolvePlay(),classes,notify:()=>observer()};
+}
+const flush=()=>new Promise(resolve=>setImmediate(resolve));
+test('audição limita 30 segundos, sem loop, e pode ser reiniciada',async()=>{
+ const x=setup();x.select('aries');x.elements['zodiac-music'].dispatch('click');await flush();
+ assert.equal(x.player.loop,false);assert.equal(x.player.paused,false);assert.equal([...x.timers.values()][0].ms,30000);
+ x.player.currentTime=29.9;x.player.listeners.timeupdate();assert.equal(x.player.paused,false);
+ x.player.currentTime=30;x.player.listeners.timeupdate();assert.equal(x.player.paused,true);assert.equal(x.timers.size,0);
+ assert.match(x.elements['zodiac-status'].textContent,/encerrada/);
+ x.elements['zodiac-music'].dispatch('click');await flush();assert.equal(x.player.paused,false);
+ [...x.timers.values()][0].cb();assert.equal(x.player.paused,true);
+});
+test('trocar signo, sair, ocultar ou fechar página interrompe áudio',async()=>{
+ const x=setup();x.select('aries');
+ for(const stop of [()=>x.select('touro'),()=>{x.classes.add('closing');x.notify();x.classes.delete('closing');},()=>{x.document.hidden=true;x.document.listeners.visibilitychange();x.document.hidden=false;},()=>x.window.listeners.pagehide()]) {
+  x.elements['zodiac-music'].dispatch('click');await flush();assert.equal(x.player.paused,false);stop();assert.equal(x.player.paused,true);assert.equal(x.timers.size,0);
+ }
+});
+test('saída durante carregamento cancela e não inicia temporizador após play resolver',async()=>{
+ const x=setup({delayed:true});x.select('aries');const promise=x.elements['zodiac-music'].dispatch('click');
+ x.document.hidden=true;x.document.listeners.visibilitychange();assert.equal(x.player.paused,true);
+ x.resolvePlay();await promise;assert.equal(x.timers.size,0);assert.equal(x.player.paused,true);
+});
+test('fim natural da faixa e erro encerram corretamente',async()=>{
+ const x=setup();x.select('aries');x.elements['zodiac-music'].dispatch('click');await flush();x.player.listeners.ended();assert.equal(x.player.paused,true);assert.equal(x.timers.size,0);
+ x.elements['zodiac-music'].dispatch('click');await flush();x.player.listeners.error();assert.equal(x.player.paused,true);assert.match(x.elements['zodiac-status'].textContent,/Não foi possível/);
+});
