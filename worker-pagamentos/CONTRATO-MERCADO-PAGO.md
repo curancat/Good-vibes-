@@ -21,3 +21,9 @@ A [documentação do Checkout Pro com Preferences](https://www.mercadopago.com.b
 > Além disso, a consulta `GET /v1/orders/{id}` sempre fornece algum campo confiável para distinguir Order de teste e produção? A documentação de notificação mostra `live_mode` no corpo, mas o exemplo de consulta de Order não o mostra. Qual verificação é recomendada para não conceder um produto de produção a partir de uma Order de teste?
 
 Não incluir Access Token, chaves, dados pessoais, URLs com parâmetros sensíveis ou senhas na mensagem. Uma resposta do suporte não substitui a revisão e os testes em ambiente isolado.
+
+## Orientação trazida pelo usuário
+
+A orientação recebida descreve a criação direta de Order Pix com `payer.first_name=APRO`, posterior consulta e validação do webhook. Ela coincide com a documentação vinculada de **Checkout Transparente**: a resposta ilustrada para aquele procedimento usa `processing_mode=automatic`. A integração Good Vibes, por enquanto, cria **Checkout Pro** em modo `manual`; a requisição direta não exercita a criação de `checkout_url` nem a interação do comprador nesse checkout. Portanto pode ajudar numa investigação separada, mas não comprova o fluxo completo do produto escolhido. Foi adicionado um teste garantindo que uma Order automática não seja considerada uma Order Pro manual.
+
+A orientação também sugere verificar `live_mode` e `application_id` na Order. A forma, presença e confiabilidade desses campos na resposta específica precisam ser comprovadas com documentação aplicável ou dados de teste devidamente protegidos. O código atual verifica `live_mode`, vendedor, referência, moeda, valor e modo; **ainda não valida `application_id`**. Não interpretá-lo como validado. Não iniciar requisições enquanto o ambiente de teste e as credenciais não estiverem configurados e revisados; não compartilhar credenciais no chat.

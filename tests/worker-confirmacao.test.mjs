@@ -28,3 +28,10 @@ test('exemplo sem informação confiável de ambiente não libera compra',()=>{
  const {live_mode, ...documentedShape}=provider;
  assert.equal(avaliarOrder({...params,provider:documentedShape}).resultado,'inconsistente');
 });
+
+test('Order automática de Pix não é confundida com Checkout Pro manual',()=>{
+ // A simulação direta de Pix documentada pertence ao Checkout Transparente.
+ // Mesmo com valor e status fictícios válidos, não deve habilitar o fluxo Pro.
+ const automatic={...provider,processing_mode:'automatic',transactions:{payments:[{status:'processed',status_detail:'accredited',paid_amount:'4.00',payment_method:{id:'pix',type:'bank_transfer'}}]}};
+ assert.equal(avaliarOrder({...params,provider:automatic}).resultado,'inconsistente');
+});
