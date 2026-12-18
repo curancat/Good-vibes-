@@ -125,7 +125,7 @@ test('resposta antiga de aprovação não restaura compra suspensa por reembolso
 
 test('Order creditada sem live_mode não concede direitos no emulador, mesmo após repetição',async()=>{
  const {firestoreVinculoOrder}=await import('../../worker-pagamentos/firestore-vinculo-order.mjs');
- const {reconcileTestOrder}=await import('../../worker-pagamentos/webhook-service.mjs');
+ const {reconcileTestOrder,processTestWebhook}=await import('../../worker-pagamentos/webhook-service.mjs');
  const order=await reserve(ids[0]), providerId='ORDTST123';
  await firestoreVinculoOrder(config)({order,providerId});
  const provider={id:providerId,external_reference:ids[0],user_id:'12345',integration_data:{application_id:'67890'},currency:'BRL',type:'online',processing_mode:'manual',total_amount:'4.00',total_paid_amount:'4.00',status:'processed',status_detail:'accredited',transactions:{payments:[{status:'processed',status_detail:'accredited',paid_amount:'4.00'}]}};
@@ -135,6 +135,11 @@ test('Order creditada sem live_mode não concede direitos no emulador, mesmo ap�
  };
  const args={orderId:ids[0],accessToken:'falso',sellerId:'12345',applicationId:'67890',store:fulfillment,fetcher};
  for(let i=0;i<2;i++) assert.deepEqual(await reconcileTestOrder(args),{status:422,code:'inconsistent'});
+ const secret='segredo-sintetico',requestId='teste-1',ts='1700000000';
+ const key=await crypto.subtle.importKey('raw',new TextEncoder().encode(secret),{name:'HMAC',hash:'SHA-256'},false,['sign']);
+ const digest=await crypto.subtle.sign('HMAC',key,new TextEncoder().encode(`id:${providerId.toLowerCase()};request-id:${requestId};ts:${ts};`));
+ const request=new Request(`https://example.test/test/webhook?data.id=${providerId}&type=order`,{method:'POST',headers:{'x-request-id':requestId,'x-signature':`ts=${ts},v1=${Buffer.from(digest).toString('hex')}`}});
+ assert.deepEqual(await processTestWebhook({...args,request,secret}),{status:422,code:'inconsistent'});
  assert.equal((await fulfillment.getOrder(ids[0])).status,'reservado');
  assert.deepEqual(Object.keys(await getRights('alice')),[]);
 });
