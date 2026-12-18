@@ -14,3 +14,5 @@ A pedido do responsável, o fluxo pretendido é venda manual: seleção, indica�
 ## Estado da implementação
 
 `js/loja-pedido-manual-experimental.mjs` apenas calcula preços e constrói mensagem/link; não verifica autenticação, gera ID, salva pedidos, envia mensagem, comprova pagamento ou concede direitos. Ainda não é importado pelo aplicativo. `tests/loja-pedido-manual.test.mjs` usa dados fictícios. É necessário implementar e revisar identificação confiável da conta, concessão exclusiva do operador e integração de direitos antes de abrir a venda. Dados privados, credenciais e comprovantes não devem ser adicionados ao repositório.
+
+`worker-pagamentos/concessao-manual-experimental.mjs` é um segundo protótipo isolado que exige autorização injetada, recalcula o plano de direitos e delega a gravação a uma operação atômica. Os testes usam apenas um armazenamento falso: **não existem ainda autorizador real, operação atômica de concessão manual, validação de transferência, deduplicação real nem trilha de auditoria**. A referência fictícia de teste não define o formato real nem basta para evitar duplicidade. Nenhuma dessas funções pode ser chamada diretamente pelo cliente.
