@@ -46,3 +46,18 @@ test('catálogo é copiado e regador cheio não ultrapassa o máximo',()=>{
  const copy=JSON.parse(JSON.stringify(jobs));const p=criarPlanejadorTrabalhoLaboratorio({jobs:copy,effectCaps:caps,sortear:()=>0.99});const first=copy[0],old=first.goldMin;first.goldMin=99999;
  const e=state();e.wateringCan={water:8,max:8};const r=call(p,first,e);assert.ok(r.bruto>=old&&r.bruto<99999);assert.equal(r.wateringCan.water,8);
 });
+
+test('trabalho preserva todos os IDs atuais do inventário, inclusive acentos e itens únicos',()=>{
+ const e=state();e.inv=Object.fromEntries(window.GV_ECO.ALL_MATERIALS.map((item,i)=>[item.id,i+1]));
+ const original=structuredClone(e.inv),job=jobs.find(j=>j.id==='freelancer');
+ const result=call(create([0,0.99]),job,e);
+ assert.deepEqual(result.inv,original);assert.deepEqual(e.inv,original);
+ assert.equal(result.inv['lingote_enfeitiçado'],original['lingote_enfeitiçado']);
+ assert.equal(result.inv.arma_presilha,original.arma_presilha);assert.equal(result.inv.arma_relogio_de_bolso,original.arma_relogio_de_bolso);
+});
+test('inventário com IDs perigosos e quantidades inválidas continua bloqueado',()=>{
+ const job=jobs[0];
+ for(const inv of [JSON.parse('{"__proto__":1}'),{constructor:1},{prototype:1},{'id/com/barra':1},{quartzo:-1},{quartzo:1.5}]){
+  const e=state();e.inv=inv;assert.throws(()=>call(create([0,0.99]),job,e),/Inventário inválido/);
+ }
+});

@@ -101,3 +101,12 @@ test('mesma reserva executada simultaneamente só entrega uma vez',async()=>{
  await env.withSecurityRulesDisabled(async ctx=>{const work=executar(ctx.firestore());const [a,b]=await Promise.all([work(args()),work(args())]);assert.deepEqual(a,b);});
  assert.equal((await read('laboratorio_trabalho_contas',uid)).gold,10+(await read('laboratorio_trabalho_recibos',op)).resultado.ganho);assert.equal(await read('laboratorio_trabalho_reservas',uid),undefined);
 });
+test('trabalho preserva IDs acentuados, itens únicos e demais materiais já existentes',async()=>{
+ await env.withSecurityRulesDisabled(async ctx=>{
+  const db=ctx.firestore();
+  await updateDoc(doc(db,'laboratorio_trabalho_contas',uid),{inv:{'lingote_enfeitiçado':7,arma_presilha:1,arma_relogio_de_bolso:1,quartzo:12}});
+  await executar(db)(args());
+ });
+ const inv=(await read('laboratorio_trabalho_contas',uid)).inv;
+ assert.equal(inv['lingote_enfeitiçado'],7);assert.equal(inv.arma_presilha,1);assert.equal(inv.arma_relogio_de_bolso,1);assert.equal(inv.quartzo,12);
+});

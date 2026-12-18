@@ -3,7 +3,10 @@
  * campos do app atual são alteráveis pelo cliente; nunca usar em produção.
  * Não grava nem fornece atomicidade ou idempotência.
  */
-const idPattern=/^[a-z0-9_]{1,100}$/;
+const jobIdPattern=/^[a-z0-9_]{1,100}$/;
+// O catálogo real contém IDs acentuados, como lingote_enfeitiçado.
+const materialIdPattern=/^[\p{L}\p{N}_-]{1,100}$/u;
+const materialId=id=>typeof id==='string'&&materialIdPattern.test(id)&&!['__proto__','constructor','prototype'].includes(id);
 const integer=n=>Number.isSafeInteger(n)&&n>=0;
 const record=x=>x!==null&&typeof x==='object'&&!Array.isArray(x);
 const effects=['work_pay','work_cd','work_bonus','work_double','garnish_cut'];
@@ -16,10 +19,10 @@ export function criarPlanejadorTrabalhoLaboratorio({jobs,effectCaps,sortear}) {
  }));
  const catalog=new Map();
  for(const job of jobs) {
-  if(!record(job)||(typeof job.id!=='string'||!idPattern.test(job.id))||typeof job.name!=='string'||!job.name||job.name.length>100||!integer(job.goldMin)||!integer(job.goldMax)||job.goldMax<job.goldMin||!integer(job.cdMinutes)||job.cdMinutes<1||catalog.has(job.id))throw Error('Trabalho inválido');
+  if(!record(job)||(typeof job.id!=='string'||!jobIdPattern.test(job.id))||typeof job.name!=='string'||!job.name||job.name.length>100||!integer(job.goldMin)||!integer(job.goldMax)||job.goldMax<job.goldMin||!integer(job.cdMinutes)||job.cdMinutes<1||catalog.has(job.id))throw Error('Trabalho inválido');
   const bonuses=['bonus','bonus2'].map(key=>{
    const b=job[key];if(b===undefined)return null;
-   if(!record(b)||(typeof b.id!=='string'||!idPattern.test(b.id))||typeof b.chance!=='number'||!Number.isFinite(b.chance)||b.chance<0||b.chance>1||!integer(b.qty)||!b.qty)throw Error('Bônus inválido');
+   if(!record(b)||!materialId(b.id)||typeof b.chance!=='number'||!Number.isFinite(b.chance)||b.chance<0||b.chance>1||!integer(b.qty)||!b.qty)throw Error('Bônus inválido');
    return Object.freeze({id:b.id,chance:b.chance,qty:b.qty});
   });
   catalog.set(job.id,Object.freeze({id:job.id,name:job.name,goldMin:job.goldMin,goldMax:job.goldMax,cdMinutes:job.cdMinutes,bonuses}));
@@ -44,7 +47,7 @@ export function criarPlanejadorTrabalhoLaboratorio({jobs,effectCaps,sortear}) {
   if(can!==undefined&&(!record(can)||typeof can.water!=='number'||!Number.isFinite(can.water)||typeof can.max!=='number'||!Number.isFinite(can.max)||can.max<1||can.max>99||can.water<0||can.water>can.max))throw Error('Regador inválido');
   const oldCan=can??{water:8,max:8};
   const inv={...estado.inv};
-  for(const [key,value] of Object.entries(inv))if(!idPattern.test(key)||!integer(value))throw Error('Inventário inválido');
+  for(const [key,value] of Object.entries(inv))if(!materialId(key)||!integer(value))throw Error('Inventário inválido');
   let bruto=Math.floor((job.goldMin+roll()*(job.goldMax-job.goldMin+1))*(1+totals.work_pay));
   const doubled=roll()<totals.work_double;if(doubled)bruto*=2;
   let penhora=0;
