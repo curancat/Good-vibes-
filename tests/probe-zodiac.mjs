@@ -18,22 +18,31 @@ window.Audio = class {
     removeAttribute() { this.src = ''; }
     load() {}
 };
+window.eval(readFileSync('js/economy-data.js', 'utf8'));
 window.eval(source);
 const $ = selector => window.document.querySelector(selector);
 let signs = [...window.document.querySelectorAll('[data-zodiac-id]')];
 const animations = new Set();
 assert.equal(signs.length, 12);
-const tabs = ['signos', 'gold', 'cart'].map(name => $(`#zodiac-tab-${name}`));
-const panels = ['signos', 'gold', 'cart'].map(name => $(`#zodiac-panel-${name}`));
-assert.deepEqual(panels.map(p => p.hidden), [false, true, true]);
+const tabs = ['signos', 'gold', 'materiais', 'cart'].map(name => $(`#zodiac-tab-${name}`));
+const panels = ['signos', 'gold', 'materiais', 'cart'].map(name => $(`#zodiac-panel-${name}`));
+assert.deepEqual(panels.map(p => p.hidden), [false, true, true, true]);
 tabs[1].click();
-assert.deepEqual(panels.map(p => p.hidden), [true, false, true]);
+assert.deepEqual(panels.map(p => p.hidden), [true, false, true, true]);
 assert.equal(tabs[1].getAttribute('aria-selected'), 'true');
 tabs[1].dispatchEvent(new window.KeyboardEvent('keydown', {key:'ArrowRight', bubbles:true}));
-assert.deepEqual(panels.map(p => p.hidden), [true, true, false]);
+assert.deepEqual(panels.map(p => p.hidden), [true, true, false, true]);
 assert.equal(window.document.activeElement, tabs[2]);
+assert.equal($('#zodiac-material').disabled, false);
+assert.ok([...$('#zodiac-material').options].some(o => o.value === 'lingote_enfeitiçado'));
+$('#zodiac-material').value = 'madeira_pinho';
+$('#zodiac-material-quantity').value = '10';
+$('#zodiac-cart-material').click();
+assert.match($('#zodiac-cart-total').textContent, /Subtotal simulado.*total indisponível/);
+assert.match($('#zodiac-cart-items').textContent, /10.*Madeira de Pinho.*preço pendente/);
+$('#zodiac-cart-clear').click();
 tabs[2].dispatchEvent(new window.KeyboardEvent('keydown', {key:'Home', bubbles:true}));
-assert.deepEqual(panels.map(p => p.hidden), [false, true, true]);
+assert.deepEqual(panels.map(p => p.hidden), [false, true, true, true]);
 
 assert.ok(app.includes("id: 'zodiac'"));
 assert.ok(sw.includes("'./js/zodiac.js'"));

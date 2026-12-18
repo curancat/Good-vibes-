@@ -5,7 +5,7 @@
  */
 import {quote} from './worker.mjs';
 const MAX_QTD=1000000,MAX_LINES=24,MAX_TOTAL=100000000000;
-const MATERIAL=/^[a-z0-9_]{1,64}$/;
+const MATERIAL=/^[\p{L}\p{N}_-]{1,64}$/u;
 export function criarCotadorEconomiaExperimental({goldPorCentavo,materiais}) {
  if(!Number.isSafeInteger(goldPorCentavo)||goldPorCentavo<1||goldPorCentavo>1000000||!materiais||typeof materiais!=='object'||Array.isArray(materiais))throw Error('Catálogo inválido');
  const catalog=new Map();

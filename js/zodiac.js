@@ -51,7 +51,7 @@
         play.textContent = '▶ Ouvir trilha';
     }
     // Abas só são ativadas quando o script está disponível; sem ele, todo o conteúdo permanece visível.
-    const tabs = ['signos', 'gold', 'cart'].map(name => ({
+    const tabs = ['signos', 'gold', 'materiais', 'cart'].map(name => ({
         tab: document.getElementById(`zodiac-tab-${name}`),
         panel: document.getElementById(`zodiac-panel-${name}`)
     }));
@@ -91,6 +91,22 @@
     const cartGold = document.getElementById('zodiac-cart-gold');
     const goldQuantity = document.getElementById('zodiac-gold-quantity');
     const cartClear = document.getElementById('zodiac-cart-clear');
+    const materialSelect = document.getElementById('zodiac-material');
+    const materialQuantity = document.getElementById('zodiac-material-quantity');
+    const materialAdd = document.getElementById('zodiac-cart-material');
+    // Lista para planejamento somente. Não autoriza esses materiais ou preços para venda.
+    const materialOptions = [...(window.GV_ECO?.RAW_MATERIALS || []), ...(window.GV_ECO?.REFINED_MATERIALS || [])]
+        .filter(item => item && typeof item.id === 'string' && /^[\p{L}\p{N}_-]{1,64}$/u.test(item.id) && typeof item.name === 'string' && !item.weapon && !item.unique);
+    const materialById = new Map(materialOptions.map(item => [item.id, {id:item.id, name:item.name, emoji:item.emoji || ''}]));
+    if (materialSelect && materialAdd && materialById.size) {
+        materialSelect.replaceChildren();
+        const placeholder = document.createElement('option'); placeholder.value = ''; placeholder.textContent = 'Escolha um material'; materialSelect.append(placeholder);
+        [...materialById.values()].sort((a,b) => a.name.localeCompare(b.name, 'pt-BR')).forEach(item => {
+            const option = document.createElement('option'); option.value = item.id; option.textContent = `${item.emoji} ${item.name}`; materialSelect.append(option);
+        });
+        materialSelect.disabled = false; materialAdd.disabled = false;
+    }
+
     const cartItems = document.getElementById('zodiac-cart-items');
     const cartTotal = document.getElementById('zodiac-cart-total');
     const cartStatus = document.getElementById('zodiac-cart-status');
@@ -103,7 +119,7 @@
         cart.forEach((item, index) => {
             const li = document.createElement('li');
             const desc = document.createElement('span');
-            desc.textContent = item.product === 'gold' ? `${item.quantity.toLocaleString('pt-BR')} gold` : `${productNames[item.product]}: ${item.signs.map(id => signs.find(sign => sign.id === id).name).join(', ')} — ${reais(item.price)}`;
+            desc.textContent = item.product === 'material' ? `${item.quantity.toLocaleString('pt-BR')} × ${item.name} — preço pendente` : item.product === 'gold' ? `${item.quantity.toLocaleString('pt-BR')} gold` : `${productNames[item.product]}: ${item.signs.map(id => signs.find(sign => sign.id === id).name).join(', ')} — ${reais(item.price)}`;
             const remove = document.createElement('button');
             remove.type = 'button'; remove.className = 'secondary-btn'; remove.textContent = 'Remover';
             remove.setAttribute('aria-label', `Remover ${desc.textContent} do carrinho`);
@@ -114,8 +130,8 @@
             li.append(desc, remove); cartItems.append(li);
         });
         // Unidade inteira interna: décimo de centavo. Arredondar só no total.
-        const tenths = cart.reduce((sum, item) => sum + (item.product === 'gold' ? item.quantity : item.price * 10), 0);
-        cartTotal.textContent = `Total simulado: ${reais(Math.ceil(tenths / 10))}`;
+        const tenths = cart.reduce((sum, item) => sum + (item.product === 'material' ? 0 : item.product === 'gold' ? item.quantity : item.price * 10), 0);
+        cartTotal.textContent = cart.some(item => item.product === 'material') ? `Subtotal simulado (sem materiais): ${reais(Math.ceil(tenths / 10))} · total indisponível: materiais sem preço.` : `Total simulado: ${reais(Math.ceil(tenths / 10))}`;
     }
     cartAdd?.addEventListener('click', () => {
         if (!product || !cartStatus) return;
@@ -142,6 +158,21 @@
         const item = {product:'gold', quantity};
         if (previous < 0) cart.push(item); else cart[previous] = item;
         renderCart(); cartStatus.textContent = 'Gold adicionado à simulação. Nenhuma compra foi realizada.';
+    });
+    materialAdd?.addEventListener('click', () => {
+        if (!materialSelect || !materialQuantity || !cartStatus) return;
+        const material = materialById.get(materialSelect.value);
+        const raw = materialQuantity.value, quantity = Number(raw);
+        if (!material || !/^[0-9]+$/.test(raw) || !Number.isSafeInteger(quantity) || quantity < 1 || quantity > 1000000) {
+            cartStatus.textContent = 'Escolha um material e uma quantidade inteira de 1 a 1.000.000.'; return;
+        }
+        const previous = cart.findIndex(item => item.product === 'material' && item.id === material.id);
+        if (previous < 0 && cart.filter(item => item.product === 'material').length >= 20) {
+            cartStatus.textContent = 'A simulação aceita até 20 materiais diferentes.'; return;
+        }
+        const item = {product:'material', id:material.id, name:material.name, quantity};
+        if (previous < 0) cart.push(item); else cart[previous] = item;
+        renderCart(); cartStatus.textContent = 'Material planejado sem preço. Não há pedido nem compra.';
     });
     cartClear?.addEventListener('click', () => {
         cart.length = 0; renderCart();

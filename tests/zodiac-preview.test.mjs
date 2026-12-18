@@ -8,10 +8,10 @@ const code=readFileSync(new URL('../js/zodiac.js',import.meta.url),'utf8');
 function setup({delayed=false}={}) {
  const elements=Object.create(null),timers=new Map();let timerId=0,observer,player,resolvePlay;
  const make=()=>({listeners:{},children:[],textContent:'',dataset:{},value:'tema',disabled:false,style:{setProperty(){},removeProperty(){}},addEventListener(name,fn){this.listeners[name]=fn;},querySelectorAll(){return [];},setAttribute(){},append(...nodes){this.children.push(...nodes);},replaceChildren(...nodes){this.children=[...nodes];},dispatch(name,event={}){return this.listeners[name]?.(event);}});
- for(const id of ['zodiac-track-credit','zodiac-grid','zodiac-status','zodiac-music','zodiac-reset','zodiac-product','zodiac-shop-summary','zodiac-shop-credits','zodiac-cart-add','zodiac-cart-gold','zodiac-gold-quantity','zodiac-cart-clear','zodiac-cart-items','zodiac-cart-total','zodiac-cart-status','app-zodiac'])elements[id]=make();
+ for(const id of ['zodiac-track-credit','zodiac-grid','zodiac-status','zodiac-music','zodiac-reset','zodiac-product','zodiac-shop-summary','zodiac-shop-credits','zodiac-cart-add','zodiac-cart-gold','zodiac-gold-quantity','zodiac-cart-clear','zodiac-material','zodiac-material-quantity','zodiac-cart-material','zodiac-cart-items','zodiac-cart-total','zodiac-cart-status','app-zodiac'])elements[id]=make();
  let classes=new Set(['active']);elements['app-zodiac'].classList={contains:c=>classes.has(c)};
  const document={documentElement:make(),baseURI:'https://example.test/',hidden:false,listeners:{},getElementById:id=>elements[id]||null,createElement:()=>make(),addEventListener(name,fn){this.listeners[name]=fn;}};
- const window={listeners:{},addEventListener(name,fn){this.listeners[name]=fn;}};
+ const window={GV_ECO:{RAW_MATERIALS:[{id:'madeira_pinho',name:'Madeira de Pinho',emoji:'🪵'},{id:'nao_vender',name:'Único',unique:true}],REFINED_MATERIALS:[{id:'lingote_enfeitiçado',name:'Lingote de Titânio'}]},listeners:{},addEventListener(name,fn){this.listeners[name]=fn;}};
  class Audio {constructor(){player=this;this.listeners={};this.currentTime=0;this.paused=true;} addEventListener(name,fn){this.listeners[name]=fn;} play(){this.paused=false;return delayed?new Promise(r=>{resolvePlay=r;}):Promise.resolve();} pause(){this.paused=true;} removeAttribute(){this.src='';} load(){this.currentTime=0;}}
  class MutationObserver{constructor(cb){observer=cb;}observe(){}}
  vm.runInNewContext(code,{document,window,Audio,MutationObserver,URL,setTimeout:(cb,ms)=>{const id=++timerId;timers.set(id,{cb,ms});return id;},clearTimeout:id=>timers.delete(id)});
@@ -94,4 +94,27 @@ test('valores de todos os temas e quantidades de gold coincidem com catálogo de
   const {elements:e}=setup();e['zodiac-gold-quantity'].value=String(quantidade);e['zodiac-cart-gold'].dispatch('click');
   assert.equal(e['zodiac-cart-total'].textContent,format(cotarEconomiaPreparacao([{produto:'gold',quantidade}]).valorCentavos));
  }
+});
+
+test('materiais são apenas planejados sem total nem preço inventado',()=>{
+ const {elements:e}=setup();
+ assert.equal(e['zodiac-material'].disabled,false);
+ e['zodiac-material'].value='madeira_pinho';e['zodiac-material-quantity'].value='10';e['zodiac-cart-material'].dispatch('click');
+ assert.equal(e['zodiac-cart-items'].children.length,1);
+ assert.match(e['zodiac-cart-items'].children[0].children[0].textContent,/10 × Madeira de Pinho — preço pendente/);
+ assert.match(e['zodiac-cart-total'].textContent,/Subtotal simulado .*total indisponível/);
+ e['zodiac-material-quantity'].value='12';e['zodiac-cart-material'].dispatch('click');
+ assert.equal(e['zodiac-cart-items'].children.length,1);assert.match(e['zodiac-cart-items'].children[0].children[0].textContent,/12 ×/);
+ e['zodiac-material'].value='nao_vender';e['zodiac-cart-material'].dispatch('click');assert.equal(e['zodiac-cart-items'].children.length,1);
+ e['zodiac-material'].value='lingote_enfeitiçado';e['zodiac-material-quantity'].value='1';e['zodiac-cart-material'].dispatch('click');assert.equal(e['zodiac-cart-items'].children.length,2);
+ e['zodiac-material-quantity'].value='1.5';e['zodiac-cart-material'].dispatch('click');assert.equal(e['zodiac-cart-items'].children.length,2);
+ e['zodiac-cart-clear'].dispatch('click');assert.equal(e['zodiac-cart-total'].textContent,'Total simulado: R$ 0,00');
+});
+test('subtotal de gold não disfarça preço pendente de material',()=>{
+ const {elements:e}=setup();
+ e['zodiac-gold-quantity'].value='1000';e['zodiac-cart-gold'].dispatch('click');
+ e['zodiac-material'].value='madeira_pinho';e['zodiac-material-quantity'].value='3';e['zodiac-cart-material'].dispatch('click');
+ assert.equal(e['zodiac-cart-total'].textContent,'Subtotal simulado (sem materiais): R$ 1,00 · total indisponível: materiais sem preço.');
+ e['zodiac-cart-items'].children[1].children[1].dispatch('click');
+ assert.equal(e['zodiac-cart-total'].textContent,'Total simulado: R$ 1,00');
 });

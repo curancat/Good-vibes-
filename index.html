@@ -395,6 +395,7 @@
                         <div class="zodiac-tabs" role="tablist" aria-label="Seções da simulação">
                             <button type="button" role="tab" id="zodiac-tab-signos" aria-controls="zodiac-panel-signos" aria-selected="true">✨ Signos</button>
                             <button type="button" role="tab" id="zodiac-tab-gold" aria-controls="zodiac-panel-gold" aria-selected="false" tabindex="-1">🪙 Gold</button>
+                            <button type="button" role="tab" id="zodiac-tab-materiais" aria-controls="zodiac-panel-materiais" aria-selected="false" tabindex="-1">🧱 Materiais</button>
                             <button type="button" role="tab" id="zodiac-tab-cart" aria-controls="zodiac-panel-cart" aria-selected="false" tabindex="-1">🛒 Carrinho</button>
                         </div>
                         <p id="zodiac-cart-status" role="status" aria-live="polite"></p>
@@ -427,7 +428,17 @@
                             <label for="zodiac-gold-quantity">Quantidade de gold</label>
                             <input id="zodiac-gold-quantity" type="number" min="1" max="1000000" step="1" inputmode="numeric" placeholder="Ex.: 1000">
                             <button type="button" id="zodiac-cart-gold" class="secondary-btn">Adicionar ou atualizar gold simulado</button>
-                            <p class="zodiac-note">Materiais ainda não estão disponíveis na simulação.</p>
+                            <p class="zodiac-note">Materiais podem ser planejados na aba Materiais; ainda não têm preço ou venda autorizados.</p>
+                        </div>
+                        <div id="zodiac-panel-materiais" role="tabpanel" aria-labelledby="zodiac-tab-materiais" tabindex="0">
+                            <h4>Materiais <small>— planejamento sem preço</small></h4>
+                            <p>Escolha materiais e quantidades para simular. A lista ainda não é um catálogo de venda: preços e disponibilidade em reais aguardam revisão.</p>
+                            <label for="zodiac-material">Material do jogo</label>
+                            <select id="zodiac-material" disabled><option value="">Carregando materiais…</option></select>
+                            <label for="zodiac-material-quantity">Quantidade</label>
+                            <input id="zodiac-material-quantity" type="number" min="1" max="1000000" step="1" inputmode="numeric" placeholder="Ex.: 10">
+                            <button type="button" id="zodiac-cart-material" class="secondary-btn" disabled>Adicionar ou atualizar material simulado</button>
+                            <p class="zodiac-note">Sem pagamento, pedido ou entrega. Itens especiais não são oferecidos nesta lista.</p>
                         </div>
                         <div class="zodiac-cart" id="zodiac-panel-cart" role="tabpanel" aria-labelledby="zodiac-tab-cart" tabindex="0">
                             <h4 id="zodiac-cart-title">Carrinho simulado</h4>
