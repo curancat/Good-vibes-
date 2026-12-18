@@ -81,3 +81,17 @@ test('simulação de gold e tema soma frações e acompanha cotação de referê
  e['zodiac-gold-quantity'].value='1000';e['zodiac-cart-gold'].dispatch('click');
  assert.equal(e['zodiac-cart-items'].children.length,2);assert.equal(e['zodiac-cart-total'].textContent,'Total simulado: R$ 4,00');
 });
+
+test('valores de todos os temas e quantidades de gold coincidem com catálogo de referência',()=>{
+ const signs=['aries','touro','gemeos','cancer','leao','virgem','libra','escorpiao','sagitario','capricornio','aquario','peixes'];
+ const format=cents=>`Total simulado: R$ ${(cents/100).toFixed(2).replace('.',',')}`;
+ for(const produto of ['tema','tema_trilha'])for(const signo of signs){
+  const {elements:e}=setup();e['zodiac-product'].value=produto;e['zodiac-product'].dispatch('change');
+  e['zodiac-grid'].dispatch('change',{target:{value:signo,checked:true,matches:()=>true}});e['zodiac-cart-add'].dispatch('click');
+  assert.equal(e['zodiac-cart-total'].textContent,format(quote({produto,signos:[signo]}).valorCentavos));
+ }
+ for(const quantidade of [1,9,10,11,100,999,1000,1000000]){
+  const {elements:e}=setup();e['zodiac-gold-quantity'].value=String(quantidade);e['zodiac-cart-gold'].dispatch('click');
+  assert.equal(e['zodiac-cart-total'].textContent,format(cotarEconomiaPreparacao([{produto:'gold',quantidade}]).valorCentavos));
+ }
+});
