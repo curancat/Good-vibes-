@@ -53,3 +53,27 @@ test('revisão suspende apenas pedido correspondente e duplicata não restaura d
  await assert.rejects(fulfillment.applyConfirmedOnce({order:confirmed,providerId:'ORDTST123',rights:rights(confirmed)}));
  assert.deepEqual((await getRights('alice')).aries,{tema:true,trilha:false});
 });
+
+test('vincula Order do provedor sem duplicar ou sobrescrever outra',async()=>{
+ const {firestoreVinculoOrder}=await import('../../worker-pagamentos/firestore-vinculo-order.mjs');
+ const link=firestoreVinculoOrder(config), order=await reserve(ids[0]);
+ assert.equal(await link({order,providerId:'ORDTST123'}),'linked');
+ assert.equal(await link({order,providerId:'ORDTST123'}),'already_linked');
+ await assert.rejects(link({order,providerId:'ORDTSTOUTRO'}));
+ await assert.rejects(link({order:{...order,uid:'bob'},providerId:'ORDTST123'}));
+ const saved=await fulfillment.getOrder(ids[0]); assert.equal(saved.status,'reservado');
+ await fulfillment.applyConfirmedOnce({order:saved,providerId:'ORDTST123',rights:rights(saved)});
+ assert.deepEqual((await getRights('alice')).aries,{tema:true,trilha:true});
+});
+
+test('resposta de vínculo perdida pode ser reconciliada sem novo vínculo',async()=>{
+ const {firestoreVinculoOrder}=await import('../../worker-pagamentos/firestore-vinculo-order.mjs');
+ const order=await reserve(ids[0]);let lost=false;
+ const link=firestoreVinculoOrder({...config,fetcher:async(url,opts)=>{
+  const response=await fetcher(url,opts);
+  if(url.endsWith('/documents:commit') && !lost){lost=true;throw new Error('resposta perdida');}
+  return response;
+ }});
+ assert.equal(await link({order,providerId:'ORDTST123'}),'already_linked');
+ assert.equal(lost,true);
+});
