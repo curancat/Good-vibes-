@@ -8,25 +8,34 @@ const MAX_BODY = 4096;
 const WEBHOOK_CODES=new Map(Object.entries({invalid_request:400,invalid_event:400,invalid_signature:401,order_not_found:404,invalid_reference:422,provider_mismatch:422,inconsistent:422,awaiting_link:503,manual_review_required:503,retry_later:503,pending:200,reviewed:200,already_reviewed:200,applied:200,already_applied:200}));
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const json = (body, status=200) => new Response(JSON.stringify(body), {status,headers:{'content-type':'application/json; charset=utf-8','cache-control':'no-store','x-content-type-options':'nosniff'}});
-async function parseBody(request) {
+async function parseBody(request, timeoutMs) {
   if (!/^application\/json(?:\s*;|\s*$)/i.test(request.headers.get('content-type') || '')) throw new Error('content_type');
   const length=request.headers.get('content-length');
   if (length && (!/^\d+$/.test(length) || Number(length)>MAX_BODY)) throw new Error('body_size');
   if (!request.body) throw new Error('body');
-  const reader=request.body.getReader(); let bytes=0; const chunks=[];
+  const reader=request.body.getReader(); let bytes=0, timer, completed=false; const chunks=[];
+  const timeout=new Promise(resolve=>{timer=setTimeout(()=>resolve({timeout:true}),timeoutMs);});
   try {
     while (true) {
-      const {done,value}=await reader.read(); if(done) break;
-      bytes+=value.byteLength;
-      if(bytes>MAX_BODY) { await reader.cancel(); throw new Error('body_size'); }
-      chunks.push(value);
+      const part=await Promise.race([reader.read(),timeout]);
+      if(part.timeout) throw new Error('body_timeout');
+      if(part.done) {completed=true;break;}
+      if(!Number.isSafeInteger(part.value?.byteLength)) throw new Error('body');
+      bytes+=part.value.byteLength;
+      if(bytes>MAX_BODY) throw new Error('body_size');
+      chunks.push(part.value);
     }
-  } finally { reader.releaseLock(); }
+  } finally {
+    clearTimeout(timer);
+    if(!completed) reader.cancel().catch(()=>{});
+    try {reader.releaseLock();} catch {}
+  }
   const combined=new Uint8Array(bytes); let pos=0;
   for(const chunk of chunks) {combined.set(chunk,pos);pos+=chunk.byteLength;}
   return JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(combined));
 }
-export function criarRotasExperimentais({verifyToken,checkout,rights,webhook}) {
+export function criarRotasExperimentais({verifyToken,checkout,rights,webhook}, {bodyTimeoutMs=5000}={}) {
+  if (!Number.isSafeInteger(bodyTimeoutMs) || bodyTimeoutMs<1 || bodyTimeoutMs>5000) throw new Error('Configuração inválida');
   if (![verifyToken,checkout,rights,webhook].every(f=>typeof f==='function')) throw new Error('Dependências ausentes');
   return async function handle(request) {
     const path=new URL(request.url).pathname;
@@ -60,7 +69,7 @@ export function criarRotasExperimentais({verifyToken,checkout,rights,webhook}) {
     }
     let input;
     try {
-      input=await parseBody(request);
+      input=await parseBody(request,bodyTimeoutMs);
       if(!input || typeof input!=='object' || Array.isArray(input) || Object.keys(input).sort().join(',')!=='orderId,selection' || typeof input.orderId!=='string' || !UUID.test(input.orderId)) throw new Error('dados');
       quote(input.selection);
     } catch {return json({erro:'Pedido inválido'},400);}

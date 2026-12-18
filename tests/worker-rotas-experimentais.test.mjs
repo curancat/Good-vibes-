@@ -71,3 +71,13 @@ test('indisponibilidade de autenticação não é confundida com sessão inváli
  }
  assert.equal(reached,false);
 });
+
+
+test('corpo lento é interrompido sem chamar checkout, mesmo se cancelamento não terminar',async()=>{
+ let canceled=false,called=false;
+ const stream=new ReadableStream({pull(){return new Promise(()=>{});},cancel(){canceled=true;return new Promise(()=>{});}});
+ const handle=criarRotasExperimentais({verifyToken:async()=>({uid:'alice'}),checkout:async()=>{called=true;},rights:async()=>({}),webhook:async()=>({status:200,code:'pending'})},{bodyTimeoutMs:15});
+ const request=new Request('https://example.test/test/checkout',{method:'POST',headers:{authorization:'Bearer valido','content-type':'application/json'},body:stream,duplex:'half'});
+ assert.equal((await handle(request)).status,400);
+ assert.equal(canceled,true);assert.equal(called,false);
+});
