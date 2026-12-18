@@ -1,3 +1,4 @@
+import {lerJsonLimitado} from './leitura-json-limitada.mjs';
 /** Fundação SEM pagamentos. Nenhuma credencial, chamada externa ou liberação de itens. */
 export const SIGNS = Object.freeze(['aries', 'touro', 'gemeos', 'cancer', 'leao', 'virgem', 'libra', 'escorpiao', 'sagitario', 'capricornio', 'aquario', 'peixes']);
 const PRICES = Object.freeze({ tema: 300, tema_trilha: 400, pacote: 1000 });
@@ -17,13 +18,14 @@ export default {
     if (request.method === 'GET' && url.pathname === '/health') return json({ status: 'preparacao', pagamentos: false });
     // Estimativa sem identificação de comprador, sem cobrança, e sem acesso ao Firestore.
     if (request.method === 'POST' && url.pathname === '/quote') {
-      if (!(request.headers.get('content-type') || '').toLowerCase().startsWith('application/json')) return json({ erro: 'Envie JSON.' }, 415);
-      if (Number(request.headers.get('content-length') || 0) > 4096) return json({ erro: 'Dados muito grandes.' }, 413);
       try {
-        const text = await request.text();
-        if (new TextEncoder().encode(text).length > 4096) return json({ erro: 'Dados muito grandes.' }, 413);
-        return json(quote(JSON.parse(text)));
-      } catch { return json({ erro: 'Produto ou seleção inválida.' }, 400); }
+        return json(quote(await lerJsonLimitado(request)));
+      } catch (err) {
+        if (err?.message === 'content_type') return json({erro:'Envie JSON.'}, 415);
+        if (err?.message === 'body_size') return json({erro:'Dados muito grandes.'}, 413);
+        if (err?.message === 'body_timeout') return json({erro:'Tempo de leitura esgotado.'}, 408);
+        return json({erro:'Produto ou seleção inválida.'}, 400);
+      }
     }
     return json({ erro: 'Indisponível. Pagamentos ainda não foram ativados.' }, 404);
   }

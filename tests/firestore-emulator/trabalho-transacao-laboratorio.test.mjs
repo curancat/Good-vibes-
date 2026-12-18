@@ -110,3 +110,13 @@ test('trabalho preserva IDs acentuados, itens únicos e demais materiais já exi
  const inv=(await read('laboratorio_trabalho_contas',uid)).inv;
  assert.equal(inv['lingote_enfeitiçado'],7);assert.equal(inv.arma_presilha,1);assert.equal(inv.arma_relogio_de_bolso,1);assert.equal(inv.quartzo,12);
 });
+test('trabalho com empréstimo atrasado grava abatimento e ganho uma vez',async()=>{
+ await env.withSecurityRulesDisabled(async ctx=>{
+  const db=ctx.firestore();await updateDoc(doc(db,'laboratorio_trabalho_contas',uid),{emprestimo:{status:'active',dueAt:now-61*86400000,repaid:10},buffs:[{effectId:'garnish_cut',value:0.2,expiresAt:now+1000}]});
+  const work=executar(db),a=await work(args()),b=await work(args());assert.deepEqual(a,b);
+  assert.equal(a.ganho+a.penhora,a.bruto);assert.ok(a.penhora>0);
+ });
+ const conta=await read('laboratorio_trabalho_contas',uid),recibo=await read('laboratorio_trabalho_recibos',op);
+ assert.equal(conta.gold,10+recibo.resultado.ganho);assert.equal(conta.emprestimo.repaid,10+recibo.resultado.penhora);
+ assert.equal(recibo.ledger.filter(x=>x.type==='penhora').length,1);
+});

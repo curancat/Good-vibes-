@@ -34,3 +34,15 @@ test('proposta de regras da loja não concede escrita direta ao cliente', () => 
     assert.match(block, /allow write: if false/);
   }
 });
+
+test('quote limita a leitura de corpo em fluxo sem confiar no content-length',async()=>{
+ let cancelled=false;
+ const stream=new ReadableStream({pull(controller){controller.enqueue(new Uint8Array(1024));},cancel(){cancelled=true;}});
+ const request=new Request('https://example.test/quote',{method:'POST',headers:{'content-type':'application/json','content-length':'1'},body:stream,duplex:'half'});
+ const response=await worker.fetch(request);assert.equal(response.status,413);assert.equal(cancelled,true);
+});
+test('quote recusa tamanho inválido, JSON inválido e tipo parecido com JSON',async()=>{
+ for(const [headers,body,status] of [[{'content-type':'application/json','content-length':'xyz'},'{}',413],[{'content-type':'application/json'},'{',400],[{'content-type':'application/jsonp'},'{}',415]]){
+  assert.equal((await worker.fetch(new Request('https://example.test/quote',{method:'POST',headers,body}))).status,status);
+ }
+});

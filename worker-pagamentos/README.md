@@ -86,3 +86,7 @@ As rotas experimentais filtram os campos retornados pelo checkout e pelos direit
 `tools/testar-sessao-real.mjs` permite testar a verificação experimental com uma conta fictícia do projeto de teste `fanfic-283fd`, fora do Worker publicado. Pede chave, e-mail e senha sem eco em terminal interativo, não escreve credenciais em arquivos nem imprime respostas, UID ou tokens, e restringe as chamadas aos endpoints de autenticação e chaves previstos. A chave de API identifica o projeto, não é credencial administrativa. É necessário Node.js com `fetch` e Web Crypto disponíveis. Os testes automatizados usam rede simulada; o usuário relatou uma execução bem-sucedida com conta ativa no projeto de teste, sem implantação do Worker. Não comprova implantação, permissões, checkout, revogação ou segurança de produção.
 
 O diagnóstico permite consultar a mesma sessão novamente depois de o responsável desativar manualmente a conta fictícia; o resultado `sessao_invalida` também pode ocorrer por expiração do token, portanto não prova isoladamente a causa. A conta deve ser reativada após o teste.
+
+### Limites do corpo da cotação
+
+No código versionado, `/quote` agora usa leitura limitada por bytes e tempo, sem confiar apenas no cabeçalho `Content-Length`, para reduzir o risco de corpos excessivos ou lentos. Os testes cobrem fluxos, UTF-8 inválido e cancelamento. Essa alteração **não foi implantada no Worker publicado**, não implementa limitação de taxa e não habilita cobrança. O app e as contas reais não foram modificados.
