@@ -385,14 +385,23 @@
                 </header>
                 <div class="app-body zodiac-body">
                     <div class="zodiac-hero card">
-                        <p class="zodiac-eyebrow">UMA CONSTELAÇÃO SÓ SUA</p>
-                        <h3>Escolha seus signos</h3>
-                        <p>Selecione os signos para simular sua escolha e, se quiser, experimente a decoração temporária de cada um.</p>
-                        <p class="zodiac-notice"><strong>Prévia gratuita:</strong> loja em preparação. Nenhum pagamento é cobrado e nenhuma compra é realizada.</p>
+                        <div class="zodiac-hero-top"><p class="zodiac-eyebrow">✦ UMA CONSTELAÇÃO SÓ SUA</p><span class="zodiac-preview-pill">PRÉVIA GRATUITA</span></div>
+                        <div class="zodiac-hero-copy"><h3>Seu signo.<br><em>Seu universo.</em></h3>
+                        <p>Explore os 12 signos e experimente uma decoração feita para combinar com a sua energia.</p></div>
+                        <div class="zodiac-orbit" aria-hidden="true"><span>✧</span><b>☾</b><i>✦</i></div>
+                        <p class="zodiac-notice"><strong>Loja em preparação.</strong> Nenhum pagamento é cobrado e nenhuma compra é realizada.</p>
                     </div>
-                    <div class="zodiac-prices card"><strong>Preços planejados</strong><p>Tema R$ 3 · Tema + trilha R$ 4 · 3 a 7 signos com trilhas R$ 10</p><small>Os valores e produtos ainda não estão disponíveis para compra.</small></div>
+                    <div class="zodiac-prices card">
+                        <div class="zodiac-section-heading"><div><span class="zodiac-overline">SEU CÉU, SUA ESCOLHA</span><strong>Preços planejados</strong></div><span aria-hidden="true">✧</span></div>
+                        <div class="zodiac-price-list">
+                            <div><span>Tema</span><strong>R$ 3</strong><small>1 signo</small></div>
+                            <div><span>Tema + trilha</span><strong>R$ 4</strong><small>1 signo</small></div>
+                            <div><span>Pacote + trilhas</span><strong>R$ 10</strong><small>3 a 7 signos</small></div>
+                        </div>
+                        <small>Os valores e produtos ainda não estão disponíveis para compra.</small>
+                    </div>
                     <section class="zodiac-shop card" aria-labelledby="zodiac-shop-title">
-                        <h3 id="zodiac-shop-title">Loja em preparação <small>— simulação</small></h3>
+                        <div class="zodiac-shop-heading"><div><span class="zodiac-overline">EXPLORE A COLEÇÃO</span><h3 id="zodiac-shop-title">Monte sua seleção</h3></div><span class="zodiac-shop-badge">SIMULAÇÃO</span></div>
                         <div class="zodiac-tabs" role="tablist" aria-label="Seções da simulação">
                             <button type="button" role="tab" id="zodiac-tab-signos" aria-controls="zodiac-panel-signos" aria-selected="true">✨ Signos</button>
                             <button type="button" role="tab" id="zodiac-tab-gold" aria-controls="zodiac-panel-gold" aria-selected="false" tabindex="-1">🪙 Gold</button>
@@ -461,11 +470,14 @@
                 </header>
                 <div class="app-body"><div class="admin-shell admin-in-app">
     <header class="admin-hero">
-      <span class="admin-eyebrow">GOOD VIBES · LABORATÓRIO</span>
-      <h3>Prévia administrativa</h3>
-      <p>Um lugar para conferir pedidos antes da entrega.</p>
+      <div class="admin-brand"><span class="admin-brand-mark" aria-hidden="true">✦</span><span><strong>good vibes</strong><small>PAINEL DE GESTÃO</small></span><span class="admin-env">PRÉVIA</span></div>
+      <div class="admin-hero-copy"><span class="admin-eyebrow">SEU ESPAÇO DE ADMINISTRAÇÃO</span>
+      <h3>Bem-vindo ao<br><em>seu painel.</em></h3>
+      <p>Confira os detalhes e acompanhe cada etapa da entrega em um só lugar.</p></div>
+      <div class="admin-hero-art" aria-hidden="true"><span>✦</span><span>◎</span><span>✧</span></div>
     </header>
     <aside class="admin-warning" role="note"><strong>Somente demonstração.</strong> Este painel não faz login, não consulta pagamentos nem acessa contas reais. Tudo abaixo é fictício e desaparece ao atualizar a página. Não insira dados reais.</aside>
+    <div class="admin-workspace-title"><div><span class="admin-overline">ÁREA DE TRABALHO</span><h3>Acompanhar pedido</h3></div><span class="admin-workspace-mark" aria-hidden="true">↗</span></div>
     <nav class="admin-tabs" role="tablist" aria-label="Áreas da prévia administrativa">
       <button id="admin-tab-pedido" type="button" role="tab" aria-controls="admin-panel-pedido" aria-selected="true">📋 Pedido</button>
       <button id="admin-tab-conferencia" type="button" role="tab" aria-controls="admin-panel-conferencia" aria-selected="false" tabindex="-1">🔎 Conferência</button>
@@ -473,7 +485,7 @@
     </nav>
     <p id="admin-status" role="status" aria-live="polite" class="admin-status">Carregando demonstração…</p>
     <section id="admin-panel-pedido" class="admin-card" role="tabpanel" aria-labelledby="admin-tab-pedido" tabindex="0">
-      <div class="admin-card-head"><div><span class="admin-overline">EXEMPLO</span><h2>Pedido fictício</h2></div><span id="admin-order-state" class="admin-badge">—</span></div>
+      <div class="admin-card-head"><div><span class="admin-overline">DETALHES DO PEDIDO · EXEMPLO</span><h2>Pedido fictício</h2></div><span id="admin-order-state" class="admin-badge">—</span></div>
       <p>Confira a conta e os itens de exemplo. Nenhuma informação veio de um comprador.</p>
       <dl class="admin-details"><div><dt>Conta fictícia</dt><dd id="admin-uid">—</dd></div><div><dt>Identificador fictício</dt><dd id="admin-order-id">—</dd></div></dl>
       <h3>Itens do pedido</h3><ul id="admin-items" class="admin-items"></ul>

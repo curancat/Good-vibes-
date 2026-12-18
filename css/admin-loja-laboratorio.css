@@ -5,3 +5,33 @@
 .admin-shell.admin-in-app{padding:0 0 25px;max-width:100%;}
 .admin-in-app .admin-card{padding:20px;}
 #app-admin-preview .app-body { background: #f4f2fb; }
+
+/* Painel do GV · hierarquia clara para a demonstração administrativa. */
+#app-admin-preview .app-body { background:#eff2f7; }
+.admin-in-app .admin-hero { position:relative; overflow:hidden; isolation:isolate; border-radius:21px; padding:18px; color:#fff; background:radial-gradient(circle at 100% 5%,#4f4e80 0,transparent 43%),linear-gradient(145deg,#17283c,#182238 64%,#24324b); box-shadow:0 14px 30px rgba(24,38,59,.2); }
+.admin-brand { display:flex; align-items:center; gap:9px; position:relative; z-index:1; }
+.admin-brand-mark { display:grid; place-items:center; width:34px; height:34px; border-radius:11px; background:#c0f0db; color:#1d5446; font-size:19px; }
+.admin-brand > span:nth-child(2) { display:grid; gap:2px; }.admin-brand strong { font-size:13px; letter-spacing:-.02em; }.admin-brand small { font-size:8px; letter-spacing:.11em; color:#b9cfdb; font-weight:700; }
+.admin-env { margin-left:auto; color:#c4eadb; border:1px solid rgba(187,238,216,.3); background:rgba(132,217,177,.1); border-radius:99px; padding:6px 9px; font-size:9px; letter-spacing:.08em; font-weight:800; }
+.admin-hero-copy { position:relative; z-index:1; max-width:260px; padding:31px 0 7px; }
+.admin-in-app .admin-eyebrow { color:#b0d9ce; font-size:9px; letter-spacing:.11em; }
+.admin-in-app .admin-hero h3 { margin:9px 0 10px; font-size:clamp(27px,6vw,35px); line-height:1.1; letter-spacing:-.05em; color:#fff; }
+.admin-hero h3 em { font-style:normal; color:#b6e9d1; }
+.admin-in-app .admin-hero p { margin:0; color:#d6e2e8; font-size:12px; line-height:1.55; }
+.admin-hero-art { position:absolute; z-index:0; right:-8px; bottom:10px; width:132px; height:132px; border:1px solid rgba(189,235,217,.22); border-radius:50%; color:#b6e9d1; display:grid; place-items:center; }
+.admin-hero-art::before,.admin-hero-art::after { content:''; position:absolute; border:1px solid rgba(189,235,217,.14); border-radius:50%; } .admin-hero-art::before{inset:14px}.admin-hero-art::after{inset:29px}
+.admin-hero-art span:nth-child(1){font-size:16px;position:absolute;top:9px;left:20px}.admin-hero-art span:nth-child(2){font-size:66px;opacity:.45}.admin-hero-art span:nth-child(3){position:absolute;right:17px;bottom:20px}
+.admin-in-app .admin-warning { margin:15px 0 22px; color:#6a4c20; background:#fff8e7; border-color:#eedba9; font-size:11px; }
+.admin-workspace-title { display:flex; align-items:end; justify-content:space-between; margin:4px 2px 13px; }.admin-workspace-title h3{margin:5px 0 0;font-size:18px;letter-spacing:-.03em;color:#26394b}.admin-workspace-mark{display:grid;place-items:center;width:32px;height:32px;border-radius:10px;color:#3c786a;background:#dcefe8;font-size:18px}
+.admin-in-app .admin-overline { color:#56877c; font-size:9px; letter-spacing:.1em; }
+.admin-in-app .admin-tabs { background:#e2e8ee; padding:4px; border-radius:14px; gap:3px; }
+.admin-in-app .admin-tabs button { flex:1 1 90px; min-height:40px; border:0; border-radius:10px; background:transparent; color:#526276; font-size:11px; }
+.admin-in-app .admin-tabs button[aria-selected=true] { background:#fff; color:#256856; box-shadow:0 2px 7px rgba(31,57,66,.12); }
+.admin-in-app .admin-card { border:1px solid #e1e7ec; border-radius:19px; padding:20px; box-shadow:0 8px 22px rgba(26,46,68,.06); color:#24374a; }
+.admin-in-app .admin-card h2 { color:#213449; font-size:20px; }.admin-in-app .admin-card h3 { color:#2f4457; font-size:13px; }
+.admin-in-app .admin-badge { background:#e6f3ed; color:#286b54; font-size:9px; text-align:center; }
+.admin-in-app .admin-details div { background:#f3f6f8; }.admin-in-app .admin-details dt { color:#6d8090; }.admin-in-app .admin-details dd { color:#263f52; }
+.admin-in-app .admin-items li { border-bottom-color:#edf0f2; font-size:13px; }.admin-in-app .admin-total { padding:15px; border-radius:13px; background:#f1f7f4; }.admin-in-app .admin-total strong { color:#226f58; }
+.admin-in-app .admin-primary { background:#287b64; border-color:#287b64; }.admin-in-app .admin-secondary { color:#2d705e; border-color:#abcbbd; }.admin-in-app .admin-checks label { background:#f2f6f5; }.admin-in-app .admin-checks input { accent-color:#287b64; }
+.admin-in-app .admin-status { color:#526d69; font-weight:600; }.admin-in-app footer { color:#647888; }
+@media (max-width:360px) { .admin-hero-art{right:-42px;opacity:.5}.admin-in-app .admin-tabs button{flex-basis:75px;font-size:10px}.admin-in-app .admin-card-head{flex-wrap:wrap} }

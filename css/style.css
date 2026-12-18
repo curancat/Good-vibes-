@@ -2706,3 +2706,49 @@ html[data-zodiac] .app-header { border-radius: var(--z-panel); }
 
 /* Ícone da prévia pública; a autorização real não é feita pela interface. */
 .tile-admin-preview { background: linear-gradient(150deg, #b390e2, #4e397d); }
+
+/* Zodíaco · vitrine celeste, somente visual e sem ativar compras. */
+#app-zodiac .zodiac-body { background: #100d21; color: #f7f2ff; padding: 14px 14px 36px; }
+#app-zodiac .zodiac-hero, #app-zodiac .zodiac-prices, #app-zodiac .zodiac-shop { border: 1px solid rgba(213,193,255,.18); box-shadow: 0 12px 34px rgba(0,0,0,.2); }
+#app-zodiac .zodiac-hero { position: relative; isolation: isolate; overflow: hidden; text-align: left; padding: 20px; min-height: 275px; background: linear-gradient(90deg,rgba(15,12,36,.9),rgba(23,14,48,.34)), url('../assets/zodiaco/constelacao-loja.jpg') center 30% / cover; color: #fff; }
+.zodiac-hero-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; position: relative; z-index: 1; }
+#app-zodiac .zodiac-eyebrow { margin: 0; color: #e0c6ff; font-size: 9px; letter-spacing: .12em; }
+.zodiac-preview-pill, .zodiac-shop-badge { display: inline-flex; align-items: center; flex: 0 0 auto; border: 1px solid rgba(219,198,255,.3); border-radius: 99px; padding: 6px 8px; color: #e9dbff; background: rgba(169,133,223,.15); font-size: 8px; letter-spacing: .08em; font-weight: 800; }
+.zodiac-hero-copy { max-width: 235px; position: relative; z-index: 1; padding: 28px 0 18px; }
+#app-zodiac .zodiac-hero h3 { color: #fff; margin: 0 0 10px; font: 700 clamp(26px, 6vw, 33px)/1.15 'Cinzel',serif; letter-spacing: -.035em; }
+.zodiac-hero h3 em { color: #e1c1f6; font-style: normal; }
+#app-zodiac .zodiac-hero-copy p { margin: 0; color: #e0d8ec; line-height: 1.55; font-size: 12px; }
+.zodiac-orbit { position: absolute; z-index: 0; top: 72px; right: -5px; width: 128px; height: 128px; display: grid; place-items: center; border: 1px solid rgba(244,218,171,.5); border-radius: 50%; color: #ffe6b2; background: rgba(31,22,54,.25); box-shadow: inset 0 0 0 9px rgba(239,214,255,.035),0 0 35px rgba(195,148,246,.12); }
+.zodiac-orbit::before { content: ''; position: absolute; inset: 11px; border: 1px dashed rgba(247,215,184,.35); border-radius: 50%; }
+.zodiac-orbit b { font-size: 55px; line-height: 1; font-weight: 400; transform: rotate(-25deg); }
+.zodiac-orbit span,.zodiac-orbit i { position: absolute; font-style: normal; font-size: 17px; } .zodiac-orbit span { top: 15px; left: 17px; } .zodiac-orbit i { bottom: 20px; right: 15px; }
+#app-zodiac .zodiac-hero .zodiac-notice { position: relative; z-index: 1; margin: 0; padding: 10px 12px; color: #efe9f7; border: 1px solid rgba(226,206,255,.19); background: rgba(14,11,31,.76); font-size: 11px; }
+#app-zodiac .zodiac-prices, #app-zodiac .zodiac-shop { background: #1b1630; color: #f6efff; }
+.zodiac-section-heading, .zodiac-shop-heading { display:flex; align-items:center; justify-content:space-between; gap:12px; }
+.zodiac-section-heading > div, .zodiac-shop-heading > div { display:grid; gap:5px; }
+.zodiac-overline { color:#c8a4f0; font-size:9px; font-weight:800; letter-spacing:.12em; }
+#app-zodiac .zodiac-section-heading > span { color:#e3c2ff; font-size:26px; }
+#app-zodiac .zodiac-section-heading strong { font-size:16px; }
+.zodiac-price-list { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:7px; margin:15px 0 10px; }
+.zodiac-price-list > div { min-width:0; display:grid; align-content:start; gap:6px; padding:11px 8px; border-radius:13px; border:1px solid rgba(215,195,244,.13); background:rgba(244,230,255,.055); }
+.zodiac-price-list span { color:#d6cce6; font-size:10px; min-height:25px; line-height:1.25; }
+#app-zodiac .zodiac-price-list strong { color:#fff; font-size:17px; }
+#app-zodiac .zodiac-price-list small, #app-zodiac .zodiac-prices > small, #app-zodiac .zodiac-note { color:#c9bfd5; font-size:11px; }
+#app-zodiac .zodiac-shop-heading h3 { margin:0; font-size:18px; color:#fff; }
+#app-zodiac .zodiac-tabs { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); margin:18px 0; gap:7px; }
+#app-zodiac .zodiac-tabs [role=tab] { border:1px solid #49405d; background:#26203b; color:#dfd6e9; font-size:12px; }
+#app-zodiac .zodiac-tabs [role=tab][aria-selected=true] { background:#e1cbff; color:#2b1c42; border-color:#e1cbff; outline:none; box-shadow:0 5px 16px rgba(194,147,244,.2); }
+#app-zodiac .zodiac-shop p, #app-zodiac .zodiac-shop label, #app-zodiac .zodiac-shop legend { color:#e3dbea; }
+#app-zodiac .zodiac-shop select, #app-zodiac .zodiac-shop input[type=number] { width:100%; max-width:100%; background:#110e20; border:1px solid #514363; border-radius:11px; padding:11px; color:#fff; margin:7px 0 12px; }
+#app-zodiac .zodiac-shop fieldset { border:1px solid #514363; padding:11px; }
+#app-zodiac .zodiac-grid { gap:7px; }
+#app-zodiac .zodiac-choice { background:#241d39; border-color:#4d405b; color:#f9f4ff; border-radius:14px; }
+#app-zodiac .zodiac-choice-label { min-height:95px; }
+#app-zodiac .zodiac-glyph { filter:brightness(1.3); }
+#app-zodiac .zodiac-preview { background:#302648; color:#f5eefe; border-color:#504260; }
+#app-zodiac .zodiac-preview[aria-pressed=true] { color:#f4ceff; background:#49365d; }
+#app-zodiac .zodiac-controls, #app-zodiac .zodiac-cart { background:#110e20; border:1px solid #514363; color:#f7f0ff; }
+#app-zodiac .zodiac-shop .secondary-btn { color:#f8f2ff; border:1px solid #635276; background:#382b4b; }
+#app-zodiac .zodiac-shop a { color:#e3c1ff; }
+#app-zodiac :is(button,input,select,a):focus-visible { outline:3px solid #f2d6a5; outline-offset:3px; }
+@media (max-width: 360px) { .zodiac-orbit { opacity:.42; right:-35px; } .zodiac-preview-pill { font-size:7px; } .zodiac-price-list span { font-size:9px; } }
