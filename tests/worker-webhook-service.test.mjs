@@ -74,3 +74,18 @@ test('reconciliação não prossegue sem Order vinculada',async()=>{
  assert.equal((await reconcileTestOrder({...args,orderId})).code,'awaiting_link');
  assert.equal(calls,0);
 });
+
+test('Order creditada sem ambiente ou identificação da aplicação não libera nem na reconciliação',async()=>{
+ const {reconcileTestOrder}=await import('../worker-pagamentos/webhook-service.mjs');
+ const semAmbiente={...provider}; delete semAmbiente.live_mode;
+ const semAplicacao={...provider}; delete semAplicacao.integration_data;
+ for(const resposta of [semAmbiente,semAplicacao]) {
+  const s=store(); let revisoes=0;
+  s.applyReviewOnce=async()=>{revisoes++;return 'reviewed';};
+  const args=params(s,{fetcher:async()=>Response.json(resposta)});
+  assert.deepEqual(await processTestWebhook(args),{status:422,code:'inconsistent'});
+  const {request:_,secret:__,...internos}=args;
+  assert.deepEqual(await reconcileTestOrder({...internos,orderId}),{status:422,code:'inconsistent'});
+  assert.equal(s.result,null);assert.equal(revisoes,0);
+ }
+});
