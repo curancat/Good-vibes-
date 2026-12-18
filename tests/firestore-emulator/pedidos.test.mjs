@@ -143,3 +143,23 @@ test('Order creditada sem live_mode não concede direitos no emulador, mesmo ap�
  assert.equal((await fulfillment.getOrder(ids[0])).status,'reservado');
  assert.deepEqual(Object.keys(await getRights('alice')),[]);
 });
+
+test('revisão concorrente com confirmação pode ser repetida sem restaurar concessão',async()=>{
+ const {firestoreVinculoOrder}=await import('../../worker-pagamentos/firestore-vinculo-order.mjs');
+ const order=await reserve(ids[0]),providerId='ORDTST123';
+ await firestoreVinculoOrder(config)({order,providerId});
+ // As duas operações competem sobre a mesma versão. A tentativa que perder
+ // pode falhar transitoriamente; a revisão precisa poder ser repetida.
+ const outcomes=await Promise.allSettled([
+  fulfillment.applyConfirmedOnce({order,providerId,rights:rights(order)}),
+  fulfillment.applyReviewOnce({order,providerId})
+ ]);
+ assert.ok(outcomes.some(result=>result.status==='fulfilled'));
+ const latest=await fulfillment.getOrder(ids[0]);
+ assert.ok(['reservado','confirmado','revisao'].includes(latest.status));
+ assert.ok(['reviewed','already_reviewed'].includes(await fulfillment.applyReviewOnce({order:latest,providerId})));
+ assert.equal((await fulfillment.getOrder(ids[0])).status,'revisao');
+ assert.deepEqual(Object.keys(await getRights('alice')),[]);
+ await assert.rejects(fulfillment.applyConfirmedOnce({order,providerId,rights:rights(order)}));
+ assert.deepEqual(Object.keys(await getRights('alice')),[]);
+});
