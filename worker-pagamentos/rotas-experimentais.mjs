@@ -8,7 +8,7 @@ const MAX_BODY = 4096;
 const WEBHOOK_CODES=new Map(Object.entries({invalid_request:400,invalid_event:400,invalid_signature:401,order_not_found:404,invalid_reference:422,provider_mismatch:422,inconsistent:422,awaiting_link:503,manual_review_required:503,retry_later:503,pending:200,reviewed:200,already_reviewed:200,applied:200,already_applied:200}));
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const json = (body, status=200) => new Response(JSON.stringify(body), {status,headers:{'content-type':'application/json; charset=utf-8','cache-control':'no-store','x-content-type-options':'nosniff'}});
-async function parseBody(request, timeoutMs) {
+export async function parseBodyExperimental(request, timeoutMs) {
   if (!/^application\/json(?:\s*;|\s*$)/i.test(request.headers.get('content-type') || '')) throw new Error('content_type');
   const length=request.headers.get('content-length');
   if (length && (!/^\d+$/.test(length) || Number(length)>MAX_BODY)) throw new Error('body_size');
@@ -69,7 +69,7 @@ export function criarRotasExperimentais({verifyToken,checkout,rights,webhook}, {
     }
     let input;
     try {
-      input=await parseBody(request,bodyTimeoutMs);
+      input=await parseBodyExperimental(request,bodyTimeoutMs);
       if(!input || typeof input!=='object' || Array.isArray(input) || Object.keys(input).sort().join(',')!=='orderId,selection' || typeof input.orderId!=='string' || !UUID.test(input.orderId)) throw new Error('dados');
       quote(input.selection);
     } catch {return json({erro:'Pedido inválido'},400);}

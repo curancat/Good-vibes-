@@ -109,6 +109,8 @@ test('fluxo manual simulado: reserva autenticada, nenhuma concessão antes da ap
 
 test('composição Firebase simulada e Firestore emulado: sessão verificada e operador separado',async()=>{
  const {criarServicoManualExperimental}=await import('../../worker-pagamentos/servico-manual-experimental.mjs');
+ const {criarRotasManuaisExperimentais}=await import('../../worker-pagamentos/rotas-manuais-experimentais.mjs');
+ const {criarClienteManualExperimental}=await import('../../js/loja-manual-cliente-experimental.mjs');
  const now=1700000000, apiKey='chave-ficticia',id='40d092db-33bd-4cd9-92f8-9da1b9b10f7d';
  const keys=await crypto.subtle.generateKey({name:'RSASSA-PKCS1-v1_5',modulusLength:2048,publicExponent:new Uint8Array([1,0,1]),hash:'SHA-256'},true,['sign','verify']);
  const jwk={...await crypto.subtle.exportKey('jwk',keys.publicKey),kid:'chave-ficticia',alg:'RS256'};
@@ -127,7 +129,11 @@ test('composição Firebase simulada e Firestore emulado: sessão verificada e o
  };
  const service=criarServicoManualExperimental({projectId,apiKey,uidOperador:'operador-ficticio',now,fetcher:authFetch,storePedido:firestorePedidoManual(config),storeConcessao:firestoreConcessaoManual(config),storeRevisao:firestoreRevisaoManual(config),consultarDireitos:uid=>consultarDireitos({...config,uid})});
  const buyer=await sign('alice'),operator=await sign('operador-ficticio');
- assert.equal((await service.reservar({token:buyer,orderId:id,selection:{produto:'tema_trilha',signos:['touro']}})).uid,'alice');
+ const router=criarRotasManuaisExperimentais({service,origin:'https://app-ficticio.test'});
+ const user={uid:'alice',getIdToken:async()=>buyer};
+ const client=criarClienteManualExperimental({getCurrentUser:()=>user,transport:(path,options)=>router(new Request(`https://app-ficticio.test${path}`,{...options,headers:{...options.headers,origin:'https://app-ficticio.test'}}))});
+ const reserved=await client.reservar({orderId:id,selecao:{produto:'tema_trilha',signos:['touro']}});
+ assert.equal(reserved.pedido.uid,'alice');assert.equal(reserved.pedido.valorCentavos,400);
  assert.equal((await service.meuPedido({token:buyer,orderId:id})).status,'reservado');
  assert.equal((await service.pedidoOperador({token:operator,orderId:id})).uid,'alice');
  await assert.rejects(service.meuPedido({token:operator,orderId:id}));
@@ -142,6 +148,8 @@ test('composição Firebase simulada e Firestore emulado: sessão verificada e o
  assert.equal(await service.revisar({token:operator,orderId:id,motivo:'reembolso_integral'}),'ja_revisado');
  assert.equal((await service.meuPedido({token:buyer,orderId:id})).status,'revisao');
  assert.deepEqual(Object.keys(await service.direitos({token:buyer})),[]);
+ const repeat=await client.reservar({orderId:id,selecao:{produto:'tema_trilha',signos:['touro']}});
+ assert.equal(repeat.pedido.status,'revisao');assert.equal(repeat.pixChave,null);
  await assert.rejects(service.conceder({token:operator,orderId:id,referencia:'pix-ficticio-789'}));
 });
 
