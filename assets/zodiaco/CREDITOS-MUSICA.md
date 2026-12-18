@@ -23,7 +23,7 @@ Músicas de **HoliznaCC0**, baixadas pelo usuário do Free Music Archive e recod
 
 ## Conferência de direitos antes de comercializar
 
-As páginas dos dois álbuns no Free Music Archive declaram CC0 1.0 e indicam que a licença de cada faixa deve ser conferida individualmente. As páginas individuais não retornaram o conteúdo da licença nesta verificação; portanto **as 12 licenças individuais continuam pendentes**. Não afirmar que foram verificadas nem iniciar venda antes de conferir e guardar os registros.
+As páginas dos dois álbuns no Free Music Archive declaram CC0 1.0 e indicam que a licença de cada faixa deve ser conferida individualmente. Em 14/11/2026, o usuário informou que as páginas individuais de **Beginning 1** e **Cave 1** exibem CC0 1.0 Universal. Essas duas observações foram relatadas pelo usuário, não verificadas diretamente pelo agente. As outras **10 licenças individuais continuam pendentes**. Não afirmar que foram verificadas nem iniciar venda antes de conferir e guardar os registros.
 
 Outra referência: [Gamer Music na página do artista no Bandcamp](https://holiznacc0.bandcamp.com/album/gamer-music) lista várias das faixas e a biografia do artista menciona CC0, mas a página do álbum também mostra “some rights reserved”. Não é suficiente, isoladamente, para resolver a licença específica de cada gravação. É importante conferir a página da faixa no Free Music Archive e, havendo dúvida ou samples de terceiros, pedir esclarecimento ao titular.
 
