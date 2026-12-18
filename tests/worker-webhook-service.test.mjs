@@ -7,12 +7,12 @@ const key=await crypto.subtle.importKey('raw',new TextEncoder().encode(secret),{
 const bytes=await crypto.subtle.sign('HMAC',key,new TextEncoder().encode(`id:${id.toLowerCase()};request-id:${requestId};ts:${ts};`));
 const sig=`ts=${ts},v1=${Buffer.from(bytes).toString('hex')}`;
 const saved={uid:'user-a',orderId,status:'reservado',produto:'tema_trilha',signos:['aries'],valorCentavos:400,moeda:'BRL'};
-const provider={id,external_reference:orderId,user_id:'12345',live_mode:false,currency:'BRL',type:'online',processing_mode:'manual',total_amount:'4.00',total_paid_amount:'4.00',status:'processed',status_detail:'accredited',transactions:{payments:[{status:'processed',status_detail:'accredited',paid_amount:'4.00'}]}};
+const provider={id,external_reference:orderId,user_id:'12345',integration_data:{application_id:'67890'},live_mode:false,currency:'BRL',type:'online',processing_mode:'manual',total_amount:'4.00',total_paid_amount:'4.00',status:'processed',status_detail:'accredited',transactions:{payments:[{status:'processed',status_detail:'accredited',paid_amount:'4.00'}]}};
 function request(signature=sig, path=`?type=order&data.id=${id}`) {return new Request(`https://example.test/webhook${path}`,{method:'POST',headers:{'x-request-id':requestId,'x-signature':signature}});}
 function store() {
  let result=null; return { get result(){return result;}, async getOrder(id){return id===orderId?saved:null;}, async applyConfirmedOnce(input){if(result)return 'already_applied';result=input;return 'applied';} };
 }
-function params(s, overrides={}) {return {request:request(),secret,accessToken:'token-ficticio',sellerId:'12345',store:s,fetcher:async()=>Response.json(provider),...overrides};}
+function params(s, overrides={}) {return {request:request(),secret,accessToken:'token-ficticio',sellerId:'12345',applicationId:'67890',store:s,fetcher:async()=>Response.json(provider),...overrides};}
 test('assinatura e consulta aprovadas: gravação idempotente simulada',async()=>{
  const s=store(); assert.equal((await processTestWebhook(params(s))).code,'applied');
  assert.deepEqual(s.result.rights,[{uid:'user-a',orderId,signo:'aries',tema:true,trilha:true}]);
@@ -24,7 +24,7 @@ test('notificação adulterada nunca acessa rede nem grava direitos',async()=>{
  assert.equal(response.status,401); assert.equal(calls,0); assert.equal(s.result,null);
 });
 test('pagamento pendente, valor divergente, produção e reembolso não concedem direitos',async()=>{
- for (const [change,code] of [[{status:'action_required',status_detail:'waiting_transfer'},'pending'],[{total_amount:'0.01'},'inconsistent'],[{live_mode:true},'inconsistent'],[{status:'refunded',status_detail:'refunded'},'manual_review_required']]) {
+ for (const [change,code] of [[{status:'action_required',status_detail:'waiting_transfer'},'pending'],[{total_amount:'0.01'},'inconsistent'],[{live_mode:true},'inconsistent'],[{integration_data:{application_id:'99999'}},'inconsistent'],[{status:'refunded',status_detail:'refunded'},'manual_review_required']]) {
   const s=store(); const out=await processTestWebhook(params(s,{fetcher:async()=>Response.json({...provider,...change})}));
   assert.equal(out.code,code); assert.equal(s.result,null);
  }

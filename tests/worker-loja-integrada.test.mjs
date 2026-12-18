@@ -43,7 +43,7 @@ function makeFakeServices() {
    assert.equal(payload.total_amount,'4.00'); assert.equal(payload.external_reference,orderId);
    return Response.json({id:providerId,checkout_url:`https://www.mercadopago.com.br/checkout/v1/redirect?order_id=${providerId}`});
   }
-  if(url===`https://api.mercadopago.com/v1/orders/${providerId}`) return Response.json({id:providerId,external_reference:orderId,user_id:accountId,live_mode:false,currency:'BRL',type:'online',processing_mode:'manual',total_amount:'4.00',total_paid_amount:providerStatus==='processed'?'4.00':'0.00',status:providerStatus,status_detail:providerDetail,transactions:{payments:[{status:providerStatus,status_detail:providerDetail,paid_amount:providerStatus==='processed'?'4.00':'0.00'}]}});
+  if(url===`https://api.mercadopago.com/v1/orders/${providerId}`) return Response.json({id:providerId,external_reference:orderId,user_id:accountId,integration_data:{application_id:'67890'},live_mode:false,currency:'BRL',type:'online',processing_mode:'manual',total_amount:'4.00',total_paid_amount:providerStatus==='processed'?'4.00':'0.00',status:providerStatus,status_detail:providerDetail,transactions:{payments:[{status:providerStatus,status_detail:providerDetail,paid_amount:providerStatus==='processed'?'4.00':'0.00'}]}});
   throw new Error(`Rede não simulada: ${url}`);
  };
  return {fetcher,calls,approve(){providerStatus='processed';providerDetail='accredited';},get grant(){return grantDoc;}};
@@ -70,7 +70,7 @@ test('fluxo simulado: login, pedido, Pix pendente, confirmação, concessão e d
  const fulfillment=firestoreConfirmationStore({projectId:project,getAccessToken,fetcher:fake.fetcher});
  const created=await prepareCheckout({store:orders,uid:verifiedUid,orderId,selection:{produto:'tema_trilha',signos:['aries']},accessToken:'mp-ficticio',fetcher:fake.fetcher});
  assert.equal(created.providerOrderId,providerId);
- const webhookArgs={secret,accessToken:'mp-ficticio',sellerId:accountId,store:fulfillment,fetcher:fake.fetcher};
+ const webhookArgs={secret,accessToken:'mp-ficticio',sellerId:accountId,applicationId:'67890',store:fulfillment,fetcher:fake.fetcher};
  assert.equal((await processTestWebhook({...webhookArgs,request:await signedNotification()})).code,'pending');
  assert.equal(fake.grant,null);
  fake.approve();
@@ -91,7 +91,7 @@ test('rotas experimentais integram checkout, webhook e direitos exclusivamente c
   verifyToken:async token=>{if(token!=='ficticio') throw Error('inválido');return identity;},
   checkout:args=>prepareCheckout({...args,store:orders,accessToken:'mp-ficticio',fetcher:fake.fetcher}),
   rights:verifiedUid=>consultarDireitos({projectId:project,uid:verifiedUid,getAccessToken,fetcher:fake.fetcher}),
-  webhook:request=>processTestWebhook({request,secret,accessToken:'mp-ficticio',sellerId:accountId,store:fulfillment,fetcher:fake.fetcher})
+  webhook:request=>processTestWebhook({request,secret,accessToken:'mp-ficticio',sellerId:accountId,applicationId:'67890',store:fulfillment,fetcher:fake.fetcher})
  });
  const created=await route(new Request('https://example.test/test/checkout',{method:'POST',headers:{authorization:'Bearer ficticio','content-type':'application/json'},body:JSON.stringify({orderId,selection:{produto:'tema_trilha',signos:['aries']}})}));
  assert.equal(created.status,200);
@@ -112,8 +112,8 @@ test('composição completa utiliza autenticação assinada e OAuth fictícios, 
  const servicePem=`-----BEGIN PRIVATE KEY-----\n${Buffer.from(await crypto.subtle.exportKey('pkcs8',service.privateKey)).toString('base64').match(/.{1,64}/g).join('\n')}\n-----END PRIVATE KEY-----`;
  const jwk={...await crypto.subtle.exportKey('jwk',signing.publicKey),kid:'integration-unique-key',alg:'RS256'};
  const demoProject='demo-good-vibes-lab';
- assert.throws(()=>montarLojaExperimental({projectId:project,clientEmail:`service@${project}.iam.gserviceaccount.com`,privateKey:servicePem,mpToken:'simulado-mercadopago',webhookSecret:'simulado-segredo',sellerId:accountId,fetcher:async()=>{}}));
- assert.throws(()=>montarLojaExperimental({projectId:demoProject,clientEmail:`service@${demoProject}.iam.gserviceaccount.com`,privateKey:servicePem,mpToken:'outro-token',webhookSecret:'simulado-segredo',sellerId:accountId,fetcher:async()=>{}}));
+ assert.throws(()=>montarLojaExperimental({projectId:project,clientEmail:`service@${project}.iam.gserviceaccount.com`,privateKey:servicePem,mpToken:'simulado-mercadopago',webhookSecret:'simulado-segredo',sellerId:accountId,applicationId:'67890',fetcher:async()=>{}}));
+ assert.throws(()=>montarLojaExperimental({projectId:demoProject,clientEmail:`service@${demoProject}.iam.gserviceaccount.com`,privateKey:servicePem,mpToken:'outro-token',webhookSecret:'simulado-segredo',sellerId:accountId,applicationId:'67890',fetcher:async()=>{}}));
  const now=Math.floor(Date.now()/1000), enc=x=>Buffer.from(JSON.stringify(x)).toString('base64url');
  const message=`${enc({alg:'RS256',kid:jwk.kid})}.${enc({aud:demoProject,iss:`https://securetoken.google.com/${demoProject}`,sub:uid,iat:now-1,exp:now+600,auth_time:now-1})}`;
  const sig=await crypto.subtle.sign('RSASSA-PKCS1-v1_5',signing.privateKey,new TextEncoder().encode(message));
@@ -129,7 +129,7 @@ test('composição completa utiliza autenticação assinada e OAuth fictícios, 
   }
   return fake.fetcher(url,options);
  };
- const route=montarLojaExperimental({projectId:demoProject,clientEmail:`service@${demoProject}.iam.gserviceaccount.com`,privateKey:servicePem,mpToken:'simulado-mercadopago',webhookSecret:'simulado-segredo',sellerId:accountId,fetcher});
+ const route=montarLojaExperimental({projectId:demoProject,clientEmail:`service@${demoProject}.iam.gserviceaccount.com`,privateKey:servicePem,mpToken:'simulado-mercadopago',webhookSecret:'simulado-segredo',sellerId:accountId,applicationId:'67890',fetcher});
  const request=(path,opts={})=>new Request(`https://example.test${path}`,{...opts,headers:{authorization:`Bearer ${loginToken}`,...opts.headers}});
  const created=await route(request('/test/checkout',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({orderId,selection:{produto:'tema_trilha',signos:['aries']}})}));
  assert.equal(created.status,200);
@@ -145,7 +145,7 @@ test('composição completa utiliza autenticação assinada e OAuth fictícios, 
  assert.equal(tokenCalls,1);assert.ok(keyCalls>=1);
  assert.equal((await route(request('/test/checkout',{method:'POST',headers:{'content-type':'application/json',authorization:'Bearer invalido'},body:'{}'}))).status,401);
  const untouched=makeFakeServices();
- const failing=montarLojaExperimental({projectId:demoProject,clientEmail:`service@${demoProject}.iam.gserviceaccount.com`,privateKey:servicePem,mpToken:'simulado-mercadopago',webhookSecret:'simulado-segredo',sellerId:accountId,fetcher:async(url,opts)=>{
+ const failing=montarLojaExperimental({projectId:demoProject,clientEmail:`service@${demoProject}.iam.gserviceaccount.com`,privateKey:servicePem,mpToken:'simulado-mercadopago',webhookSecret:'simulado-segredo',sellerId:accountId,applicationId:'67890',fetcher:async(url,opts)=>{
   if(url==='https://oauth2.googleapis.com/token') return new Response('',{status:503});
   if(url.startsWith('https://www.googleapis.com/')) return Response.json({keys:[jwk]});
   return untouched.fetcher(url,opts);

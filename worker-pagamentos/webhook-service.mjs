@@ -11,8 +11,8 @@ const ORDER_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-
  * manter a origem de cada direito para não desfazer outras compras.
  * Não usar em produção sem testes reais, reconciliação e revisão.
  */
-export async function processTestWebhook({request, secret, accessToken, sellerId, store, fetcher = fetch}) {
-  if (!(request instanceof Request) || request.method !== 'POST' || !store || typeof store.getOrder !== 'function' || typeof store.applyConfirmedOnce !== 'function') return {status:400, code:'invalid_request'};
+export async function processTestWebhook({request, secret, accessToken, sellerId, applicationId, store, fetcher = fetch}) {
+  if (!(request instanceof Request) || request.method !== 'POST' || (typeof applicationId !== 'string' || !/^\d{1,32}$/.test(applicationId)) || !store || typeof store.getOrder !== 'function' || typeof store.applyConfirmedOnce !== 'function') return {status:400, code:'invalid_request'};
   const url = new URL(request.url);
   const ids = url.searchParams.getAll('data.id');
   const types = url.searchParams.getAll('type');
@@ -25,7 +25,7 @@ export async function processTestWebhook({request, secret, accessToken, sellerId
     if (typeof provider.external_reference !== 'string' || !ORDER_ID.test(provider.external_reference)) return {status:422, code:'invalid_reference'};
     const saved = await store.getOrder(provider.external_reference.toLowerCase());
     if (!saved) return {status:404, code:'order_not_found'};
-    const verdict = avaliarOrder({provider, saved, expectedProviderId:providerId, expectedSellerId:sellerId, expectedLiveMode:false});
+    const verdict = avaliarOrder({provider, saved, expectedProviderId:providerId, expectedSellerId:sellerId, expectedApplicationId:applicationId, expectedLiveMode:false});
     if (verdict.resultado === 'inconsistente') return {status:422, code:'inconsistent'};
     if (verdict.resultado === 'revisao') {
       // Suspende somente a concessão deste pedido até revisão; não afeta outras compras.

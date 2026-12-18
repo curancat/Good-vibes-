@@ -9,13 +9,14 @@ function cents(value) {
 }
 
 /** Devolve apenas um parecer. Falta armazenamento transacional, webhook e reconciliação. */
-export function avaliarOrder({provider, saved, expectedProviderId, expectedSellerId, expectedLiveMode}) {
+export function avaliarOrder({provider, saved, expectedProviderId, expectedSellerId, expectedApplicationId, expectedLiveMode}) {
   if (!provider || !saved || typeof expectedProviderId !== 'string' || !/^ORD[A-Za-z0-9_-]{1,125}$/.test(expectedProviderId) ||
-      typeof expectedSellerId !== 'string' || !/^\d+$/.test(expectedSellerId) || typeof expectedLiveMode !== 'boolean' ||
+      typeof expectedSellerId !== 'string' || !/^\d+$/.test(expectedSellerId) ||
+      typeof expectedApplicationId !== 'string' || !/^\d{1,32}$/.test(expectedApplicationId) || typeof expectedLiveMode !== 'boolean' ||
       typeof saved.uid !== 'string' || !saved.uid || typeof saved.orderId !== 'string' ||
       !Number.isSafeInteger(saved.valorCentavos) || saved.valorCentavos <= 0 || saved.moeda !== 'BRL') return {resultado:'inconsistente'};
   if (provider.id !== expectedProviderId || provider.external_reference !== saved.orderId ||
-      String(provider.user_id ?? '') !== expectedSellerId || provider.live_mode !== expectedLiveMode ||
+      String(provider.user_id ?? '') !== expectedSellerId || provider.integration_data?.application_id !== expectedApplicationId || provider.live_mode !== expectedLiveMode ||
       provider.currency !== 'BRL' || cents(provider.total_amount) !== saved.valorCentavos ||
       provider.type !== 'online' || provider.processing_mode !== 'manual') return {resultado:'inconsistente'};
   // Reembolsos e chargebacks exigem reconciliação; nunca presumir uma nova venda.
