@@ -32,7 +32,7 @@ export async function consultarDireitos({projectId,uid,getAccessToken,fetcher=fe
  if(typeof token!=='string' || !token || /[\r\n]/.test(token)) throw new Error('Autorização indisponível');
  const url=`https://firestore.googleapis.com/v1/projects/${projectId}/databases/(default)/documents:runQuery`;
  const structuredQuery={from:[{collectionId:'store_grants'}],where:{fieldFilter:{field:{fieldPath:'uid'},op:'EQUAL',value:{stringValue:uid}}},limit:501};
- const response=await fetcher(url,{method:'POST',headers:{Authorization:`Bearer ${token}`,'Content-Type':'application/json'},body:JSON.stringify({structuredQuery})});
+ const response=await fetcher(url,{method:'POST',headers:{Authorization:`Bearer ${token}`,'Content-Type':'application/json'},body:JSON.stringify({structuredQuery}),redirect:'error'});
  if(!response.ok) throw new Error('Consulta indisponível');
  const rows=await response.json();
  if(!Array.isArray(rows) || rows.some(row=>!row || typeof row!=='object' || row.error)) throw new Error('Resposta inválida');

@@ -13,9 +13,16 @@ test('rejeita documentos de terceiros, duplicados e produtos inválidos',()=>{
 });
 test('consulta somente UID autenticado e limita a leitura; não usa rede real',async()=>{
  let calls=0;
- const fetcher=async(url,opts)=>{calls++; assert.ok(url.endsWith('/documents:runQuery')); const q=JSON.parse(opts.body).structuredQuery; assert.equal(q.where.fieldFilter.value.stringValue,'u'); assert.equal(q.limit,501); return Response.json([{document:grant(id1,'u','tema',['aries'])}]);};
+ const fetcher=async(url,opts)=>{calls++; assert.equal(opts.redirect,'error'); assert.ok(url.endsWith('/documents:runQuery')); const q=JSON.parse(opts.body).structuredQuery; assert.equal(q.where.fieldFilter.value.stringValue,'u'); assert.equal(q.limit,501); return Response.json([{document:grant(id1,'u','tema',['aries'])}]);};
  const result=await consultarDireitos({projectId:'good-vibes-8a13d',uid:'u',getAccessToken:async()=> 'token-falso',fetcher});
  assert.deepEqual(result.aries,{tema:true,trilha:false}); assert.equal(calls,1);
  await assert.rejects(consultarDireitos({projectId:'wrong/route',uid:'u',getAccessToken:async()=> 'x',fetcher}));
  assert.throws(()=>resumirDireitos('u',Array(501).fill(grant(id1,'u','tema',['aries']))));
+});
+
+test('redirecionamento na consulta não retorna direitos',async()=>{
+ let calls=0;
+ const fetcher=async (_url,opts)=>{calls++;assert.equal(opts.redirect,'error');return new Response('',{status:302,headers:{location:'https://example.test/'}});};
+ await assert.rejects(consultarDireitos({projectId:'good-vibes-8a13d',uid:'u',getAccessToken:async()=> 'token-falso',fetcher}));
+ assert.equal(calls,1);
 });

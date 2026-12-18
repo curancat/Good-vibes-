@@ -35,10 +35,10 @@ export function firestoreOrderStore({projectId,getAccessToken,fetcher=fetch}) {
       const token = await getAccessToken();
       if (typeof token !== 'string' || !token || /[\r\n]/.test(token)) throw new Error('Autorização indisponível');
       const headers = {Authorization:`Bearer ${token}`, 'Content-Type':'application/json', Accept:'application/json'};
-      const created = await fetcher(`${base}?documentId=${id}`,{method:'POST',headers,body:JSON.stringify(encode(record))});
+      const created = await fetcher(`${base}?documentId=${id}`,{method:'POST',headers,body:JSON.stringify(encode(record)),redirect:'error'});
       if (created.ok) return decodeOrder(await created.json());
       if (created.status !== 409) throw new Error('Não foi possível registrar o pedido');
-      const existing = await fetcher(`${base}/${id}`,{method:'GET',headers});
+      const existing = await fetcher(`${base}/${id}`,{method:'GET',headers,redirect:'error'});
       if (!existing.ok) throw new Error('Não foi possível consultar o pedido');
       return decodeOrder(await existing.json());
     }

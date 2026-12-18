@@ -10,6 +10,7 @@ test('cria uma vez e lê pedido existente ao repetir, sem sobrescrever',async()=
  const fetcher=async (url, req)=>{
   assert.ok(url.startsWith('https://firestore.googleapis.com/v1/projects/good-vibes-8a13d/'));
   assert.equal(req.headers.Authorization,'Bearer token-ficticio');
+  assert.equal(req.redirect,'error');
   if (req.method==='POST') {
    writes++; if (stored) return new Response('',{status:409});
    stored=JSON.parse(req.body); return Response.json(stored);
@@ -30,4 +31,11 @@ test('rejeita falha de acesso, documento incorreto e id malformado',async()=>{
  assert.equal(calls,1);
  const bad=firestoreOrderStore({...opts,fetcher:async()=>Response.json({fields:{uid:{stringValue:'user-a'}}})});
  await assert.rejects(reserveOrder(bad,input),/inválido/);
+});
+
+test('redirecionamento na reserva é recusado sem tentar outro destino',async()=>{
+ let calls=0;
+ const store=firestoreOrderStore({...opts,fetcher:async (_url,req)=>{calls++;assert.equal(req.redirect,'error');return new Response('',{status:302,headers:{location:'https://example.test/'}});}});
+ await assert.rejects(reserveOrder(store,input));
+ assert.equal(calls,1);
 });
