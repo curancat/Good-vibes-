@@ -17,3 +17,6 @@ desktop/build/
 android/.gradle/
 android/**/build/
 *.apk
+
+# Estado privado do laboratório de pagamentos (pode conter URL de checkout)
+order-teste-local.jsonl
