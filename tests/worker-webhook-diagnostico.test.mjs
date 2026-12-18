@@ -35,3 +35,25 @@ test('corpo não faz parte do manifesto verificado e nunca deve fundamentar deci
   assert.deepEqual(await response.json(),{resultado:'assinatura_verificada_sem_processar'});
  }
 });
+
+test('limita bytes efetivos mesmo sem content-length e aceita o limite exato',async()=>{
+ for(const [size,expected] of [[8192,200],[8193,413]]) {
+  const response=await diagnosticarWebhook(request({body:'x'.repeat(size)}),env);
+  assert.equal(response.status,expected);
+ }
+});
+test('interrompe corpo lento e não reconhece entrega',async()=>{
+ let canceled=false;
+ const stream=new ReadableStream({pull(){return new Promise(()=>{});},cancel(){canceled=true;}});
+ const req=new Request(`https://example.test/webhook-diagnostico?type=order&data.id=${dataId}`,{method:'POST',headers:{'x-signature':signature,'x-request-id':requestId},body:stream,duplex:'half'});
+ const response=await diagnosticarWebhook(req,env,{tempoLimiteMs:15});
+ assert.equal(response.status,408);assert.equal(canceled,true);
+});
+test('assinatura inválida é rejeitada antes da leitura do corpo',async()=>{
+ let pulls=0;
+ const stream=new ReadableStream({pull(){pulls++;return new Promise(()=>{});}});
+ const req=new Request(`https://example.test/webhook-diagnostico?type=order&data.id=${dataId}`,{method:'POST',headers:{'x-signature':'invalida','x-request-id':requestId},body:stream,duplex:'half'});
+ assert.equal((await diagnosticarWebhook(req,env)).status,401);
+ // Pode haver pré-busca de um chunk pelo runtime, mas nenhuma leitura pela rotina.
+ assert.ok(pulls<=1);
+});
