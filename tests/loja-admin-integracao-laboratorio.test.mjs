@@ -5,9 +5,9 @@ import vm from 'node:vm';
 const html=readFileSync('index.html','utf8'),app=readFileSync('js/app.js','utf8'),sw=readFileSync('sw.js','utf8');
 test('prévia administrativa é uma janela dentro do GV, claramente fictícia',()=>{
  assert.match(app,/id: 'admin-preview'.*Admin · prévia/);assert.match(html,/id="app-admin-preview" data-app="admin-preview"/);
- assert.match(html,/Este aplicativo é apenas uma prévia pública/);assert.match(html,/não faz login, não consulta pagamentos nem acessa contas reais/);
+ assert.match(html,/A administração real exigirá autorização no servidor/);assert.match(html,/não faz login, não consulta pagamentos nem acessa contas reais/);
  for(const id of ['admin-tab-pedido','admin-tab-conferencia','admin-tab-historico','admin-confirm','admin-history'])assert.equal((html.match(new RegExp(`id="${id}"`,'g'))||[]).length,1);
- for(const path of ['css/admin-loja-laboratorio.css','js/admin-loja-laboratorio.mjs','js/loja-admin-carrinho-laboratorio.mjs'])assert.ok(sw.includes(`'./${path}'`));
+ for(const path of ['css/admin-loja-laboratorio.css','js/admin-loja-laboratorio.mjs','js/loja-admin-carrinho-laboratorio.mjs','js/loja-admin-visibilidade.mjs'])assert.ok(sw.includes(`'./${path}'`));
  assert.match(html,/src="js\/admin-loja-laboratorio.mjs"/);
 });
 test('navegar à página auxiliar não substitui a página inicial offline',async()=>{

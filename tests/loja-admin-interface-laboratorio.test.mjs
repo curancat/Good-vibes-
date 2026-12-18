@@ -24,6 +24,6 @@ test('interface fictícia exige duas confirmações e registra histórico soment
   await elements['admin-confirm'].fire('click');assert.equal(elements['admin-confirm'].disabled,true);assert.match(elements['admin-status'].textContent,/Nenhum item real/);assert.match(elements['admin-history'].children[0].textContent,/Entrega fictícia/);
   await elements['admin-reset'].fire('click');assert.equal(elements['admin-check-pix'].checked,false);assert.equal(elements['admin-panel-pedido'].hidden,false);assert.match(elements['admin-history'].children[0].textContent,/Nenhuma entrega/);
   let prevented=false;elements['admin-tab-pedido'].fire('keydown',{key:'End',preventDefault(){prevented=true;}});assert.equal(prevented,true);assert.equal(globalThis.document.activeElement,elements['admin-tab-historico']);assert.equal(elements['admin-panel-historico'].hidden,false);
-  const html=readFileSync('tools/admin-loja-laboratorio.html','utf8');assert.match(html,/não faz login, não consulta pagamentos nem acessa contas reais/i);
+  const html=readFileSync('index.html','utf8');assert.match(html,/não faz login, não consulta pagamentos nem acessa contas reais/i);
  }finally{globalThis.document=oldDoc;globalThis.fetch=oldFetch;}
 });

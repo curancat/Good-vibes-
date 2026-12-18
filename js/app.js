@@ -4,8 +4,9 @@
    ===================================================================== */
 
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-app.js";
-import { getAuth, signInWithEmailAndPassword, createUserWithEmailAndPassword, signOut, onAuthStateChanged, deleteUser, updatePassword, sendPasswordResetEmail } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-auth.js";
+import { getAuth, signInWithEmailAndPassword, createUserWithEmailAndPassword, signOut, onAuthStateChanged, onIdTokenChanged, deleteUser, updatePassword, sendPasswordResetEmail } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-auth.js";
 import { getFirestore, collection, addDoc, getDocs, getDoc, doc, setDoc, query, orderBy, onSnapshot, serverTimestamp, updateDoc, increment, where, runTransaction, limit, startAfter, deleteDoc } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-firestore.js";
+import { criarControleVisibilidadeAdmin } from "./loja-admin-visibilidade.mjs";
 
 /* ================= FIREBASE ================= */
 const firebaseConfig = {
@@ -481,6 +482,8 @@ const renderPollBlock = (polls, postId, enquete = {}, voted = false) => {
 
 /* ================= ESTADO GLOBAL ================= */
 let currentUser = null;
+// Apenas controla a exibição de uma demonstração. Não é autorização de servidor.
+let adminPreviewPermitido = false;
 let currentUserProfile = {};
 let currentPostIdForComment = null;
 let currentPostAuthorForComment = null;
@@ -586,7 +589,7 @@ function appIconHTML(appDef) {
 function renderHomeIcons() {
     const grid = $('#app-grid');
     const dock = $('#dock');
-    const apps = APPS.filter((a) => !a.weapon || (a.id === 'clip' ? clipIsHolder() : obvIsHolder()));
+    const apps = APPS.filter((a) => (a.id !== 'admin-preview' || (adminPreviewPermitido && currentUser && auth.currentUser === currentUser)) && (!a.weapon || (a.id === 'clip' ? clipIsHolder() : obvIsHolder())));
     if (grid) {
         grid.innerHTML = apps.map((app, index) => appIconHTML(app).replace('<button class="app-icon"', `<button data-home-page="${Math.floor(index / HOME_PAGE_SIZE)}" class="app-icon"`)).join('');
         grid.dataset.pageCount = String(Math.max(1, Math.ceil(apps.length / HOME_PAGE_SIZE)));
@@ -626,6 +629,7 @@ function closeAllAppWindows() {
 function openApp(appId, pushHistory = true) {
     const target = document.getElementById(`app-${appId}`);
     if (!target) return;
+    if (appId === 'admin-preview' && (!adminPreviewPermitido || !currentUser || auth.currentUser !== currentUser)) return;
     if (appId === 'oblivion' && !obvIsHolder()) { showToast('O Relógio de Bolso não está com você.', 'warn'); return; }
     if (appId === 'clip' && !clipIsHolder()) { showToast('A Presilha não está com você.', 'warn'); return; }
 
@@ -7769,10 +7773,23 @@ if (arenaHandEl) {
 }
 $('#arena-table')?.addEventListener('click', arenaTableTap);
 
+/* A flag é validada no token Firebase apenas para exibir a prévia; qualquer
+   futura operação administrativa precisará de autorização própria no servidor. */
+const adminPreviewVisibility = criarControleVisibilidadeAdmin({
+    usuarioAtual: () => auth.currentUser,
+    onChange: (permitido) => {
+        adminPreviewPermitido = permitido;
+        if (!permitido && $('#app-admin-preview')?.classList.contains('active')) closeApp(true);
+        renderHomeIcons();
+    }
+});
+onIdTokenChanged(auth, (user) => { void adminPreviewVisibility.atualizar(user); });
+
 /* ================= ESTADO DE AUTENTICAÇÃO ================= */
 onAuthStateChanged(auth, (user) => {
     if (user) {
         currentUser = user;
+        void adminPreviewVisibility.atualizar(user);
         loadUserProfile();
         loadFeed();
         window.openChat('global'); // mantém o canal ouvindo para os badges
@@ -7783,6 +7800,7 @@ onAuthStateChanged(auth, (user) => {
         if (unlocked) showUnlockedScreen();
     } else {
         currentUser = null;
+        void adminPreviewVisibility.atualizar(null);
         currentUserProfile = {};
         feedInitialLoad = true;
         inboxInitialLoad = true;
@@ -7824,7 +7842,7 @@ setInterval(tickClock, 1000);
 /* ================= ATUALIZAÇÃO DO APP (NOVA VERSÃO) ================= */
 // ATENÇÃO: subir junto com version.json/sw.js em CADA release — se ficar pra
 // trás, o app acha que há atualização pra sempre e o aviso não some.
-const APP_VERSION = '12.4.1';
+const APP_VERSION = '12.4.9';
 const appVersionEl = $('#app-version');
 if (appVersionEl) appVersionEl.textContent = `Good Vibes 🌊 · O Refúgio · v${APP_VERSION}`;
 let swRegistration = null;
