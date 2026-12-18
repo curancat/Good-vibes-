@@ -24,6 +24,10 @@ O workflow `.github/workflows/firestore-emulator.yml` executa regras e persistê
 
 `google-oauth.mjs` implementa geração e troca de JWT de conta de serviço para tokens curtos com escopo Datastore e cache em memória. Os testes geram chaves fictícias e simulam a resposta do Google; não foi validado com identidade, IAM ou Firestore reais e não está conectado ao Worker. Credenciais de serviço ignoram as regras Firestore: revisão de permissões e isolamento são obrigatórios. Não inserir chave no repositório, no app ou em conversas, nem configurar credenciais reais até concluir a revisão.
 
+### Montagem experimental dos módulos
+
+`loja-experimental.mjs` compõe a verificação de token Firebase, OAuth de serviço, os adaptadores Firestore, checkout, webhook e consulta de direitos através de um `fetcher` obrigatoriamente injetado. O teste integrado usa apenas chaves geradas e respostas fictícias, incluindo falha de OAuth. **Não é um Worker publicável**, não assegura isolamento de teste contra APIs reais, não valida credenciais ou usuários revogados e não tem proteção contra abuso nem CORS. Não inserir segredos reais nem expor rotas; revisão de IAM e validação de contratos reais permanecem obrigatórias.
+
 ### Rotas experimentais isoladas
 
 `rotas-experimentais.mjs` oferece um roteador de teste com funções injetadas para autenticar, iniciar checkout, consultar direitos e processar webhook. Ele **não está importado pelo Worker publicado**, não é um endpoint implantável e não deve receber credenciais reais ou ser exposto à internet. Os testes cobrem validação de entrada, identidade verificada, limite do corpo e fluxo integrado com serviços falsos. Permanecem pendentes os controles contra abuso, revogação de sessão, ligação segura às credenciais, validação dos formatos reais e testes reais de Pix e reembolso.

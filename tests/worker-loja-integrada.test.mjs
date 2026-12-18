@@ -103,3 +103,46 @@ test('rotas experimentais integram checkout, webhook e direitos exclusivamente c
  const got=await route(new Request('https://example.test/test/rights',{headers:{authorization:'Bearer ficticio'}}));
  assert.deepEqual((await got.json()).direitos.aries,{tema:true,trilha:true});
 });
+
+test('composição completa utiliza autenticação assinada e OAuth fictícios, sem rede real',async()=>{
+ const {montarLojaExperimental}=await import('../worker-pagamentos/loja-experimental.mjs');
+ const algorithm={name:'RSASSA-PKCS1-v1_5',modulusLength:2048,publicExponent:new Uint8Array([1,0,1]),hash:'SHA-256'};
+ const signing=await crypto.subtle.generateKey(algorithm,true,['sign','verify']);
+ const service=await crypto.subtle.generateKey(algorithm,true,['sign','verify']);
+ const servicePem=`-----BEGIN PRIVATE KEY-----\n${Buffer.from(await crypto.subtle.exportKey('pkcs8',service.privateKey)).toString('base64').match(/.{1,64}/g).join('\n')}\n-----END PRIVATE KEY-----`;
+ const jwk={...await crypto.subtle.exportKey('jwk',signing.publicKey),kid:'integration-unique-key',alg:'RS256'};
+ const now=Math.floor(Date.now()/1000), enc=x=>Buffer.from(JSON.stringify(x)).toString('base64url');
+ const message=`${enc({alg:'RS256',kid:jwk.kid})}.${enc({aud:project,iss:`https://securetoken.google.com/${project}`,sub:uid,iat:now-1,exp:now+600,auth_time:now-1})}`;
+ const sig=await crypto.subtle.sign('RSASSA-PKCS1-v1_5',signing.privateKey,new TextEncoder().encode(message));
+ const loginToken=`${message}.${Buffer.from(sig).toString('base64url')}`;
+ const fake=makeFakeServices(); let tokenCalls=0, keyCalls=0;
+ const fetcher=async(url,options={})=>{
+  if(url==='https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com') {keyCalls++;return Response.json({keys:[jwk]});}
+  if(url==='https://oauth2.googleapis.com/token') {
+   tokenCalls++;
+   const assertion=new URLSearchParams(options.body).get('assertion').split('.');
+   assert.equal(await crypto.subtle.verify('RSASSA-PKCS1-v1_5',service.publicKey,Buffer.from(assertion[2],'base64url'),new TextEncoder().encode(`${assertion[0]}.${assertion[1]}`)),true);
+   return Response.json({access_token:'oauth-ficticio',token_type:'Bearer',expires_in:3600});
+  }
+  return fake.fetcher(url,options);
+ };
+ const route=montarLojaExperimental({projectId:project,clientEmail:'service@demo-project.iam.gserviceaccount.com',privateKey:servicePem,mpToken:'mp-ficticio',webhookSecret:secret,sellerId:accountId,fetcher});
+ const request=(path,opts={})=>new Request(`https://example.test${path}`,{...opts,headers:{authorization:`Bearer ${loginToken}`,...opts.headers}});
+ const created=await route(request('/test/checkout',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({orderId,selection:{produto:'tema_trilha',signos:['aries']}})}));
+ assert.equal(created.status,200);
+ async function hook(){const signed=await signedNotification();return route(new Request(signed.url.replace('/webhook','/test/webhook'),signed));}
+ assert.equal((await (await hook()).json()).code,'pending');fake.approve();
+ assert.equal((await (await hook()).json()).code,'applied');
+ assert.equal((await (await hook()).json()).code,'already_applied');
+ const result=await route(request('/test/rights'));assert.deepEqual((await result.json()).direitos.aries,{tema:true,trilha:true});
+ assert.equal(tokenCalls,1);assert.ok(keyCalls>=1);
+ assert.equal((await route(request('/test/checkout',{method:'POST',headers:{'content-type':'application/json',authorization:'Bearer invalido'},body:'{}'}))).status,401);
+ const untouched=makeFakeServices();
+ const failing=montarLojaExperimental({projectId:project,clientEmail:'service@demo-project.iam.gserviceaccount.com',privateKey:servicePem,mpToken:'mp-ficticio',webhookSecret:secret,sellerId:accountId,fetcher:async(url,opts)=>{
+  if(url==='https://oauth2.googleapis.com/token') return new Response('',{status:503});
+  if(url.startsWith('https://www.googleapis.com/')) return Response.json({keys:[jwk]});
+  return untouched.fetcher(url,opts);
+ }});
+ const failed=await failing(request('/test/checkout',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({orderId,selection:{produto:'tema_trilha',signos:['aries']}})}));
+ assert.equal(failed.status,503);assert.equal(untouched.calls.length,0);
+});
