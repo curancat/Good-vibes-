@@ -31,3 +31,17 @@ test('não entrega endereço se falhar vínculo ou faltar persistência',async()
  await assert.rejects(prepareCheckout({...args,store,fetcher,linkOrder:undefined}));
  assert.equal(calls,1);
 });
+
+test('vínculo falho é recuperado repetindo a mesma tentativa e chave',async()=>{
+ const store=memory(); const keys=[]; let links=0, providerCreates=0;
+ const fetcher=async(url,options)=>{
+  keys.push(options.headers['X-Idempotency-Key']);providerCreates++;
+  return Response.json({id:'ORDTST123',checkout_url:'https://www.mercadopago.com.br/checkout'});
+ };
+ const linkOrder=async()=>{links++;if(links===1)throw Error('temporário');return 'linked';};
+ await assert.rejects(prepareCheckout({...args,store,fetcher,linkOrder}));
+ const response=await prepareCheckout({...args,store,fetcher,linkOrder});
+ assert.equal(response.providerOrderId,'ORDTST123');assert.deepEqual(keys,[id,id]);
+ // Duas requisições simuladas não provam a idempotência real do Mercado Pago.
+ assert.equal(providerCreates,2);assert.equal(store.records.size,1);
+});

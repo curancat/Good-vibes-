@@ -49,3 +49,28 @@ test('notificação antes do vínculo pede repetição; Order divergente não li
   assert.equal(result.code,code);assert.equal(result.status,status);assert.equal(s.result,null);
  }
 });
+
+test('reconciliação interna consulta Order vinculada sem exigir notificação',async()=>{
+ const {reconcileTestOrder}=await import('../worker-pagamentos/webhook-service.mjs');
+ const s=store(), args=params(s);delete args.request;delete args.secret;
+ assert.equal((await reconcileTestOrder({...args,orderId})).code,'applied');
+ assert.equal((await reconcileTestOrder({...args,orderId})).code,'already_applied');
+ assert.equal(s.result.providerId,id);
+});
+
+test('reconciliação não aceita referência de outro pedido ou resposta indisponível',async()=>{
+ const {reconcileTestOrder}=await import('../worker-pagamentos/webhook-service.mjs');
+ const s=store(), args=params(s);delete args.request;delete args.secret;
+ assert.equal((await reconcileTestOrder({...args,orderId,fetcher:async()=>Response.json({...provider,external_reference:'70d092db-33bd-4cd9-92f8-9da1b9b10f7d'})})).code,'invalid_reference');
+ assert.equal((await reconcileTestOrder({...args,orderId,fetcher:async()=>new Response('',{status:503})})).status,503);
+ assert.equal((await reconcileTestOrder({...args,orderId:'invalido'})).status,400);
+ assert.equal(s.result,null);
+});
+
+test('reconciliação não prossegue sem Order vinculada',async()=>{
+ const {reconcileTestOrder}=await import('../worker-pagamentos/webhook-service.mjs');
+ const s=store();s.getOrder=async()=>({...saved,providerOrderId:undefined});let calls=0;
+ const args=params(s,{fetcher:async()=>{calls++;throw Error();}});delete args.request;delete args.secret;
+ assert.equal((await reconcileTestOrder({...args,orderId})).code,'awaiting_link');
+ assert.equal(calls,0);
+});

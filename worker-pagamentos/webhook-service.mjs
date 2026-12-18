@@ -6,7 +6,7 @@ const ORDER_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-
 
 /**
  * As dependências são injetadas deliberadamente. O adaptador Firestore existe
- * em separado, mas ainda não foi validado com Firestore real ou emulador.
+ * em separado, com cenários testados no emulador, mas não no Firestore real.
  * A integração precisa proteger contra reembolsos e revalidação antiga e
  * manter a origem de cada direito para não desfazer outras compras.
  * Não usar em produção sem testes reais, reconciliação e revisão.
@@ -20,9 +20,27 @@ export async function processTestWebhook({request, secret, accessToken, sellerId
   const providerId = ids[0];
   const valid = await verifyOrderNotification({secret, signature:request.headers.get('x-signature'), requestId:request.headers.get('x-request-id'), dataId:providerId});
   if (!valid) return {status:401, code:'invalid_signature'};
+  return processProviderOrder({providerId,accessToken,sellerId,applicationId,store,fetcher});
+}
+
+/** Uso interno em laboratório. Não expor diretamente a clientes nem aceitar UID/ID arbitrário
+ * sem autorização; agendamento, isolamento, auditoria e limites ainda não existem. */
+export async function reconcileTestOrder({orderId,accessToken,sellerId,applicationId,store,fetcher = fetch}) {
+  if(typeof orderId !== 'string' || !ORDER_ID.test(orderId) || typeof applicationId !== 'string' || !/^\d{1,32}$/.test(applicationId) || !store || typeof store.getOrder !== 'function' || typeof store.applyConfirmedOnce !== 'function') return {status:400,code:'invalid_request'};
+  const normalized=orderId.toLowerCase();
+  try {
+    const saved=await store.getOrder(normalized);
+    if(!saved) return {status:404,code:'order_not_found'};
+    if(!saved.providerOrderId) return {status:503,code:'awaiting_link'};
+    return await processProviderOrder({providerId:saved.providerOrderId,expectedOrderId:normalized,accessToken,sellerId,applicationId,store,fetcher});
+  } catch { return {status:503,code:'retry_later'}; }
+}
+
+async function processProviderOrder({providerId,expectedOrderId,accessToken,sellerId,applicationId,store,fetcher}) {
   try {
     const provider = await consultarOrder({providerId, accessToken}, fetcher);
     if (typeof provider.external_reference !== 'string' || !ORDER_ID.test(provider.external_reference)) return {status:422, code:'invalid_reference'};
+    if (expectedOrderId && provider.external_reference.toLowerCase() !== expectedOrderId) return {status:422, code:'invalid_reference'};
     const saved = await store.getOrder(provider.external_reference.toLowerCase());
     if (!saved) return {status:404, code:'order_not_found'};
     // O webhook pode chegar antes do vínculo. Retentar, nunca liberar prematuramente.

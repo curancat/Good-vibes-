@@ -62,3 +62,7 @@ Pendências específicas dos contratos do provedor: [`CONTRATO-MERCADO-PAGO.md`]
 ### Registro experimental da Order
 
 O checkout experimental tenta vincular a Order retornada antes de devolver a URL ao cliente; o webhook aguarda vínculo e rejeita ID divergente. O vínculo e a sequência são testados com provedor fictício e no emulador Firestore. Falhas após criação exigem retentativa com a mesma chave; ainda falta uma rotina robusta de recuperação e reconciliação, validação de contratos reais e conexão segura ao app. Não habilitar vendas.
+
+### Recuperação e reconciliação experimentais
+
+O teste de checkout exercita repetição com a mesma chave após falha de vínculo, com Mercado Pago fictício; o comportamento real de idempotência não foi confirmado. `reconcileTestOrder` consulta a Order já vinculada e reaproveita as mesmas verificações de webhook, apenas internamente. Não possui agendamento, autenticação de operador, auditoria, limites, busca de Orders sem vínculo ou política de reembolso; não expor como rota. Após reembolso, uma resposta antiga aprovada não deve reativar concessão: essa corrida ainda precisa ser estudada para todos os cenários.
