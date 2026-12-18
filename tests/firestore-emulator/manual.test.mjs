@@ -6,6 +6,8 @@ import {doc,setDoc,getDoc} from 'firebase/firestore';
 import {firestoreConcessaoManual} from '../../worker-pagamentos/firestore-concessao-manual.mjs';
 import {concederManualExperimental} from '../../worker-pagamentos/concessao-manual-experimental.mjs';
 import {consultarDireitos} from '../../worker-pagamentos/consulta-direitos.mjs';
+import {firestorePedidoManual} from '../../worker-pagamentos/firestore-pedido-manual.mjs';
+import {reserveOrder} from '../../worker-pagamentos/pedidos.mjs';
 const projectId='demo-good-vibes-rules',ids=['93d092db-33bd-4cd9-92f8-9da1b9b10f7d','70d092db-33bd-4cd9-92f8-9da1b9b10f7d'];
 if(process.env.FIRESTORE_EMULATOR_HOST!=='127.0.0.1:8080') throw Error('Emulador local obrigatório');
 const fetcher=(url,opts)=>{
@@ -62,4 +64,21 @@ test('clientes não podem criar pedidos manuais, concessões ou referências por
  await assertFails(setDoc(doc(db,'store_grants',ids[1]),{uid:'alice'}));
  await assertFails(setDoc(doc(db,'manual_pix_references','ficticio'),{uid:'alice'}));
  await assertFails(getDoc(doc(db,'manual_pix_references','ficticio')));
+});
+
+
+test('reserva manual usa conta e preço do servidor, é idempotente e isolada das Orders Mercado Pago',async()=>{
+ const manual=firestorePedidoManual(config);
+ const id='20d092db-33bd-4cd9-92f8-9da1b9b10f7d';
+ const request={uid:'alice',orderId:id,selection:{produto:'tema',signos:['peixes']}};
+ const first=await reserveOrder(manual,request);
+ assert.equal(first.valorCentavos,300);assert.equal(first.status,'reservado');
+ assert.deepEqual(await reserveOrder(manual,request),first);
+ await assert.rejects(reserveOrder(manual,{...request,uid:'bob'}));
+ await assert.rejects(reserveOrder(manual,{...request,selection:{produto:'tema',signos:['aries']}}));
+ assert.deepEqual(await store.getOrder(id),first);
+ assert.deepEqual(Object.keys(await consultarDireitos({...config,uid:'alice'})),[]);
+ await env.withSecurityRulesDisabled(async ctx=>{
+  assert.equal((await getDoc(doc(ctx.firestore(),'store_orders',id))).exists(),false);
+ });
 });
