@@ -26,7 +26,7 @@ O workflow `.github/workflows/firestore-emulator.yml` executa regras e persistê
 
 ### Montagem experimental dos módulos
 
-`loja-experimental.mjs` compõe a verificação de token Firebase, OAuth de serviço, os adaptadores Firestore, checkout, webhook e consulta de direitos através de um `fetcher` obrigatoriamente injetado. O teste integrado usa apenas chaves geradas e respostas fictícias, incluindo falha de OAuth. **Não é um Worker publicável**, não assegura isolamento de teste contra APIs reais, não valida credenciais ou usuários revogados e não tem proteção contra abuso nem CORS. Não inserir segredos reais nem expor rotas; revisão de IAM e validação de contratos reais permanecem obrigatórias.
+`loja-experimental.mjs` compõe a verificação de token Firebase, OAuth de serviço, os adaptadores Firestore, checkout, webhook e consulta de direitos através de um `fetcher` obrigatoriamente injetado. O teste integrado usa apenas chaves geradas e respostas fictícias, incluindo falha de OAuth. **Não é um Worker publicável**; aceita somente projeto `demo-` e valores sintéticos `simulado-`, mas essa trava não assegura isolamento contra APIs reais, não valida credenciais ou usuários revogados e não tem proteção contra abuso nem CORS. Não inserir segredos reais nem expor rotas; revisão de IAM e validação de contratos reais permanecem obrigatórias.
 
 ### Rotas experimentais isoladas
 
@@ -54,3 +54,5 @@ A regra genérica `/{dmRoom}/{messageId}` também casava documentos de outras co
 ### Consulta e regras propostas
 
 `consulta-direitos.mjs` consulta concessões por UID verificado e combina tema e trilha de compras separadas. Testada com respostas simuladas e no emulador oficial; não está em uma rota pública nem no app. A suspensão experimental remove a concessão específica antes desta consulta, mas não foi validada em ambiente real. As regras locais propõem leitura do comprador e proibição de escrita pelo cliente para `store_orders` e `store_grants`. Os testes de texto não executam as regras; é obrigatório testar permissões sobrepostas e consultas no emulador. **Regras não foram publicadas.** Identidades de serviço usam IAM e ignoram essas regras.
+
+A revisão de isolamento e permissões está em [`ISOLAMENTO-E-PERMISSOES.md`](ISOLAMENTO-E-PERMISSOES.md).

@@ -1,0 +1,21 @@
+# Revisão de isolamento — loja ainda indisponível
+
+## Situação
+
+O Worker publicado não recebe pagamento. A montagem de laboratório aceita apenas projeto com prefixo `demo-`, identidade sintética `service@<projeto>.iam.gserviceaccount.com` e valores com prefixo `simulado-`; seus testes injetam uma rede falsa. Essas travas previnem uso acidental, **não provam que um projeto chamado demo é seguro** e não autorizam publicação ou uso de credenciais reais.
+
+## Antes de um ambiente de teste conectado
+
+1. Criar ou selecionar **um projeto Firebase/Google Cloud separado do banco e das contas reais**. Confirmar projeto, banco, contas e faturamento; não apontar o protótipo ao projeto do app em produção.
+2. Usar conta de serviço dedicada ao teste, sem funções de proprietário ou editor. Planejar a menor permissão possível. **Autorização de serviço usa IAM e ignora regras do Firestore**; uma função que permita escrita no banco pode afetar coleções além da loja. Não presumir proteção por coleção com regras de cliente. Isolar o banco/projeto e avaliar permissões efetivas antes de autorizar.
+3. Avaliar alternativa de federação de identidade sem chaves duradouras. Se uma chave for inevitável e a política permitir, protegê-la como segredo no servidor, limitar acesso administrativo, planejar rotação e exclusão. Nunca incluir chave no app, no Git, nos logs ou em chat. Não criar chave até a implementação e revisão estarem prontas.
+4. Separar Worker, variáveis, webhook e credenciais de teste dos de produção; não fornecer credenciais de produção ao teste. Checar o comportamento real das credenciais de teste e `live_mode` no Checkout Pro Orders antes de criar pedidos. A simples presença de um prefixo não é garantia de ambiente.
+5. Confirmar validação de token, revogação/usuário desativado, autorização, limites de taxa e tamanho de requisição, origens permitidas e tratamento de erros antes de expor qualquer rota. A verificação atual de assinatura de ID token não consulta revogação ou usuário desativado.
+6. Confirmar no ambiente de teste os formatos reais da Order e dos webhooks, validação de assinatura, vendedor, ambiente, valor, moeda, estado efetivo, eventos duplicados e reembolsos, inclusive parciais. A confirmação atual falha fechada se os campos exigidos não existirem.
+7. Testar falha no Google ou Mercado Pago, resposta perdida, concorrência, retentativas, notificações fora de ordem e rotina de reconciliação. A suspensão em revisão não é uma política completa de reembolso.
+8. Conferir permissões das regras com o emulador e revisar efeitos de regras sobrepostas. Os testes existentes cobrem cenários da loja, não toda a aplicação. Não publicar regras sem revisar também o restante.
+9. Definir política de reembolso, atendimento, privacidade, monitoramento e proteção de dados; confirmar licença individual de todas as faixas. Os MP3 públicos no site/repositório não são conteúdo exclusivo nem protegidos contra download.
+
+## Limites dos testes atuais
+
+Os testes simulados e os testes no emulador não provam permissões IAM, configuração de serviços reais, pagamento Pix, notificações reais ou liberação persistente no app. Ainda não existe rota pública nem interface de compra ativa. Segredos de produção não são necessários agora.
