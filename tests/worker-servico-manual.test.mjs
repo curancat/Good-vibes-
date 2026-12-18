@@ -19,7 +19,8 @@ function setup(){
  };
  const storePedido={async createIfAbsent(_,record){order??=structuredClone(record);return structuredClone(order);}};
  const storeConcessao={async getOrder(){return structuredClone(order);},async confirmarManualAtomico({operador}){assert.equal(operador,'responsavel-ficticio');commits++;return 'aplicado';}};
- const service=criarServicoManualExperimental({projectId,apiKey,uidOperador:'responsavel-ficticio',storePedido,storeConcessao,fetcher,now});
+ const consultarDireitos=async uid=>uid==='alice'?{aries:{tema:true,trilha:false}}:{};
+ const service=criarServicoManualExperimental({projectId,apiKey,uidOperador:'responsavel-ficticio',storePedido,storeConcessao,consultarDireitos,fetcher,now});
  return {service,get commits(){return commits;},setUser(user){lookupUser=user;}};
 }
 test('sessão assinada define comprador; apenas responsável autorizado concede',async()=>{
@@ -39,4 +40,13 @@ test('sessões expiradas, revogadas, desativadas ou de projeto errado não conce
   x.setUser(user);await assert.rejects(x.service.conceder({token:admin,orderId:id,referencia:'pix-ficticio-123'}));
  }
  assert.equal(x.commits,0);
+});
+
+
+test('consulta de direitos usa apenas conta autenticada e bloqueia sessão inválida',async()=>{
+ const x=setup(),alice=await token('alice'),bob=await token('bob');
+ assert.deepEqual(await x.service.direitos({token:alice,uid:'bob'}),{aries:{tema:true,trilha:false}});
+ assert.deepEqual(await x.service.direitos({token:bob,uid:'alice'}),{});
+ x.setUser({localId:'alice',disabled:true,validSince:String(now-100)});
+ await assert.rejects(x.service.direitos({token:alice}));
 });

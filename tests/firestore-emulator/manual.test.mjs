@@ -124,11 +124,12 @@ test('composição Firebase simulada e Firestore emulado: sessão verificada e o
   }
   throw Error('Rede externa proibida');
  };
- const service=criarServicoManualExperimental({projectId,apiKey,uidOperador:'operador-ficticio',now,fetcher:authFetch,storePedido:firestorePedidoManual(config),storeConcessao:firestoreConcessaoManual(config)});
+ const service=criarServicoManualExperimental({projectId,apiKey,uidOperador:'operador-ficticio',now,fetcher:authFetch,storePedido:firestorePedidoManual(config),storeConcessao:firestoreConcessaoManual(config),consultarDireitos:uid=>consultarDireitos({...config,uid})});
  const buyer=await sign('alice'),operator=await sign('operador-ficticio');
  assert.equal((await service.reservar({token:buyer,orderId:id,selection:{produto:'tema_trilha',signos:['touro']}})).uid,'alice');
  await assert.rejects(service.conceder({token:buyer,orderId:id,referencia:'pix-ficticio-789'}));
- assert.deepEqual(Object.keys(await consultarDireitos({...config,uid:'alice'})),[]);
+ assert.deepEqual(Object.keys(await service.direitos({token:buyer,uid:'operador-ficticio'})),[]);
  assert.equal(await service.conceder({token:operator,orderId:id,referencia:'pix-ficticio-789'}),'aplicado');
- assert.deepEqual((await consultarDireitos({...config,uid:'alice'})).touro,{tema:true,trilha:true});
+ assert.deepEqual((await service.direitos({token:buyer})).touro,{tema:true,trilha:true});
+ assert.deepEqual(Object.keys(await service.direitos({token:operator,uid:'alice'})),[]);
 });
