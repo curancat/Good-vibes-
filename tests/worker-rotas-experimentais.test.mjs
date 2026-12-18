@@ -1,12 +1,13 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
+import {SessaoInvalida} from '../worker-pagamentos/firebase-auth.mjs';
 import {criarRotasExperimentais} from '../worker-pagamentos/rotas-experimentais.mjs';
 const id='93d092db-33bd-4cd9-92f8-9da1b9b10f7d';
 const selection={produto:'tema',signos:['aries']};
 function setup(){
  const calls=[];
  const handle=criarRotasExperimentais({
-   verifyToken:async token=>{calls.push(['auth',token]);if(token!=='valido')throw Error();return {uid:'alice'};},
+   verifyToken:async token=>{calls.push(['auth',token]);if(token!=='valido')throw new SessaoInvalida();return {uid:'alice'};},
    checkout:async data=>{calls.push(['checkout',data]);return {orderId:data.orderId,providerOrderId:'ORD123',checkoutUrl:'https://www.mercadopago.com.br/checkout',secret:'não divulgar'};},
    rights:async uid=>{calls.push(['rights',uid]);return {};},
    webhook:async request=>{calls.push(['webhook',request.url]);return {status:200,code:'pending'};}
@@ -59,4 +60,14 @@ test('respostas públicas não incluem dados internos e falham fechadas',async()
  assert.equal(response.status,503);
  response=await route({webhook:async()=>({status:200,code:'segredo'})})(req('/test/webhook'));
  assert.equal(response.status,503);assert.doesNotMatch(await response.text(),/segredo/);
+});
+
+test('indisponibilidade de autenticação não é confundida com sessão inválida',async()=>{
+ let reached=false;
+ const deps={checkout:async()=>{reached=true;},rights:async()=>{reached=true;},webhook:async()=>({status:200,code:'pending'})};
+ for(const [verifyToken,status] of [[async()=>{throw new SessaoInvalida();},401],[async()=>{throw new Error('detalhe privado');},503],[async()=>null,503]]) {
+  const response=await criarRotasExperimentais({...deps,verifyToken})(req('/test/rights',{method:'GET'}));
+  assert.equal(response.status,status);assert.doesNotMatch(await response.text(),/detalhe privado/);
+ }
+ assert.equal(reached,false);
 });

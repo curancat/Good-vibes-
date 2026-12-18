@@ -1,5 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
+import {SessaoInvalida} from '../worker-pagamentos/firebase-auth.mjs';
 import {verificarSessaoFirebase} from '../worker-pagamentos/firebase-sessao.mjs';
 const now=1700000000,projectId='demo-good-vibes-lab',apiKey='chave-ficticia';
 const pair=await crypto.subtle.generateKey({name:'RSASSA-PKCS1-v1_5',modulusLength:2048,publicExponent:new Uint8Array([1,0,1]),hash:'SHA-256'},true,['sign','verify']);
@@ -37,4 +38,12 @@ test('não consulta a conta se a assinatura ou o projeto forem inválidos',async
 test('serviço indisponível não permite acesso',async()=>{
  const fetcher=async url=>url.includes('accounts:lookup')?new Response('',{status:503}):Response.json({keys:[jwk]});
  await assert.rejects(verificarSessaoFirebase({idToken:await token(),projectId,apiKey,fetcher,now}),{message:'Verificação de sessão indisponível'});
+});
+
+test('classifica revogação e conta desativada sem confundir falhas de serviço ou dados incompletos',async()=>{
+ const idToken=await token();
+ for(const user of [{localId:'alice',disabled:true},{...good,validSince:String(now-99)}])
+  await assert.rejects(verificarSessaoFirebase({idToken,projectId,apiKey,fetcher:mock(user),now}),SessaoInvalida);
+ for(const user of [{...good,disabled:undefined},{...good,validSince:undefined},{...good,localId:'outro'}])
+  await assert.rejects(verificarSessaoFirebase({idToken,projectId,apiKey,fetcher:mock(user),now}),err=>!(err instanceof SessaoInvalida));
 });

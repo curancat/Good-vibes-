@@ -6,6 +6,7 @@ import assert from 'node:assert/strict';
 import {initializeTestEnvironment} from '@firebase/rules-unit-testing';
 import {criarClienteLojaExperimental} from '../../js/loja-cliente-experimental.mjs';
 import {criarModeloDireitosExperimental,textoDireitosExperimental} from '../../js/loja-direitos-experimental.mjs';
+import {SessaoInvalida} from '../../worker-pagamentos/firebase-auth.mjs';
 import {criarRotasExperimentais} from '../../worker-pagamentos/rotas-experimentais.mjs';
 import {firestoreOrderStore} from '../../worker-pagamentos/firestore-pedidos.mjs';
 import {firestoreConfirmationStore} from '../../worker-pagamentos/firestore-confirmacao.mjs';
@@ -37,7 +38,7 @@ test('cliente exibe concessão só na conta correta e a remove após revisão si
  const secret='segredo-ficticio', requestId='requisicao-1',ts='1700000000';
  const webhook=request=>processTestWebhook({request,secret,accessToken:'falso',sellerId:'12345',applicationId:'67890',store:fulfillment,fetcher:fakeProvider});
  const route=criarRotasExperimentais({
-  verifyToken:async token=>{if(!['alice','bob'].includes(token))throw Error('Token inválido');return {uid:token};},
+  verifyToken:async token=>{if(!['alice','bob'].includes(token))throw new SessaoInvalida();return {uid:token};},
   checkout:args=>prepareCheckout({...args,store:orderStore,accessToken:'falso',fetcher:fakeProvider,linkOrder}),
   rights:uid=>consultarDireitos({...config,uid}),webhook
  });

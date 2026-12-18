@@ -3,6 +3,7 @@
  * faltam controles de abuso, revogação de sessão e validação das APIs reais.
  */
 import { quote, SIGNS } from './worker.mjs';
+import { SessaoInvalida } from './firebase-auth.mjs';
 const MAX_BODY = 4096;
 const WEBHOOK_CODES=new Map(Object.entries({invalid_request:400,invalid_event:400,invalid_signature:401,order_not_found:404,invalid_reference:422,provider_mismatch:422,inconsistent:422,awaiting_link:503,manual_review_required:503,retry_later:503,pending:200,reviewed:200,already_reviewed:200,applied:200,already_applied:200}));
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -41,8 +42,10 @@ export function criarRotasExperimentais({verifyToken,checkout,rights,webhook}) {
     const match=/^Bearer ([A-Za-z0-9_.-]+)$/.exec(auth);
     if(!match || match[1].length>16384) return json({erro:'Autenticação necessária'},401);
     let identity;
-    try {identity=await verifyToken(match[1]);} catch {return json({erro:'Autenticação inválida'},401);}
-    if(typeof identity?.uid!=='string' || !identity.uid || identity.uid.length>128) return json({erro:'Autenticação inválida'},401);
+    try {identity=await verifyToken(match[1]);} catch (error) {
+      return error instanceof SessaoInvalida ? json({erro:'Autenticação inválida'},401) : json({erro:'Serviço indisponível'},503);
+    }
+    if(typeof identity?.uid!=='string' || !identity.uid || identity.uid.length>128) return json({erro:'Serviço indisponível'},503);
     if(path==='/test/rights') {
       try {
         const data=await rights(identity.uid);
