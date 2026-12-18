@@ -66,3 +66,7 @@ O checkout experimental tenta vincular a Order retornada antes de devolver a URL
 ### Recuperação e reconciliação experimentais
 
 O teste de checkout exercita repetição com a mesma chave após falha de vínculo, com Mercado Pago fictício; o comportamento real de idempotência não foi confirmado. `reconcileTestOrder` consulta a Order já vinculada e reaproveita as mesmas verificações de webhook, apenas internamente. Não possui agendamento, autenticação de operador, auditoria, limites, busca de Orders sem vínculo ou política de reembolso; não expor como rota. Após reembolso, uma resposta antiga aprovada não deve reativar concessão: essa corrida ainda precisa ser estudada para todos os cenários.
+
+### Cliente do app em laboratório
+
+`js/loja-cliente-experimental.mjs` é um cliente isolado com transporte injetado; não está importado pelo app, não liga o botão e não configura endpoint. Os testes cobrem seleção, consulta de direitos, validação do endereço e troca de sessão durante uma resposta simulada. A interface futura precisa limpar direitos ao sair/trocar de conta, tratar reembolsos, evitar conceder por retorno do checkout e persistir a chave idempotente para retentativas. Nenhum cliente é fonte de autoridade para preço ou pagamento.
