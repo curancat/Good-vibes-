@@ -95,7 +95,7 @@
     const materialQuantity = document.getElementById('zodiac-material-quantity');
     const materialAdd = document.getElementById('zodiac-cart-material');
     // Referência visual, não catálogo de venda. O backend continua bloqueando materiais.
-    const materialPrice = gold => gold <= 20 ? 2 : gold <= 75 ? 3 : gold <= 200 ? 6 : 12;
+    const materialPrice = gold => gold <= 20 ? 5 : gold <= 75 ? 10 : gold <= 200 ? 15 : 20;
     const reais = value => `R$ ${(value / 100).toFixed(2).replace('.', ',')}`;
     const materialOptions = [...(window.GV_ECO?.RAW_MATERIALS || []), ...(window.GV_ECO?.REFINED_MATERIALS || [])]
         .filter(item => item && typeof item.id === 'string' && /^[\p{L}\p{N}_-]{1,64}$/u.test(item.id) && typeof item.name === 'string' && !item.weapon && !item.unique && Number.isSafeInteger(item.price) && item.price > 0);

@@ -1,5 +1,5 @@
 {
-  "versao": 2,
+  "versao": 3,
   "disponivelParaCompra": false,
   "observacao": "Candidato para revisão; sem autorização de venda ou rota.",
   "materiais": [
@@ -7,949 +7,949 @@
       "id": "madeira_pinho",
       "nome": "Madeira de Pinho",
       "referenciaGold": 8,
-      "valorCentavos": 2
+      "valorCentavos": 5
     },
     {
       "id": "madeira_carvalho",
       "nome": "Madeira de Carvalho",
       "referenciaGold": 14,
-      "valorCentavos": 2
+      "valorCentavos": 5
     },
     {
       "id": "madeira_cerejeira",
       "nome": "Madeira de Cerejeira",
       "referenciaGold": 26,
-      "valorCentavos": 3
+      "valorCentavos": 10
     },
     {
       "id": "madeira_mogno",
       "nome": "Madeira de Mogno",
       "referenciaGold": 40,
-      "valorCentavos": 3
+      "valorCentavos": 10
     },
     {
       "id": "madeira_nogueira",
       "nome": "Madeira de Nogueira",
       "referenciaGold": 30,
-      "valorCentavos": 3
+      "valorCentavos": 10
     },
     {
       "id": "madeira_ebano",
       "nome": "Madeira de Ébano",
       "referenciaGold": 75,
-      "valorCentavos": 3
+      "valorCentavos": 10
     },
     {
       "id": "fibra_vegetal",
       "nome": "Fibra Vegetal",
       "referenciaGold": 6,
-      "valorCentavos": 2
+      "valorCentavos": 5
     },
     {
       "id": "pinha",
       "nome": "Pinha",
       "referenciaGold": 5,
-      "valorCentavos": 2
+      "valorCentavos": 5
     },
     {
       "id": "pedra_bruta",
       "nome": "Pedra Bruta",
       "referenciaGold": 6,
-      "valorCentavos": 2
+      "valorCentavos": 5
     },
     {
       "id": "granito",
       "nome": "Granito",
       "referenciaGold": 18,
-      "valorCentavos": 2
+      "valorCentavos": 5
     },
     {
       "id": "marmore",
       "nome": "Mármore",
       "referenciaGold": 45,
-      "valorCentavos": 3
+      "valorCentavos": 10
     },
     {
       "id": "calcario",
       "nome": "Calcário",
       "referenciaGold": 12,
-      "valorCentavos": 2
+      "valorCentavos": 5
     },
     {
       "id": "ardosia",
       "nome": "Ardósia",
       "referenciaGold": 22,
-      "valorCentavos": 3
+      "valorCentavos": 10
     },
     {
       "id": "arenito",
       "nome": "Arenito",
       "referenciaGold": 16,
-      "valorCentavos": 2
+      "valorCentavos": 5
     },
     {
       "id": "obsidiana",
       "nome": "Obsidiana",
       "referenciaGold": 60,
-      "valorCentavos": 3
+      "valorCentavos": 10
     },
     {
       "id": "jade",
       "nome": "Jade",
       "referenciaGold": 90,
-      "valorCentavos": 6
+      "valorCentavos": 15
     },
     {
       "id": "minerio_carvao",
       "nome": "Minério de Carvão",
       "referenciaGold": 10,
-      "valorCentavos": 2
+      "valorCentavos": 5
     },
     {
       "id": "minerio_cobre",
       "nome": "Minério de Cobre",
       "referenciaGold": 20,
-      "valorCentavos": 2
+      "valorCentavos": 5
     },
     {
       "id": "minerio_estanho",
       "nome": "Minério de Estanho",
       "referenciaGold": 22,
-      "valorCentavos": 3
+      "valorCentavos": 10
     },
     {
       "id": "minerio_ferro",
       "nome": "Minério de Ferro",
       "referenciaGold": 28,
-      "valorCentavos": 3
+      "valorCentavos": 10
     },
     {
       "id": "minerio_chumbo",
       "nome": "Minério de Chumbo",
       "referenciaGold": 24,
-      "valorCentavos": 3
+      "valorCentavos": 10
     },
     {
       "id": "minerio_zinco",
       "nome": "Minério de Zinco",
       "referenciaGold": 26,
-      "valorCentavos": 3
+      "valorCentavos": 10
     },
     {
       "id": "minerio_prata",
       "nome": "Minério de Prata",
       "referenciaGold": 55,
-      "valorCentavos": 3
+      "valorCentavos": 10
     },
     {
       "id": "minerio_ouro",
       "nome": "Minério de Ouro",
       "referenciaGold": 120,
-      "valorCentavos": 6
+      "valorCentavos": 15
     },
     {
       "id": "minerio_platina",
       "nome": "Minério de Platina",
       "referenciaGold": 260,
-      "valorCentavos": 12
+      "valorCentavos": 20
     },
     {
       "id": "minerio_bauxita",
       "nome": "Bauxita",
       "referenciaGold": 30,
-      "valorCentavos": 3
+      "valorCentavos": 10
     },
     {
       "id": "minerio_tungstenio",
       "nome": "Tungstênio",
       "referenciaGold": 85,
-      "valorCentavos": 6
+      "valorCentavos": 15
     },
     {
       "id": "minerio_uranio",
       "nome": "Urânio",
       "referenciaGold": 340,
-      "valorCentavos": 12
+      "valorCentavos": 20
     },
     {
       "id": "minerio_niquel",
       "nome": "Níquel",
       "referenciaGold": 32,
-      "valorCentavos": 3
+      "valorCentavos": 10
     },
     {
       "id": "minerio_manganes",
       "nome": "Manganês",
       "referenciaGold": 27,
-      "valorCentavos": 3
+      "valorCentavos": 10
     },
     {
       "id": "pepita_cobre",
       "nome": "Pepita de Cobre",
       "referenciaGold": 25,
-      "valorCentavos": 3
+      "valorCentavos": 10
     },
     {
       "id": "pepita_ferro",
       "nome": "Pepita de Ferro",
       "referenciaGold": 33,
-      "valorCentavos": 3
+      "valorCentavos": 10
     },
     {
       "id": "pepita_prata",
       "nome": "Pepita de Prata",
       "referenciaGold": 60,
-      "valorCentavos": 3
+      "valorCentavos": 10
     },
     {
       "id": "pepita_ouro",
       "nome": "Pepita de Ouro",
       "referenciaGold": 150,
-      "valorCentavos": 6
+      "valorCentavos": 15
     },
     {
       "id": "pepita_platina",
       "nome": "Pepita de Platina",
       "referenciaGold": 280,
-      "valorCentavos": 12
+      "valorCentavos": 20
     },
     {
       "id": "quartzo",
       "nome": "Quartzo",
       "referenciaGold": 40,
-      "valorCentavos": 3
+      "valorCentavos": 10
     },
     {
       "id": "ametista",
       "nome": "Ametista",
       "referenciaGold": 55,
-      "valorCentavos": 3
+      "valorCentavos": 10
     },
     {
       "id": "topazio",
       "nome": "Topázio",
       "referenciaGold": 70,
-      "valorCentavos": 3
+      "valorCentavos": 10
     },
     {
       "id": "turquesa",
       "nome": "Turquesa",
       "referenciaGold": 65,
-      "valorCentavos": 3
+      "valorCentavos": 10
     },
     {
       "id": "opala",
       "nome": "Opala",
       "referenciaGold": 130,
-      "valorCentavos": 6
+      "valorCentavos": 15
     },
     {
       "id": "granada",
       "nome": "Granada",
       "referenciaGold": 75,
-      "valorCentavos": 3
+      "valorCentavos": 10
     },
     {
       "id": "cristal_do_mar",
       "nome": "Sal-gema",
       "referenciaGold": 35,
-      "valorCentavos": 3
+      "valorCentavos": 10
     },
     {
       "id": "agua_marinha",
       "nome": "Água-marinha",
       "referenciaGold": 95,
-      "valorCentavos": 6
+      "valorCentavos": 15
     },
     {
       "id": "esmeralda",
       "nome": "Esmeralda",
       "referenciaGold": 180,
-      "valorCentavos": 6
+      "valorCentavos": 15
     },
     {
       "id": "rubi",
       "nome": "Rubi",
       "referenciaGold": 220,
-      "valorCentavos": 12
+      "valorCentavos": 20
     },
     {
       "id": "safira",
       "nome": "Safira",
       "referenciaGold": 200,
-      "valorCentavos": 6
+      "valorCentavos": 15
     },
     {
       "id": "diamante",
       "nome": "Diamante",
       "referenciaGold": 400,
-      "valorCentavos": 12
+      "valorCentavos": 20
     },
     {
       "id": "flor_silvestre",
       "nome": "Flor Silvestre",
       "referenciaGold": 5,
-      "valorCentavos": 2
+      "valorCentavos": 5
     },
     {
       "id": "erva_medicinal",
       "nome": "Erva Medicinal",
       "referenciaGold": 9,
-      "valorCentavos": 2
+      "valorCentavos": 5
     },
     {
       "id": "petala_de_lotus",
       "nome": "Pétala de Lótus",
       "referenciaGold": 28,
-      "valorCentavos": 3
+      "valorCentavos": 10
     },
     {
       "id": "musgo",
       "nome": "Musgo",
       "referenciaGold": 4,
-      "valorCentavos": 2
+      "valorCentavos": 5
     },
     {
       "id": "cogumelo_vermelho",
       "nome": "Cogumelo Vermelho",
       "referenciaGold": 12,
-      "valorCentavos": 2
+      "valorCentavos": 5
     },
     {
       "id": "folha_dourada",
       "nome": "Folha Seca",
       "referenciaGold": 40,
-      "valorCentavos": 3
+      "valorCentavos": 10
     },
     {
       "id": "mel",
       "nome": "Mel",
       "referenciaGold": 18,
-      "valorCentavos": 2
+      "valorCentavos": 5
     },
     {
       "id": "cera_de_abelha",
       "nome": "Cera de Abelha",
       "referenciaGold": 10,
-      "valorCentavos": 2
+      "valorCentavos": 5
     },
     {
       "id": "la_de_ovelha",
       "nome": "Lã de Ovelha",
       "referenciaGold": 14,
-      "valorCentavos": 2
+      "valorCentavos": 5
     },
     {
       "id": "couro_cru",
       "nome": "Couro Cru",
       "referenciaGold": 22,
-      "valorCentavos": 3
+      "valorCentavos": 10
     },
     {
       "id": "seda_bruta",
       "nome": "Seda Bruta",
       "referenciaGold": 35,
-      "valorCentavos": 3
+      "valorCentavos": 10
     },
     {
       "id": "algodao",
       "nome": "Algodão",
       "referenciaGold": 11,
-      "valorCentavos": 2
+      "valorCentavos": 5
     },
     {
       "id": "concha",
       "nome": "Concha",
       "referenciaGold": 7,
-      "valorCentavos": 2
+      "valorCentavos": 5
     },
     {
       "id": "areia",
       "nome": "Areia",
       "referenciaGold": 3,
-      "valorCentavos": 2
+      "valorCentavos": 5
     },
     {
       "id": "peixe_dourado",
       "nome": "Peixe Dourado",
       "referenciaGold": 25,
-      "valorCentavos": 3
+      "valorCentavos": 10
     },
     {
       "id": "estrela_do_mar",
       "nome": "Estrela-do-mar",
       "referenciaGold": 20,
-      "valorCentavos": 2
+      "valorCentavos": 5
     },
     {
       "id": "perola",
       "nome": "Pérola",
       "referenciaGold": 160,
-      "valorCentavos": 6
+      "valorCentavos": 15
     },
     {
       "id": "coral",
       "nome": "Coral",
       "referenciaGold": 48,
-      "valorCentavos": 3
+      "valorCentavos": 10
     },
     {
       "id": "sal_marinho",
       "nome": "Sal Marinho",
       "referenciaGold": 6,
-      "valorCentavos": 2
+      "valorCentavos": 5
     },
     {
       "id": "alga",
       "nome": "Alga",
       "referenciaGold": 4,
-      "valorCentavos": 2
+      "valorCentavos": 5
     },
     {
       "id": "esponja",
       "nome": "Esponja",
       "referenciaGold": 8,
-      "valorCentavos": 2
+      "valorCentavos": 5
     },
     {
       "id": "ambar",
       "nome": "Âmbar",
       "referenciaGold": 88,
-      "valorCentavos": 6
+      "valorCentavos": 15
     },
     {
       "id": "essencia_de_fogo",
       "nome": "Enxofre",
       "referenciaGold": 75,
-      "valorCentavos": 3
+      "valorCentavos": 10
     },
     {
       "id": "essencia_de_agua",
       "nome": "Água Destilada",
       "referenciaGold": 42,
-      "valorCentavos": 3
+      "valorCentavos": 10
     },
     {
       "id": "essencia_de_terra",
       "nome": "Húmus",
       "referenciaGold": 38,
-      "valorCentavos": 3
+      "valorCentavos": 10
     },
     {
       "id": "essencia_de_ar",
       "nome": "Gás Hélio",
       "referenciaGold": 36,
-      "valorCentavos": 3
+      "valorCentavos": 10
     },
     {
       "id": "lagrima_de_lua",
       "nome": "Pedra da Lua",
       "referenciaGold": 110,
-      "valorCentavos": 6
+      "valorCentavos": 15
     },
     {
       "id": "poeira_de_estrela",
       "nome": "Irídio",
       "referenciaGold": 190,
-      "valorCentavos": 6
+      "valorCentavos": 15
     },
     {
       "id": "coracao_de_vulcao",
       "nome": "Rocha Vulcânica",
       "referenciaGold": 210,
-      "valorCentavos": 12
+      "valorCentavos": 20
     },
     {
       "id": "pena_de_fenix",
       "nome": "Pena de Águia",
       "referenciaGold": 260,
-      "valorCentavos": 12
+      "valorCentavos": 20
     },
     {
       "id": "semente_de_abajeru",
       "nome": "Semente de Abajeru",
       "referenciaGold": 33,
-      "valorCentavos": 3
+      "valorCentavos": 10
     },
     {
       "id": "lagrima_de_sereia",
       "nome": "Madrepérola",
       "referenciaGold": 230,
-      "valorCentavos": 12
+      "valorCentavos": 20
     },
     {
       "id": "farinha",
       "nome": "Farinha",
       "referenciaGold": 6,
-      "valorCentavos": 2
+      "valorCentavos": 5
     },
     {
       "id": "milho",
       "nome": "Milho",
       "referenciaGold": 5,
-      "valorCentavos": 2
+      "valorCentavos": 5
     },
     {
       "id": "cacau",
       "nome": "Cacau",
       "referenciaGold": 15,
-      "valorCentavos": 2
+      "valorCentavos": 5
     },
     {
       "id": "cafe_em_grao",
       "nome": "Café em Grão",
       "referenciaGold": 24,
-      "valorCentavos": 3
+      "valorCentavos": 10
     },
     {
       "id": "leite",
       "nome": "Leite",
       "referenciaGold": 7,
-      "valorCentavos": 2
+      "valorCentavos": 5
     },
     {
       "id": "ovos",
       "nome": "Ovos",
       "referenciaGold": 8,
-      "valorCentavos": 2
+      "valorCentavos": 5
     },
     {
       "id": "argila",
       "nome": "Argila",
       "referenciaGold": 5,
-      "valorCentavos": 2
+      "valorCentavos": 5
     },
     {
       "id": "areia_preta",
       "nome": "Areia Preta",
       "referenciaGold": 17,
-      "valorCentavos": 2
+      "valorCentavos": 5
     },
     {
       "id": "carvao_vegetal",
       "nome": "Carvão Vegetal",
       "referenciaGold": 9,
-      "valorCentavos": 2
+      "valorCentavos": 5
     },
     {
       "id": "gelo_eterno",
       "nome": "Gelo Seco",
       "referenciaGold": 95,
-      "valorCentavos": 6
+      "valorCentavos": 15
     },
     {
       "id": "couro_de_crocodilo",
       "nome": "Couro de Crocodilo",
       "referenciaGold": 85,
-      "valorCentavos": 6
+      "valorCentavos": 15
     },
     {
       "id": "osso_de_baleia",
       "nome": "Osso de Baleia",
       "referenciaGold": 65,
-      "valorCentavos": 3
+      "valorCentavos": 10
     },
     {
       "id": "pedra_pomes",
       "nome": "Pedra-pomes",
       "referenciaGold": 10,
-      "valorCentavos": 2
+      "valorCentavos": 5
     },
     {
       "id": "salitre",
       "nome": "Salitre",
       "referenciaGold": 19,
-      "valorCentavos": 2
+      "valorCentavos": 5
     },
     {
       "id": "grafite",
       "nome": "Grafite",
       "referenciaGold": 23,
-      "valorCentavos": 3
+      "valorCentavos": 10
     },
     {
       "id": "cinza_de_vulcao",
       "nome": "Cinza de Vulcão",
       "referenciaGold": 31,
-      "valorCentavos": 3
+      "valorCentavos": 10
     },
     {
       "id": "orvalho_dourado",
       "nome": "Pó de Ouro",
       "referenciaGold": 58,
-      "valorCentavos": 3
+      "valorCentavos": 10
     },
     {
       "id": "mecha_de_raio",
       "nome": "Fulgurito",
       "referenciaGold": 105,
-      "valorCentavos": 6
+      "valorCentavos": 15
     },
     {
       "id": "cristal_runico",
       "nome": "Fluorita",
       "referenciaGold": 150,
-      "valorCentavos": 6
+      "valorCentavos": 15
     },
     {
       "id": "meteorito",
       "nome": "Meteorito",
       "referenciaGold": 320,
-      "valorCentavos": 12
+      "valorCentavos": 20
     },
     {
       "id": "fragmento_lunar",
       "nome": "Rocha Lunar",
       "referenciaGold": 125,
-      "valorCentavos": 6
+      "valorCentavos": 15
     },
     {
       "id": "tomate",
       "nome": "Tomate",
       "referenciaGold": 9,
-      "valorCentavos": 2
+      "valorCentavos": 5
     },
     {
       "id": "alface",
       "nome": "Alface",
       "referenciaGold": 6,
-      "valorCentavos": 2
+      "valorCentavos": 5
     },
     {
       "id": "cebola",
       "nome": "Cebola",
       "referenciaGold": 8,
-      "valorCentavos": 2
+      "valorCentavos": 5
     },
     {
       "id": "alho",
       "nome": "Alho",
       "referenciaGold": 11,
-      "valorCentavos": 2
+      "valorCentavos": 5
     },
     {
       "id": "cenoura",
       "nome": "Cenoura",
       "referenciaGold": 8,
-      "valorCentavos": 2
+      "valorCentavos": 5
     },
     {
       "id": "batata",
       "nome": "Batata",
       "referenciaGold": 7,
-      "valorCentavos": 2
+      "valorCentavos": 5
     },
     {
       "id": "mandioca",
       "nome": "Mandioca",
       "referenciaGold": 9,
-      "valorCentavos": 2
+      "valorCentavos": 5
     },
     {
       "id": "quiabo",
       "nome": "Quiabo",
       "referenciaGold": 12,
-      "valorCentavos": 2
+      "valorCentavos": 5
     },
     {
       "id": "pimentao",
       "nome": "Pimentão",
       "referenciaGold": 14,
-      "valorCentavos": 2
+      "valorCentavos": 5
     },
     {
       "id": "arroz",
       "nome": "Arroz",
       "referenciaGold": 10,
-      "valorCentavos": 2
+      "valorCentavos": 5
     },
     {
       "id": "feijao",
       "nome": "Feijão",
       "referenciaGold": 12,
-      "valorCentavos": 2
+      "valorCentavos": 5
     },
     {
       "id": "coentro",
       "nome": "Coentro",
       "referenciaGold": 6,
-      "valorCentavos": 2
+      "valorCentavos": 5
     },
     {
       "id": "hortela",
       "nome": "Hortelã",
       "referenciaGold": 6,
-      "valorCentavos": 2
+      "valorCentavos": 5
     },
     {
       "id": "morango",
       "nome": "Morango",
       "referenciaGold": 18,
-      "valorCentavos": 2
+      "valorCentavos": 5
     },
     {
       "id": "banana",
       "nome": "Banana",
       "referenciaGold": 8,
-      "valorCentavos": 2
+      "valorCentavos": 5
     },
     {
       "id": "uva",
       "nome": "Uva",
       "referenciaGold": 22,
-      "valorCentavos": 3
+      "valorCentavos": 10
     },
     {
       "id": "limao",
       "nome": "Limão",
       "referenciaGold": 9,
-      "valorCentavos": 2
+      "valorCentavos": 5
     },
     {
       "id": "laranja",
       "nome": "Laranja",
       "referenciaGold": 10,
-      "valorCentavos": 2
+      "valorCentavos": 5
     },
     {
       "id": "abacate",
       "nome": "Abacate",
       "referenciaGold": 16,
-      "valorCentavos": 2
+      "valorCentavos": 5
     },
     {
       "id": "abobora",
       "nome": "Abóbora",
       "referenciaGold": 13,
-      "valorCentavos": 2
+      "valorCentavos": 5
     },
     {
       "id": "manga",
       "nome": "Manga",
       "referenciaGold": 15,
-      "valorCentavos": 2
+      "valorCentavos": 5
     },
     {
       "id": "cebolinha",
       "nome": "Cebolinha",
       "referenciaGold": 5,
-      "valorCentavos": 2
+      "valorCentavos": 5
     },
     {
       "id": "manjericao",
       "nome": "Manjericão",
       "referenciaGold": 9,
-      "valorCentavos": 2
+      "valorCentavos": 5
     },
     {
       "id": "capim_cidreira",
       "nome": "Capim-cidreira",
       "referenciaGold": 7,
-      "valorCentavos": 2
+      "valorCentavos": 5
     },
     {
       "id": "camarao",
       "nome": "Camarão",
       "referenciaGold": 45,
-      "valorCentavos": 3
+      "valorCentavos": 10
     },
     {
       "id": "queijo",
       "nome": "Queijo",
       "referenciaGold": 60,
-      "valorCentavos": 3
+      "valorCentavos": 10
     },
     {
       "id": "manteiga",
       "nome": "Manteiga",
       "referenciaGold": 35,
-      "valorCentavos": 3
+      "valorCentavos": 10
     },
     {
       "id": "pao",
       "nome": "Pão",
       "referenciaGold": 15,
-      "valorCentavos": 2
+      "valorCentavos": 5
     },
     {
       "id": "frango",
       "nome": "Frango",
       "referenciaGold": 28,
-      "valorCentavos": 3
+      "valorCentavos": 10
     },
     {
       "id": "carne_bovina",
       "nome": "Carne Bovina",
       "referenciaGold": 55,
-      "valorCentavos": 3
+      "valorCentavos": 10
     },
     {
       "id": "linguica",
       "nome": "Linguiça",
       "referenciaGold": 40,
-      "valorCentavos": 3
+      "valorCentavos": 10
     },
     {
       "id": "bacon",
       "nome": "Bacon",
       "referenciaGold": 38,
-      "valorCentavos": 3
+      "valorCentavos": 10
     },
     {
       "id": "prancha",
       "nome": "Prancha",
       "referenciaGold": 30,
-      "valorCentavos": 3
+      "valorCentavos": 10
     },
     {
       "id": "barra_ferro",
       "nome": "Barra de Ferro",
       "referenciaGold": 90,
-      "valorCentavos": 6
+      "valorCentavos": 15
     },
     {
       "id": "barra_cobre",
       "nome": "Barra de Cobre",
       "referenciaGold": 70,
-      "valorCentavos": 3
+      "valorCentavos": 10
     },
     {
       "id": "barra_estanho",
       "nome": "Barra de Estanho",
       "referenciaGold": 75,
-      "valorCentavos": 3
+      "valorCentavos": 10
     },
     {
       "id": "barra_prata",
       "nome": "Barra de Prata",
       "referenciaGold": 180,
-      "valorCentavos": 6
+      "valorCentavos": 15
     },
     {
       "id": "barra_ouro",
       "nome": "Barra de Ouro",
       "referenciaGold": 400,
-      "valorCentavos": 12
+      "valorCentavos": 20
     },
     {
       "id": "barra_platina",
       "nome": "Barra de Platina",
       "referenciaGold": 800,
-      "valorCentavos": 12
+      "valorCentavos": 20
     },
     {
       "id": "barra_chumbo",
       "nome": "Barra de Chumbo",
       "referenciaGold": 80,
-      "valorCentavos": 6
+      "valorCentavos": 15
     },
     {
       "id": "argila_cozida",
       "nome": "Argila Cozida",
       "referenciaGold": 20,
-      "valorCentavos": 2
+      "valorCentavos": 5
     },
     {
       "id": "vidro",
       "nome": "Vidro",
       "referenciaGold": 45,
-      "valorCentavos": 3
+      "valorCentavos": 10
     },
     {
       "id": "tijolo",
       "nome": "Tijolo",
       "referenciaGold": 35,
-      "valorCentavos": 3
+      "valorCentavos": 10
     },
     {
       "id": "bloco_de_marmore",
       "nome": "Bloco de Mármore",
       "referenciaGold": 150,
-      "valorCentavos": 6
+      "valorCentavos": 15
     },
     {
       "id": "liga_de_aco",
       "nome": "Liga de Aço",
       "referenciaGold": 320,
-      "valorCentavos": 12
+      "valorCentavos": 20
     },
     {
       "id": "liga_de_bronze",
       "nome": "Liga de Bronze",
       "referenciaGold": 95,
-      "valorCentavos": 6
+      "valorCentavos": 15
     },
     {
       "id": "perola_polida",
       "nome": "Pérola Polida",
       "referenciaGold": 350,
-      "valorCentavos": 12
+      "valorCentavos": 20
     },
     {
       "id": "gema_lapidada",
       "nome": "Gema Lapidada",
       "referenciaGold": 500,
-      "valorCentavos": 12
+      "valorCentavos": 20
     },
     {
       "id": "essencia_concentrada",
       "nome": "Extrato Concentrado",
       "referenciaGold": 250,
-      "valorCentavos": 12
+      "valorCentavos": 20
     },
     {
       "id": "fibra_trancada",
       "nome": "Fibra Trançada",
       "referenciaGold": 25,
-      "valorCentavos": 3
+      "valorCentavos": 10
     },
     {
       "id": "couro_curtido",
       "nome": "Couro Curtido",
       "referenciaGold": 60,
-      "valorCentavos": 3
+      "valorCentavos": 10
     },
     {
       "id": "la_fiada",
       "nome": "Lã Fiada",
       "referenciaGold": 45,
-      "valorCentavos": 3
+      "valorCentavos": 10
     },
     {
       "id": "mel_nobre",
       "nome": "Mel de Laranjeira",
       "referenciaGold": 90,
-      "valorCentavos": 6
+      "valorCentavos": 15
     },
     {
       "id": "pergaminho",
       "nome": "Pergaminho",
       "referenciaGold": 55,
-      "valorCentavos": 3
+      "valorCentavos": 10
     },
     {
       "id": "tinta_violeta",
       "nome": "Tinta Violeta",
       "referenciaGold": 120,
-      "valorCentavos": 6
+      "valorCentavos": 15
     },
     {
       "id": "sal_refinado",
       "nome": "Sal Refinado",
       "referenciaGold": 12,
-      "valorCentavos": 2
+      "valorCentavos": 5
     },
     {
       "id": "cristal_lapidado",
       "nome": "Cristal Lapidado",
       "referenciaGold": 270,
-      "valorCentavos": 12
+      "valorCentavos": 20
     },
     {
       "id": "lingote_enfeitiçado",
       "nome": "Lingote de Titânio",
       "referenciaGold": 600,
-      "valorCentavos": 12
+      "valorCentavos": 20
     }
   ]
 }

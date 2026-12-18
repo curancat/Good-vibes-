@@ -1,4 +1,4 @@
 {
-  "version": "12.5.2",
-  "notes": "v12.5.2 — Ajuste dos preços de referência dos materiais na simulação."
+  "version": "12.5.3",
+  "notes": "v12.5.3 — Preços dos materiais em múltiplos de cinco centavos na simulação."
 }

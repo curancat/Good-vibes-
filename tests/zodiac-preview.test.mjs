@@ -101,8 +101,8 @@ test('materiais têm preços de referência e continuam apenas na simulação',(
  assert.equal(e['zodiac-material'].disabled,false);
  e['zodiac-material'].value='madeira_pinho';e['zodiac-material-quantity'].value='10';e['zodiac-cart-material'].dispatch('click');
  assert.equal(e['zodiac-cart-items'].children.length,1);
- assert.match(e['zodiac-cart-items'].children[0].children[0].textContent,/10 × Madeira de Pinho — R\$ 0,02\/un. — R\$ 0,20/);
- assert.equal(e['zodiac-cart-total'].textContent,'Total simulado: R$ 0,20');
+ assert.match(e['zodiac-cart-items'].children[0].children[0].textContent,/10 × Madeira de Pinho — R\$ 0,05\/un. — R\$ 0,50/);
+ assert.equal(e['zodiac-cart-total'].textContent,'Total simulado: R$ 0,50');
  e['zodiac-material-quantity'].value='12';e['zodiac-cart-material'].dispatch('click');
  assert.equal(e['zodiac-cart-items'].children.length,1);assert.match(e['zodiac-cart-items'].children[0].children[0].textContent,/12 ×/);
  e['zodiac-material'].value='nao_vender';e['zodiac-cart-material'].dispatch('click');assert.equal(e['zodiac-cart-items'].children.length,1);
@@ -114,7 +114,7 @@ test('gold e materiais somam preços na simulação',()=>{
  const {elements:e}=setup();
  e['zodiac-gold-quantity'].value='1000';e['zodiac-cart-gold'].dispatch('click');
  e['zodiac-material'].value='madeira_pinho';e['zodiac-material-quantity'].value='3';e['zodiac-cart-material'].dispatch('click');
- assert.equal(e['zodiac-cart-total'].textContent,'Total simulado: R$ 1,06');
+ assert.equal(e['zodiac-cart-total'].textContent,'Total simulado: R$ 1,15');
  e['zodiac-cart-items'].children[1].children[1].dispatch('click');
  assert.equal(e['zodiac-cart-total'].textContent,'Total simulado: R$ 1,00');
 });
@@ -122,10 +122,10 @@ test('gold e materiais somam preços na simulação',()=>{
 test('preços nas fronteiras das faixas e exclusão de itens sem valor',()=>{
  const {elements:e}=setup();
  const options=e['zodiac-material'].children;
- for(const [id,expected] of [['limite20','0,02'],['limite21','0,03'],['limite75','0,03'],['limite76','0,06'],['limite200','0,06'],['limite201','0,12']]) {
+ for(const [id,expected] of [['limite20','0,05'],['limite21','0,10'],['limite75','0,10'],['limite76','0,15'],['limite200','0,15'],['limite201','0,20']]) {
   assert.ok(options.find(x=>x.value===id).textContent.includes(expected));
   e['zodiac-material'].value=id;e['zodiac-material-quantity'].value='1';e['zodiac-cart-material'].dispatch('click');
  }
- assert.equal(e['zodiac-cart-total'].textContent,'Total simulado: R$ 0,32');
+ assert.equal(e['zodiac-cart-total'].textContent,'Total simulado: R$ 0,75');
  assert.equal(options.some(x=>x.value==='sem_preco'||x.value==='nao_vender'),false);
 });
