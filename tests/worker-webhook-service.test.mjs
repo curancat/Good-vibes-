@@ -89,3 +89,18 @@ test('Order creditada sem ambiente ou identificação da aplicação não libera
   assert.equal(s.result,null);assert.equal(revisoes,0);
  }
 });
+
+test('falha de consulta não tenta outra credencial nem libera direitos',async()=>{
+ const {reconcileTestOrder}=await import('../worker-pagamentos/webhook-service.mjs');
+ const s=store(), autorizacoes=[];
+ const fetcher=async (_url,options)=>{
+  autorizacoes.push(options.headers.Authorization);
+  return new Response('',{status:401});
+ };
+ const args=params(s,{fetcher});
+ assert.deepEqual(await processTestWebhook(args),{status:503,code:'retry_later'});
+ const {request:_,secret:__,...internos}=args;
+ assert.deepEqual(await reconcileTestOrder({...internos,orderId}),{status:503,code:'retry_later'});
+ assert.deepEqual(autorizacoes,['Bearer token-ficticio','Bearer token-ficticio']);
+ assert.equal(s.result,null);
+});
