@@ -9,3 +9,15 @@ Revisão da documentação, não de uma conta ou transação real. A loja segue 
 - [Referência GET Order](https://www.mercadopago.com.br/developers/en/reference/online-payments/checkout-pro/get-order/get) e páginas de integração apresentam orientações de teste potencialmente diferentes. Confirmar na aplicação, sem arriscar dinheiro real, quais credenciais e contas são apropriadas; não confiar apenas no formato do token.
 
 Nenhum segredo deve ser colocado nesta documentação, no Git, no navegador ou em chat. Persistir o ID da Order do provedor, tratar respostas perdidas, integração de app, revogação, controle de abuso, reembolsos, notificações perdidas e IAM continuam pendentes antes de abrir vendas.
+
+## Resultado adicional da pesquisa sobre Pix
+
+A [documentação do Checkout Pro com Preferences](https://www.mercadopago.com.br/developers/pt/docs/checkout-pro-preferences/integration-test/test-purchases) descreve Pix como método offline cujo teste bem-sucedido permanece pendente. Ela não demonstra a aprovação de Pix no Checkout Pro **com Orders**, portanto não comprova que o teste integral solicitado seja possível nesse fluxo. Já o procedimento com `payer.first_name=APRO` citado acima pertence ao Checkout Transparente. Não trocar de produto ou supor que uma transação pendente foi aprovada.
+
+### Perguntas para o suporte do Mercado Pago
+
+> Estou integrando Checkout Pro no Brasil com a API Orders para vender itens digitais com Pix. Como posso simular, sem movimentar dinheiro real, todo o fluxo de Pix desde a criação da Order até o estado aprovado/creditado e o envio de webhook? Há um procedimento específico para Checkout Pro Orders ou o teste de Pix termina pendente? Em caso de limitação, qual é a forma recomendada de validar a confirmação e a concessão automática antes da produção?
+>
+> Além disso, a consulta `GET /v1/orders/{id}` sempre fornece algum campo confiável para distinguir Order de teste e produção? A documentação de notificação mostra `live_mode` no corpo, mas o exemplo de consulta de Order não o mostra. Qual verificação é recomendada para não conceder um produto de produção a partir de uma Order de teste?
+
+Não incluir Access Token, chaves, dados pessoais, URLs com parâmetros sensíveis ou senhas na mensagem. Uma resposta do suporte não substitui a revisão e os testes em ambiente isolado.
