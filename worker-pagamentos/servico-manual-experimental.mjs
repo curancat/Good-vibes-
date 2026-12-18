@@ -20,7 +20,7 @@ async function pedidoSeguro(store,orderId) {
 export function criarServicoManualExperimental({projectId,apiKey,uidOperador,storePedido,storeConcessao,storeRevisao,consultarDireitos,fetcher=fetch,now}) {
  if(typeof projectId!=='string'||!projectId || typeof apiKey!=='string'||!apiKey || typeof fetcher!=='function'||!storePedido||!storeConcessao||!storeRevisao||typeof storeRevisao.revisar!=='function'||typeof consultarDireitos!=='function') throw Error('Configuração inválida');
  const verificarSessao=idToken=>verificarSessaoFirebase({idToken,projectId,apiKey,fetcher,...(now===undefined?{}:{now})});
- const autorizar=criarAutorizadorOperadorExperimental({uidAutorizado:uidOperador,verificarSessao});
+ const autorizar=criarAutorizadorOperadorExperimental({uidAutorizado:uidOperador,verificarSessao,...(now===undefined?{}:{now:()=>now})});
  return Object.freeze({
   reservar({token,orderId,selection}) {
    return reservarPedidoManualExperimental({token,orderId,selection,verificarSessao,store:storePedido});

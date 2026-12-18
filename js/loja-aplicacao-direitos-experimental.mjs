@@ -6,7 +6,7 @@ import {criarModeloDireitosExperimental} from './loja-direitos-experimental.mjs'
 
 export function criarAplicacaoDireitosExperimental({consultar,aplicar,limpar,onChange}) {
  if(typeof aplicar!=='function'||typeof limpar!=='function'||typeof onChange!=='function') throw Error('Configuração inválida');
- let ativo=null;
+ let ativo=null,contaAtual=null;
  const model=criarModeloDireitosExperimental({consultar,onChange:state=>{
   // Na troca de conta, atualização, erro e saída, retirar qualquer apresentação
   // até haver novo resultado válido, inclusive interromper áudio em limpar().
@@ -17,7 +17,8 @@ export function criarAplicacaoDireitosExperimental({consultar,aplicar,limpar,onC
  }});
  return Object.freeze({
   estado:()=>model.estado(),
-  definirConta:conta=>model.definirConta(conta),
+  definirConta(conta) {model.definirConta(conta);contaAtual=conta;},
+  contaAtual:()=>contaAtual,
   atualizar:()=>model.atualizar(),
   selecionar(signo,{trilha=false}={}) {
    const state=model.estado();

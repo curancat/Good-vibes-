@@ -68,3 +68,10 @@ test('revisão exige operador, e nunca aceita identidade por argumento',async()=
  await assert.rejects(x.service.revisar({token:alice,orderId:id,motivo:'erro',operador:'responsavel-ficticio'}));
  assert.equal(await x.service.revisar({token:admin,orderId:id,motivo:'erro'}),'revisado');
 });
+
+test('operador com autenticação antiga não pode consultar nem alterar pedidos',async()=>{
+ const x=setup(),alice=await token('alice'),stale=await token('responsavel-ficticio',{auth_time:now-301});
+ await x.service.reservar({token:alice,orderId:id,selection:{produto:'tema',signos:['aries']}});
+ for(const op of [()=>x.service.pedidoOperador({token:stale,orderId:id}),()=>x.service.conceder({token:stale,orderId:id,referencia:'pix-ficticio-123'}),()=>x.service.revisar({token:stale,orderId:id,motivo:'erro'})]) await assert.rejects(op());
+ assert.equal(x.commits,0);
+});
