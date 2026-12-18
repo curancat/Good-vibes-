@@ -57,3 +57,16 @@ test('clientes não podem criar pedidos, recibos ou referências de laboratório
  const db=env.authenticatedContext('alice').firestore();
  for(const c of ['laboratorio_gold_orders','laboratorio_gold_receipts','laboratorio_gold_referencias'])await assertFails(setDoc(doc(db,c,'ficticio'),{uid:'alice',gold:999999}));
 });
+
+
+test('corrida com mesmo pedido e referências diferentes não duplica crédito',async()=>{
+ const entrega=criarEntregaGoldLaboratorio(config);
+ const results=await Promise.allSettled([entrega(args()),entrega({...args(),referencia:'pix-ficticio-789'})]);
+ assert.equal(results.filter(x=>x.status==='fulfilled').length,1);
+ assert.equal((await get('users','alice')).gold,200);
+});
+test('repetição recusa recibo de auditoria incompleto',async()=>{
+ const entrega=criarEntregaGoldLaboratorio(config);await entrega(args());
+ await env.withSecurityRulesDisabled(ctx=>updateDoc(doc(ctx.firestore(),'laboratorio_gold_receipts',ids[0]),{operador:''}));
+ await assert.rejects(entrega(args()));assert.equal((await get('users','alice')).gold,200);
+});

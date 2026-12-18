@@ -42,7 +42,7 @@ export function criarEntregaGoldLaboratorio({projectId,getAccessToken,fetcher,au
  async function completed(plan,hashId,h) {
   const [receipt,reference]=await Promise.all([read('laboratorio_gold_receipts',plan.orderId,h),read('laboratorio_gold_referencias',hashId,h)]);
   const f=receipt?.fields,r=reference?.fields;
-  if(!f||!r||str(f.orderId)!==plan.orderId||str(f.uid)!==plan.uid||integer(f.gold)!==plan.gold||str(f.referenciaHash)!==hashId||str(r.orderId)!==plan.orderId||str(r.uid)!==plan.uid)throw Error('Registro inconsistente');
+  if(!f||!r||str(f.orderId)!==plan.orderId||str(f.uid)!==plan.uid||integer(f.gold)!==plan.gold||!UID.test(str(f.operador))||str(f.referenciaHash)!==hashId||str(r.orderId)!==plan.orderId||str(r.uid)!==plan.uid)throw Error('Registro inconsistente');
   return 'ja_aplicado';
  }
  return async function entregar({credencialOperador,orderId,referencia}) {
