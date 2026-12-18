@@ -20,3 +20,20 @@
 - [ ] Testar duplicatas simultâneas, falhas entre gravações, reembolsos, contestações, reconciliação e regras/IAM em ambientes apropriados; validar Pix de ponta a ponta. Nenhum teste sintético substitui isso.
 
 O teste de repetição em `tests/worker-webhook-diagnostico.test.mjs` registra deliberadamente o comportamento inseguro atual, não uma aprovação de replay. Caso seja implementada uma proteção, atualizar o teste e justificar sua política, sem fazer o diagnóstico reconhecer eventos de produção.
+
+## Resultado da revisão de documentação
+
+A [documentação geral de Webhooks](https://www.mercadopago.com.br/developers/pt/docs/your-integrations/notifications/webhooks) descreve uma URL de teste para uso com credenciais de teste de usuários produtivos e outra de produção com credenciais produtivas. Também informa que uma URL configurada na criação de pagamento, preferência ou pedido tem prioridade sobre a do painel. Isso descreve a configuração pretendida, mas não comprova o estado desta aplicação, nem uma garantia de isolamento em todos os caminhos de Checkout Pro Orders.
+
+A [página específica de Checkout Pro Orders](https://www.mercadopago.com.br/developers/pt/docs/checkout-pro-orders/notifications?scope=prod) orienta configurar `Order (Mercado Pago)` em modo produtivo; a [página genérica vinculada a Orders](https://www.mercadopago.com.br/developers/pt/docs/checkout-pro-orders/resources/notifications/webhooks) associa Checkout Pro a `payment`. Não presumir que as duas se refiram ao mesmo fluxo ou que o painel particular reflita exatamente qualquer uma delas.
+
+A [documentação de Checkout Pro por preferências](https://www.mercadopago.com.br/developers/en/docs/checkout-pro-preferences/payment-notifications) diz que pagamentos criados com credenciais de teste não enviam notificações e orienta simulação pelo painel. Isso é específico de preferências; não generalizar para Orders sem confirmação. Uma simulação demonstra apenas o envio simulado ao destino selecionado, não prova que uma compra de teste envie notificação nem que produção esteja isolada.
+
+### Questões para esclarecer antes do teste real
+
+1. No Checkout Pro **API Orders** no Brasil, a URL de modo teste recebe automaticamente quais eventos de Orders criadas com credenciais de teste de usuário produtivo? Ou somente simulações pelo painel?
+2. Os eventos reais desse fluxo são `order`/`Order (Mercado Pago)`, `payment`, ou ambos? Qual formato de query, cabeçalho e timestamp é garantido para cada um?
+3. Uma URL por transação pode sobrepor o destino do painel neste fluxo? Como verificar que nenhum caminho produtivo, inclusive URLs já cadastradas por transação, aponta para o diagnóstico?
+4. A assinatura de webhook é compartilhada entre os modos? Enquanto não confirmado, tratá-la como segredo produtivo.
+
+Obter confirmação para o produto e conta aplicáveis, por exemplo com o suporte do Mercado Pago, sem fornecer tokens, assinaturas, IDs reais ou URLs privadas em canais não confiáveis. Não alterar configurações nem testar uma URL até cumprir as demais barreiras acima.
