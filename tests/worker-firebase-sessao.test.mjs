@@ -48,11 +48,12 @@ test('classifica revogação e conta desativada sem confundir falhas de serviço
   await assert.rejects(verificarSessaoFirebase({idToken,projectId,apiKey,fetcher:mock(user),now}),err=>!(err instanceof SessaoInvalida));
 });
 
-test('lookup 400 USER_DISABLED invalida sessão; outros erros continuam indisponíveis',async()=>{
+test('lookup 400 USER_DISABLED ou TOKEN_EXPIRED invalida sessão; outros erros continuam indisponíveis',async()=>{
  const idToken=await token();
  const fake=(status,body)=>async url=>url.includes('accounts:lookup')?new Response(body,{status,headers:{'content-type':'application/json'}}):Response.json({keys:[jwk]});
  const input={idToken,projectId,apiKey,now};
- await assert.rejects(verificarSessaoFirebase({...input,fetcher:fake(400,JSON.stringify({error:{message:'USER_DISABLED'}}))}),SessaoInvalida);
- for(const [status,body] of [[400,JSON.stringify({error:{message:'QUOTA_EXCEEDED'}})],[503,JSON.stringify({error:{message:'USER_DISABLED'}})],[400,'{'],[400,JSON.stringify({error:{message:'USER_DISABLED detalhes privados'}})]])
+ for(const message of ['USER_DISABLED','TOKEN_EXPIRED'])
+  await assert.rejects(verificarSessaoFirebase({...input,fetcher:fake(400,JSON.stringify({error:{message}}))}),SessaoInvalida);
+ for(const [status,body] of [[400,JSON.stringify({error:{message:'QUOTA_EXCEEDED'}})],[503,JSON.stringify({error:{message:'USER_DISABLED'}})],[503,JSON.stringify({error:{message:'TOKEN_EXPIRED'}})],[400,'{'],[400,JSON.stringify({error:{message:'USER_DISABLED detalhes privados'}})]])
   await assert.rejects(verificarSessaoFirebase({...input,fetcher:fake(status,body)}),error=>!(error instanceof SessaoInvalida) && error.message==='Verificação de sessão indisponível');
 });

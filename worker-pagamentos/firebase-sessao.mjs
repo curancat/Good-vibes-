@@ -14,12 +14,12 @@ export async function verificarSessaoFirebase({idToken,projectId,apiKey,fetcher=
   body:JSON.stringify({idToken}),redirect:'error'
  });
  if(!response.ok) {
-  // No teste real, o lookup devolveu HTTP 400 + USER_DISABLED para contas
-  // desativadas. Outros códigos, formatos e falhas continuam indisponíveis.
+  // Em testes reais, o lookup retornou 400 + USER_DISABLED ou TOKEN_EXPIRED
+  // após desativação ou revogação. Outros erros continuam indisponíveis.
   if(response.status===400) {
    let errorBody;
    try {errorBody=await response.json();} catch {throw new Error('Verificação de sessão indisponível');}
-   if(errorBody?.error?.message==='USER_DISABLED') throw new SessaoInvalida();
+   if(['USER_DISABLED','TOKEN_EXPIRED'].includes(errorBody?.error?.message)) throw new SessaoInvalida();
   }
   throw new Error('Verificação de sessão indisponível');
  }
