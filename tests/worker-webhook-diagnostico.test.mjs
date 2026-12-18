@@ -57,3 +57,13 @@ test('assinatura inválida é rejeitada antes da leitura do corpo',async()=>{
  // Pode haver pré-busca de um chunk pelo runtime, mas nenhuma leitura pela rotina.
  assert.ok(pulls<=1);
 });
+
+test('limitação conhecida: repetição idêntica ainda é aceita, sem proteção contra replay',async()=>{
+ // Não é uma garantia de segurança: documenta o bloqueio de implantação atual.
+ // Cada Request precisa de um corpo novo, mas os dados assinados são idênticos.
+ for(let i=0;i<2;i++) {
+  const response=await diagnosticarWebhook(request(),env);
+  assert.equal(response.status,200);
+  assert.deepEqual(await response.json(),{resultado:'assinatura_verificada_sem_processar'});
+ }
+});
