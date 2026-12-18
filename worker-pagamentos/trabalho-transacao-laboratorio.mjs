@@ -18,14 +18,17 @@ export function criarTrabalhoTransacaoLaboratorio({projectId,db,doc,runTransacti
   const agora=now();if(!Number.isSafeInteger(agora)||agora<0)throw Error('Tempo inválido');
   // A mesma operação mantém os sorteios em retentativas internas e externas.
   const sorteios=await sorteiosDaOperacao({uid,jobId,operacaoId});
-  const accountRef=doc(db,'laboratorio_trabalho_contas',uid),receiptRef=doc(db,'laboratorio_trabalho_recibos',operacaoId);
+  const accountRef=doc(db,'laboratorio_trabalho_contas',uid),receiptRef=doc(db,'laboratorio_trabalho_recibos',operacaoId),reservationRef=doc(db,'laboratorio_trabalho_reservas',uid),indexRef=doc(db,'laboratorio_trabalho_ids',operacaoId);
   return runTransaction(db,async tx=>{
    const receipt=await tx.get(receiptRef);
    if(receipt.exists()){
     const saved=receipt.data();
-    if(saved.uid!==uid||saved.jobId!==jobId||!saved.resultado||typeof saved.resultado!=='object')throw Error('Operação inconsistente');
+    if(saved.uid!==uid||saved.jobId!==jobId||!saved.resultado||typeof saved.resultado!=='object'||saved.resultado.uid!==uid||saved.resultado.jobId!==jobId||saved.resultado.operacaoId!==operacaoId)throw Error('Operação inconsistente');
     return saved.resultado;
    }
+   const reservation=await tx.get(reservationRef),index=await tx.get(indexRef);
+   const held=reservation.exists()?reservation.data():null,registered=index.exists()?index.data():null;
+   if(!held||held.uid!==uid||held.jobId!==jobId||held.operacaoId!==operacaoId||held.status!=='pendente'||!Number.isSafeInteger(held.criadoEm)||held.criadoEm<0||!registered||registered.uid!==uid||registered.jobId!==jobId)throw Error('Reserva indisponível');
    const account=await tx.get(accountRef);if(!account.exists())throw Error('Conta indisponível');
    const data=account.data();let i=0;
    const planejar=criarPlanejadorTrabalhoLaboratorio({jobs,effectCaps,sortear:()=>sorteios[i++]});
@@ -33,6 +36,7 @@ export function criarTrabalhoTransacaoLaboratorio({projectId,db,doc,runTransacti
    const resultado={uid,jobId,operacaoId,ganho:plan.ganho,bruto:plan.bruto,penhora:plan.penhora,bonus:plan.bonus};
    tx.update(accountRef,{gold:plan.gold,inv:plan.inv,jobCd:plan.jobCd,wateringCan:plan.wateringCan,emprestimo:plan.emprestimo});
    tx.set(receiptRef,{uid,jobId,resultado,ledger:plan.ledger});
+   tx.delete(reservationRef); // Mesmo commit; índice permanece para evitar reuso do ID.
    return resultado;
   });
  };

@@ -17,7 +17,7 @@ test('retentativas internas preservam sorteios e plano, sem permitir novo sortei
  const work=criarTrabalhoTransacaoLaboratorio({...opts,jobs:[{id:'freelancer',name:'Trabalho fictício',goldMin:10,goldMax:20,cdMinutes:5}],effectCaps:caps,
   doc:(_db,col)=>col,runTransaction:async(_db,fn)=>{
    for(let attempt=0;attempt<2;attempt++){
-    const staged=[];const tx={get:async ref=>ref==='laboratorio_trabalho_recibos'?{exists:()=>false}:{exists:()=>true,data:()=>structuredClone(account)},update:(_ref,data)=>staged.push(data),set:(_ref,data)=>staged.push(data)};
+    const staged=[];const tx={get:async ref=>ref==='laboratorio_trabalho_recibos'?{exists:()=>false}:{exists:()=>true,data:()=>structuredClone(ref==='laboratorio_trabalho_reservas'?{uid:'alice',jobId:'freelancer',operacaoId:'93d092db-33bd-4cd9-92f8-9da1b9b10f7d',status:'pendente',criadoEm:1}:ref==='laboratorio_trabalho_ids'?{uid:'alice',jobId:'freelancer'}:account)},update:(_ref,data)=>staged.push(data),set:(_ref,data)=>staged.push(data),delete:ref=>staged.push(ref)};
     results.push(await fn(tx));writes.push(staged);
    }
    return results[1];
@@ -31,7 +31,7 @@ test('falha antes de gravar não altera o sorteio da mesma operação reenviada'
  const account={gold:10,inv:{},jobCd:{},buffs:[],wateringCan:{water:3,max:8},congelado:false,emprestimo:null};
  const proposals=[];let first=true;
  const work=criarTrabalhoTransacaoLaboratorio({...opts,jobs:[{id:'freelancer',name:'Fictício',goldMin:10,goldMax:100,cdMinutes:5}],effectCaps:caps,doc:(_db,col)=>col,runTransaction:async(_db,fn)=>{
-  const tx={get:async ref=>ref==='laboratorio_trabalho_recibos'?{exists:()=>false}:{exists:()=>true,data:()=>structuredClone(account)},update:()=>{},set:()=>{}};
+  const tx={get:async ref=>ref==='laboratorio_trabalho_recibos'?{exists:()=>false}:{exists:()=>true,data:()=>structuredClone(ref==='laboratorio_trabalho_reservas'?{uid:'alice',jobId:'freelancer',operacaoId:'93d092db-33bd-4cd9-92f8-9da1b9b10f7d',status:'pendente',criadoEm:1}:ref==='laboratorio_trabalho_ids'?{uid:'alice',jobId:'freelancer'}:account)},update:()=>{},set:()=>{},delete:()=>{}};
   const value=await fn(tx);proposals.push(value);if(first){first=false;throw Error('falha antes do commit');}return value;
  }});
  const args={token:'ficticio',uid:'alice',jobId:'freelancer',operacaoId:'93d092db-33bd-4cd9-92f8-9da1b9b10f7d'};
