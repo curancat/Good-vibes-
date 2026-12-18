@@ -5,7 +5,7 @@
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 const UID=/^[A-Za-z0-9_-]{1,128}$/,REF=/^[A-Za-z0-9_-]{8,128}$/,MAT=/^[\p{L}\p{N}_-]{1,64}$/u;
 const signs=new Set(['aries','touro','gemeos','cancer','leao','virgem','libra','escorpiao','sagitario','capricornio','aquario','peixes']);
-function resumo(record,id) {
+export function validarResumoAdmin(record,id) {
  if(!record||typeof record!=='object'||Array.isArray(record)||record.orderId!==id||typeof record.uid!=='string'||!UID.test(record.uid)||!['reservado','confirmado','revisao'].includes(record.status)||record.moeda!=='BRL'||!Number.isSafeInteger(record.valorCentavos)||record.valorCentavos<1||!Array.isArray(record.itens)||record.itens.length<1||record.itens.length>24)throw Error('Pedido inválido');
  const seen=new Set(),seenSigns=new Set();
  const itens=record.itens.map(line=>{
@@ -32,7 +32,7 @@ export function criarAdminCarrinhoLaboratorio({consultar,liberar,onChange}) {
   async buscar(orderId){
    if(typeof orderId!=='string'||!UUID.test(orderId)||ocupado)throw Error('Pedido inválido ou operação em andamento');
    const version=++ticket;atual=null;ocupado=true;publicar('consultando');
-   try{const record=await consultar(orderId);if(version!==ticket)return;atual=resumo(record,orderId);ocupado=false;publicar('encontrado');}
+   try{const record=await consultar(orderId);if(version!==ticket)return;atual=validarResumoAdmin(record,orderId);ocupado=false;publicar('encontrado');}
    catch{if(version!==ticket)return;ocupado=false;atual=null;publicar('erro');throw Error('Consulta indisponível');}
   },
   async confirmar({referencia,conferiPix,conferiConta}) {
