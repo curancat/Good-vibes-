@@ -7,7 +7,7 @@ function setup(){
  const calls=[];
  const handle=criarRotasExperimentais({
    verifyToken:async token=>{calls.push(['auth',token]);if(token!=='valido')throw Error();return {uid:'alice'};},
-   checkout:async data=>{calls.push(['checkout',data]);return {orderId:data.orderId};},
+   checkout:async data=>{calls.push(['checkout',data]);return {orderId:data.orderId,providerOrderId:'ORD123',checkoutUrl:'https://www.mercadopago.com.br/checkout',secret:'não divulgar'};},
    rights:async uid=>{calls.push(['rights',uid]);return {};},
    webhook:async request=>{calls.push(['webhook',request.url]);return {status:200,code:'pending'};}
  });
@@ -43,4 +43,20 @@ test('webhook passa requisição ao verificador injetado; demais caminhos recusa
  assert.equal(calls[0][0],'webhook');
  assert.equal((await handle(req('/checkout',{body:{orderId:id,selection}}))).status,404);
  assert.equal((await handle(req('/test/webhook',{method:'GET'}))).status,404);
+});
+
+test('respostas públicas não incluem dados internos e falham fechadas',async()=>{
+ const route=(overrides={})=>criarRotasExperimentais({verifyToken:async()=>({uid:'alice'}),checkout:async()=>({orderId:id,providerOrderId:'ORD123',checkoutUrl:'https://www.mercadopago.com.br/checkout',secret:'segredo'}),rights:async()=>({aries:{tema:true,trilha:false,secret:'segredo'}}),webhook:async()=>({status:200,code:'pending'}),...overrides});
+ let response=await route()(req('/test/checkout',{body:{orderId:id,selection}}));
+ assert.equal(response.status,200);assert.equal((await response.json()).secret,undefined);
+ response=await route()(req('/test/rights',{method:'GET'}));
+ assert.deepEqual(await response.json(),{direitos:{aries:{tema:true,trilha:false}}});
+ for(const checkout of [async()=>({orderId:id,providerOrderId:'ORD123',checkoutUrl:'https://malicioso.test'}),async()=>{throw Error('segredo');}]) {
+  response=await route({checkout})(req('/test/checkout',{body:{orderId:id,selection}}));
+  assert.equal(response.status,503);assert.doesNotMatch(await response.text(),/segredo|malicioso/);
+ }
+ response=await route({rights:async()=>({desconhecido:{tema:true,trilha:true}})})(req('/test/rights',{method:'GET'}));
+ assert.equal(response.status,503);
+ response=await route({webhook:async()=>({status:200,code:'segredo'})})(req('/test/webhook'));
+ assert.equal(response.status,503);assert.doesNotMatch(await response.text(),/segredo/);
 });
