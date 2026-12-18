@@ -30,3 +30,9 @@ A lista é ponto de partida, não garante inventário completo. Todas as altera�
 - Conferir regras reais e IAM com o responsável antes de qualquer implantação. Backend com conta de serviço ignora regras do Firestore; restringir e revisar IAM, autenticação do operador, MFA e proteção contra abuso. Exibir no carrinho que a entrega depende de conferência manual.
 
 Uma alteração pontual nas regras para bloquear `gold` e `inv` agora quebraria grande parte do aplicativo, e uma tela escondida não corrigiria o risco. Nenhuma regra de produção foi alterada por este plano.
+
+## Primeiro experimento de migração: compra de cosmético
+
+`compra-cosmetico-laboratorio.mjs` calcula compra de cosméticos e molduras usando catálogo e efeitos injetados pelo servidor, reproduzindo preços e teto de desconto do app nos casos testados. `firestore-compra-cosmetico-laboratorio.mjs` usa coleções fictícias de laboratório para registrar saldo, item, recibo idempotente e extrato em commit condicionado. Testes usam catálogo do repositório e dados fictícios. **Não está ligado ao aplicativo, à autenticação real ou às coleções reais**, não é uma migração concluída e não torna o saldo atual seguro.
+
+Antes de adaptá-lo ao jogo, precisam ser confiáveis a criação dos efeitos de comida, a detecção do congelamento real e o catálogo carregado no servidor; o cliente atual pode alterar os dados de origem. Também faltam os testes de regras/migração para todas as demais operações e a atualização dos clientes. O extrato do laboratório ainda não tem horário de servidor nem todas as semânticas de Relógio/Presilha; não copiar para produção sem completar e revisar esses pontos.
