@@ -1,4 +1,5 @@
-/** Adaptador EXPERIMENTAL Firestore REST: não ligado ao Worker e não validado no emulador.
+/** Adaptador EXPERIMENTAL Firestore REST: não ligado ao Worker publicado.
+ * Testado com emulador e dados fictícios, não com Firestore real ou IAM.
  * Chamadas com OAuth de serviço ignoram regras de segurança; IAM requer revisão.
  */
 import {decodeOrder} from './firestore-pedidos.mjs';
@@ -18,7 +19,7 @@ export function firestoreConfirmationStore({projectId,getAccessToken,fetcher=fet
     return {Authorization:`Bearer ${token}`,'Content-Type':'application/json',Accept:'application/json'};
   }
   async function readDocument(collection,id,h) {
-    const response=await fetcher(`${base}/${collection}/${id}`,{method:'GET',headers:h});
+    const response=await fetcher(`${base}/${collection}/${id}`,{method:'GET',headers:h,redirect:'error'});
     if(response.status===404) return null;
     if(!response.ok) throw new Error('Erro de leitura');
     return response.json();
@@ -68,7 +69,7 @@ export function firestoreConfirmationStore({projectId,getAccessToken,fetcher=fet
       }
       const body={writes:[{update:{name:`${root}/store_orders/${order.orderId}`,fields:{status:{stringValue:'revisao'}}},updateMask:{fieldPaths:['status']},currentDocument:{updateTime:loaded.updateTime}}]};
       if(grant) body.writes.push({delete:`${root}/store_grants/${order.orderId}`,currentDocument:{updateTime:grant.updateTime}});
-      const response=await fetcher(`https://firestore.googleapis.com/v1/projects/${projectId}/databases/(default)/documents:commit`,{method:'POST',headers:h,body:JSON.stringify(body)});
+      const response=await fetcher(`https://firestore.googleapis.com/v1/projects/${projectId}/databases/(default)/documents:commit`,{method:'POST',headers:h,body:JSON.stringify(body),redirect:'error'});
       if(response.ok) return 'reviewed';
       const reread=await loadOrder(order.orderId,h);
       if(reread && sameOrder(reread.order,order) && reread.order.status==='revisao' && !await readDocument('store_grants',order.orderId,h)) return 'already_reviewed';
@@ -89,7 +90,7 @@ export function firestoreConfirmationStore({projectId,getAccessToken,fetcher=fet
         {update:{name:orderName,fields:{status:{stringValue:'confirmado'}}},updateMask:{fieldPaths:['status']},currentDocument:{updateTime:loaded.updateTime}},
         {update:{name:grantName,fields:encodeGrant(order,providerId)},currentDocument:{exists:false}}
       ]};
-      const response=await fetcher(`https://firestore.googleapis.com/v1/projects/${projectId}/databases/(default)/documents:commit`,{method:'POST',headers:h,body:JSON.stringify(body)});
+      const response=await fetcher(`https://firestore.googleapis.com/v1/projects/${projectId}/databases/(default)/documents:commit`,{method:'POST',headers:h,body:JSON.stringify(body),redirect:'error'});
       if(response.ok) return 'applied';
       // Corrida ou resposta perdida: só aceitar se o estado inteiro já corresponde.
       const reread=await loadOrder(order.orderId,h);

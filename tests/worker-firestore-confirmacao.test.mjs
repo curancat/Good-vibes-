@@ -9,6 +9,7 @@ const rights=planejarDireitos(saved,{resultado:'confirmado',uid:saved.uid,orderI
 function createMock() {
  let current=structuredClone(fields), grant=null, version='2025-01-01T00:00:00.000000Z', commits=0, fail=false, lostResponse=false;
  const fetcher=async (url,req)=>{
+  assert.equal(req.redirect,'error'); // Nunca seguir redirecionamentos com autorização de serviço.
   if(req.method==='GET' && url.includes('/store_orders/')) return Response.json({fields:current,updateTime:version});
   if(req.method==='GET' && url.includes('/store_grants/')) return grant?Response.json({fields:grant,updateTime:'2025-01-01T00:00:01.000000Z'}):new Response('',{status:404});
   if(req.method==='POST' && url.endsWith('/documents:commit')) {
