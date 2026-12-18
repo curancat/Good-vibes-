@@ -38,3 +38,19 @@ test('clientes comuns não podem gravar as coleções fictícias de trabalho',as
  await assertFails(setDoc(doc(db,'laboratorio_trabalho_contas',uid),{gold:999999}));
  await assertFails(setDoc(doc(db,'laboratorio_trabalho_recibos',op),{uid}));
 });
+test('resposta perdida após commit permite recuperar o mesmo recibo sem pagar duas vezes',async()=>{
+ await env.withSecurityRulesDisabled(async ctx=>{
+  const db=ctx.firestore();let lost=true;
+  const work=criarTrabalhoTransacaoLaboratorio({projectId,db,doc,runTransaction:async(db,fn)=>{const result=await runTransaction(db,fn);if(lost){lost=false;throw Error('resposta perdida');}return result;},autorizar:async()=>({uid}),now:()=>now,sortear:()=>0.99,jobs:window.GV_ECO.JOBS,effectCaps:window.GV_KITCHEN.EFFECT_CAPS});
+  await assert.rejects(work(args()),/resposta perdida/);
+  const recovered=await work(args());assert.equal(recovered.ganho,job.goldMax);
+ });
+ assert.equal((await read('laboratorio_trabalho_contas',uid)).gold,10+job.goldMax);
+});
+test('crédito e trabalho transacionais concorrentes preservam os dois valores',async()=>{
+ await env.withSecurityRulesDisabled(async ctx=>{
+  const db=ctx.firestore(),ref=doc(db,'laboratorio_trabalho_contas',uid);
+  await Promise.all([executar(db)(args()),runTransaction(db,async tx=>{const snap=await tx.get(ref);tx.update(ref,{gold:snap.data().gold+100});})]);
+ });
+ assert.equal((await read('laboratorio_trabalho_contas',uid)).gold,110+job.goldMax);
+});

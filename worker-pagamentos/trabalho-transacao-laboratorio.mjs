@@ -8,7 +8,7 @@ const UID=/^[A-Za-z0-9_-]{1,128}$/;
 const JOB=/^[a-z0-9_]{1,100}$/;
 const OP=/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 export function criarTrabalhoTransacaoLaboratorio({projectId,db,doc,runTransaction,autorizar,now,sortear,jobs,effectCaps}) {
- if(typeof projectId!=='string'||!PROJECT.test(projectId)||!db||typeof doc!=='function'||typeof runTransaction!=='function'||typeof autorizar!=='function'||typeof now!=='function'||typeof sortear!=='function')throw Error('Configuração inválida');
+ if(typeof projectId!=='string'||!PROJECT.test(projectId)||!db||db.app?.options?.projectId!==projectId||typeof doc!=='function'||typeof runTransaction!=='function'||typeof autorizar!=='function'||typeof now!=='function'||typeof sortear!=='function')throw Error('Configuração inválida');
  return async function trabalhar({token,uid,jobId,operacaoId}) {
   if(typeof uid!=='string'||!UID.test(uid)||typeof jobId!=='string'||!JOB.test(jobId)||typeof operacaoId!=='string'||!OP.test(operacaoId))throw Error('Solicitação inválida');
   const identity=await autorizar(token);
