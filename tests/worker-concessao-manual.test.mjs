@@ -13,7 +13,7 @@ function mock(){
   refs.set(referencia,pedido.orderId);grants.set(pedido.orderId,direitos);orders.set(pedido.orderId,{...current,status:'confirmado'});return 'aplicado';
  }};
 }
-const args=store=>({operador:'operador-ficticio',orderId,referencia:'pix-ficticio-123',autorizar:async value=>value==='operador-ficticio',store});
+const args=store=>({credencialOperador:'sessao-ficticia-privada',orderId,referencia:'pix-ficticio-123',autorizar:async value=>value==='sessao-ficticia-privada'?{uid:'operador-ficticio'}:null,store});
 test('somente confirmação autorizada permite concessão idempotente em armazenamento simulado',async()=>{
  const store=mock(),input=args(store);
  assert.equal(await concederManualExperimental(input),'aplicado');
@@ -38,4 +38,11 @@ test('revisão, falhas e resultados desconhecidos não são relatados como suces
  await assert.rejects(concederManualExperimental(args(store)));
  store.confirmarManualAtomico=async()=> 'outro';await assert.rejects(concederManualExperimental(args(store)));
  assert.equal(store.grants.size,0);
+});
+
+
+test('apenas UID verificado, nunca a credencial de sessão, segue para armazenamento',async()=>{
+ const store=mock(),original=store.confirmarManualAtomico;
+ store.confirmarManualAtomico=async data=>{assert.equal(data.operador,'operador-ficticio');assert.doesNotMatch(JSON.stringify(data),/sessao-ficticia-privada/);return original(data);};
+ assert.equal(await concederManualExperimental(args(store)),'aplicado');
 });

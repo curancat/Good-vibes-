@@ -2,7 +2,7 @@
 import {test,before,after,beforeEach} from 'node:test';
 import assert from 'node:assert/strict';
 import {initializeTestEnvironment,assertFails} from '@firebase/rules-unit-testing';
-import {doc,setDoc,getDoc} from 'firebase/firestore';
+import {doc,setDoc,getDoc,getDocs,collection} from 'firebase/firestore';
 import {firestoreConcessaoManual} from '../../worker-pagamentos/firestore-concessao-manual.mjs';
 import {concederManualExperimental} from '../../worker-pagamentos/concessao-manual-experimental.mjs';
 import {consultarDireitos} from '../../worker-pagamentos/consulta-direitos.mjs';
@@ -17,7 +17,7 @@ const fetcher=(url,opts)=>{
 };
 const config={projectId,fetcher,getAccessToken:async()=> 'owner'};
 const store=firestoreConcessaoManual(config);
-const args=id=>({operador:'operador-ficticio',orderId:id,referencia:'pix-ficticio-123',autorizar:async()=>true,store});
+const args=id=>({credencialOperador:'sessao-ficticia-privada',orderId:id,referencia:'pix-ficticio-123',autorizar:async()=>({uid:'operador-ficticio'}),store});
 let env;
 before(async()=>{env=await initializeTestEnvironment({projectId});});
 after(async()=>{if(env)await env.cleanup();});
@@ -35,6 +35,11 @@ test('concede atomicamente e recusa reuso da transferência em outro pedido',asy
  assert.equal((await store.getOrder(ids[1])).status,'reservado');
  assert.deepEqual((await consultarDireitos({...config,uid:'alice'})).aries,{tema:true,trilha:true});
  assert.deepEqual(Object.keys(await consultarDireitos({...config,uid:'bob'})),[]);
+ await env.withSecurityRulesDisabled(async ctx=>{
+  const docs=await getDocs(collection(ctx.firestore(),'manual_pix_references'));
+  assert.equal(docs.size,1);assert.equal(docs.docs[0].data().operador,'operador-ficticio');
+  assert.doesNotMatch(JSON.stringify(docs.docs[0].data()),/sessao-ficticia-privada/);
+ });
 });
 
 test('repetições concorrentes não duplicam concessão nem reutilizam referência',async()=>{
@@ -91,7 +96,7 @@ test('fluxo manual simulado: reserva autenticada, nenhuma concessão antes da ap
  const pedido=await reservarPedidoManualExperimental(request);
  assert.equal(pedido.uid,'alice');assert.equal(pedido.valorCentavos,1000);
  assert.deepEqual(Object.keys(await consultarDireitos({...config,uid:'alice'})),[]);
- const autorizacao={operador:'operador-ficticio',orderId:id,referencia:'pix-ficticio-456',autorizar:async()=>true,store};
+ const autorizacao={credencialOperador:'sessao-ficticia-privada',orderId:id,referencia:'pix-ficticio-456',autorizar:async()=>({uid:'operador-ficticio'}),store};
  await assert.rejects(concederManualExperimental({...autorizacao,autorizar:async()=>false}));
  assert.deepEqual(Object.keys(await consultarDireitos({...config,uid:'alice'})),[]);
  assert.equal(await concederManualExperimental(autorizacao),'aplicado');
