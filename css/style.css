@@ -2688,3 +2688,10 @@ html[data-zodiac] .app-header { border-radius: var(--z-panel); }
 .zodiac-preview { width: 100%; min-height: 38px; border: 0; border-top: 1px solid var(--border-color); background: var(--chip-bg); color: var(--text-color); cursor: pointer; font-size: 11px; }
 .zodiac-preview[aria-pressed="true"] { color: var(--sign-color); font-weight: 800; }
 .zodiac-choice-label:has(input:disabled) { opacity: .5; cursor: not-allowed; }
+
+/* Carrinho apenas de simulação; não sinaliza compra nem pagamento. */
+.zodiac-cart { margin: 1rem 0; padding: 0.9rem; border: 1px solid var(--border, #d7dce3); border-radius: 14px; }
+.zodiac-cart h4 { margin: 0 0 0.4rem; }
+.zodiac-cart ul { padding-left: 1.25rem; }
+.zodiac-cart li { margin: 0.55rem 0; }
+.zodiac-cart li button { margin-left: 0.5rem; }

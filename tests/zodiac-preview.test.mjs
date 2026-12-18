@@ -2,13 +2,14 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import vm from 'node:vm';
+import {quote} from '../worker-pagamentos/worker.mjs';
 const code=readFileSync(new URL('../js/zodiac.js',import.meta.url),'utf8');
 function setup({delayed=false}={}) {
  const elements=Object.create(null),timers=new Map();let timerId=0,observer,player,resolvePlay;
- const make=()=>({listeners:{},textContent:'',dataset:{},value:'tema',disabled:false,style:{setProperty(){},removeProperty(){}},addEventListener(name,fn){this.listeners[name]=fn;},querySelectorAll(){return [];},dispatch(name,event={}){return this.listeners[name]?.(event);}});
- for(const id of ['zodiac-track-credit','zodiac-grid','zodiac-status','zodiac-music','zodiac-reset','zodiac-product','zodiac-shop-summary','zodiac-shop-credits','app-zodiac'])elements[id]=make();
+ const make=()=>({listeners:{},children:[],textContent:'',dataset:{},value:'tema',disabled:false,style:{setProperty(){},removeProperty(){}},addEventListener(name,fn){this.listeners[name]=fn;},querySelectorAll(){return [];},setAttribute(){},append(...nodes){this.children.push(...nodes);},replaceChildren(...nodes){this.children=[...nodes];},dispatch(name,event={}){return this.listeners[name]?.(event);}});
+ for(const id of ['zodiac-track-credit','zodiac-grid','zodiac-status','zodiac-music','zodiac-reset','zodiac-product','zodiac-shop-summary','zodiac-shop-credits','zodiac-cart-add','zodiac-cart-clear','zodiac-cart-items','zodiac-cart-total','zodiac-cart-status','app-zodiac'])elements[id]=make();
  let classes=new Set(['active']);elements['app-zodiac'].classList={contains:c=>classes.has(c)};
- const document={documentElement:make(),baseURI:'https://example.test/',hidden:false,listeners:{},getElementById:id=>elements[id]||null,addEventListener(name,fn){this.listeners[name]=fn;}};
+ const document={documentElement:make(),baseURI:'https://example.test/',hidden:false,listeners:{},getElementById:id=>elements[id]||null,createElement:()=>make(),addEventListener(name,fn){this.listeners[name]=fn;}};
  const window={listeners:{},addEventListener(name,fn){this.listeners[name]=fn;}};
  class Audio {constructor(){player=this;this.listeners={};this.currentTime=0;this.paused=true;} addEventListener(name,fn){this.listeners[name]=fn;} play(){this.paused=false;return delayed?new Promise(r=>{resolvePlay=r;}):Promise.resolve();} pause(){this.paused=true;} removeAttribute(){this.src='';} load(){this.currentTime=0;}}
  class MutationObserver{constructor(cb){observer=cb;}observe(){}}
@@ -40,4 +41,28 @@ test('saída durante carregamento cancela e não inicia temporizador após play 
 test('fim natural da faixa e erro encerram corretamente',async()=>{
  const x=setup();x.select('aries');x.elements['zodiac-music'].dispatch('click');await flush();x.player.listeners.ended();assert.equal(x.player.paused,true);assert.equal(x.timers.size,0);
  x.elements['zodiac-music'].dispatch('click');await flush();x.player.listeners.error();assert.equal(x.player.paused,true);assert.match(x.elements['zodiac-status'].textContent,/Não foi possível/);
+});
+
+
+test('carrinho simulado soma preços de servidor, evita repetição e permite remover',()=>{
+ const x=setup(),e=x.elements;
+ const choose=id=>e['zodiac-grid'].dispatch('change',{target:{value:id,checked:true,matches:()=>true}});
+ e['zodiac-cart-add'].dispatch('click');assert.match(e['zodiac-cart-status'].textContent,/Escolha/);
+ choose('aries');e['zodiac-cart-add'].dispatch('click');
+ assert.equal(e['zodiac-cart-total'].textContent,`Total simulado: R$ ${(quote({produto:'tema',signos:['aries']}).valorCentavos/100).toFixed(2).replace('.',',')}`);
+ e['zodiac-cart-add'].dispatch('click');assert.match(e['zodiac-cart-status'].textContent,/já está/);assert.equal(e['zodiac-cart-items'].children.length,1);
+ e['zodiac-product'].value='tema_trilha';e['zodiac-product'].dispatch('change');choose('touro');e['zodiac-cart-add'].dispatch('click');
+ assert.equal(e['zodiac-cart-items'].children.length,2);assert.equal(e['zodiac-cart-total'].textContent,'Total simulado: R$ 7,00');
+ e['zodiac-cart-items'].children[0].children[1].dispatch('click');
+ assert.equal(e['zodiac-cart-items'].children.length,1);assert.equal(e['zodiac-cart-total'].textContent,'Total simulado: R$ 4,00');
+ e['zodiac-cart-clear'].dispatch('click');assert.equal(e['zodiac-cart-total'].textContent,'Total simulado: R$ 0,00');
+});
+test('pacote simulado exige de três a sete signos e custa o mesmo que a cotação',()=>{
+ const x=setup(),e=x.elements; e['zodiac-product'].value='pacote';e['zodiac-product'].dispatch('change');
+ const choose=id=>e['zodiac-grid'].dispatch('change',{target:{value:id,checked:true,matches:()=>true}});
+ choose('aries');choose('touro');e['zodiac-cart-add'].dispatch('click');assert.match(e['zodiac-cart-status'].textContent,/Escolha/);
+ choose('peixes');e['zodiac-cart-add'].dispatch('click');
+ const price=quote({produto:'pacote',signos:['aries','touro','peixes']}).valorCentavos;
+ assert.equal(e['zodiac-cart-total'].textContent,`Total simulado: R$ ${(price/100).toFixed(2).replace('.',',')}`);
+ assert.equal(e['zodiac-cart-items'].children.length,1);
 });

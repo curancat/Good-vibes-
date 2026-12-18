@@ -70,6 +70,15 @@ product.value = 'tema_trilha'; product.dispatchEvent(new window.Event('change'))
 assert.equal(window.document.querySelectorAll('#zodiac-grid input:checked').length, 1);
 assert.ok($('#zodiac-shop-summary').textContent.includes('R$ 4'));
 assert.equal($('#zodiac-buy-disabled').disabled, true);
+$('#zodiac-cart-add').click();
+assert.equal($('#zodiac-cart-items').children.length, 1);
+assert.equal($('#zodiac-cart-total').textContent, 'Total simulado: R$ 4,00');
+$('#zodiac-cart-add').click();
+assert.equal($('#zodiac-cart-items').children.length, 1);
+assert.match($('#zodiac-cart-status').textContent, /já está/);
+$('#zodiac-cart-items button').click();
+assert.equal($('#zodiac-cart-items').children.length, 0);
+assert.equal($('#zodiac-cart-total').textContent, 'Total simulado: R$ 0,00');
 assert.ok($('#zodiac-track-credit').textContent.includes('Cave 4 — HoliznaCC0'));
 assert.ok(html.includes('https://creativecommons.org/publicdomain/zero/1.0/'));
 assert.equal($('[data-zodiac-id="peixes"]').getAttribute('aria-pressed'), 'true');
