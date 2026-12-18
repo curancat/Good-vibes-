@@ -19,3 +19,9 @@ O Worker publicado não recebe pagamento. A montagem de laboratório aceita apen
 ## Limites dos testes atuais
 
 Os testes simulados e os testes no emulador não provam permissões IAM, configuração de serviços reais, pagamento Pix, notificações reais ou liberação persistente no app. Ainda não existe rota pública nem interface de compra ativa. Segredos de produção não são necessários agora.
+
+## Bloqueio de compatibilidade da consulta de sessão
+
+A composição de laboratório usa `accounts:lookup` com ID token e exige explicitamente `disabled: false` e `validSince` numérico em texto. Um [exemplo público de resposta real relatado no repositório FirebaseUI](https://github.com/firebase/firebaseui-web/issues/868) contém `validSince`, mas omite `disabled` para a conta mostrada. Isso é evidência de que a suposição atual pode bloquear contas legítimas; **não é prova suficiente de que omissão sempre signifique conta ativa**, nem estabelece o formato ou permissões de qualquer chamada administrativa. Atualmente o laboratório falha fechado (503) quando campos essenciais estão ausentes.
+
+Antes de ligar as rotas ou aceitar pagamentos, confirmar com a documentação e testes autorizados em um projeto separado: resposta para conta ativa nova e antiga, desativada, excluída e com sessões revogadas, incluindo campos omitidos e falhas de cota/rede. Comparar comportamento com Firebase Admin SDK `verifyIdToken(token, true)`, investigar se consulta administrativa autenticada é necessária e definir IAM mínimo. Registrar apenas formatos e resultados sanitizados, sem ID tokens, e-mails ou outros dados de conta. Não relaxar a verificação com base no exemplo acima; manter produção desligada até revisão e testes reais.
