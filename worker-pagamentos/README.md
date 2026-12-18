@@ -26,11 +26,11 @@ O workflow `.github/workflows/firestore-emulator.yml` executa regras e persistê
 
 ### Montagem experimental dos módulos
 
-`loja-experimental.mjs` compõe a verificação de token Firebase, OAuth de serviço, os adaptadores Firestore, checkout, webhook e consulta de direitos através de um `fetcher` obrigatoriamente injetado. O teste integrado usa apenas chaves geradas e respostas fictícias, incluindo falha de OAuth. **Não é um Worker publicável**; aceita somente projeto `demo-` e valores sintéticos `simulado-`, mas essa trava não assegura isolamento contra APIs reais, não valida credenciais ou usuários revogados e não tem proteção contra abuso nem CORS. Não inserir segredos reais nem expor rotas; revisão de IAM e validação de contratos reais permanecem obrigatórias.
+`loja-experimental.mjs` compõe a verificação de token Firebase, OAuth de serviço, os adaptadores Firestore, checkout, webhook e consulta de direitos através de um `fetcher` obrigatoriamente injetado. O teste integrado usa apenas chaves geradas e respostas fictícias, incluindo falha de OAuth. **Não é um Worker publicável**; aceita somente projeto `demo-` e valores sintéticos `simulado-`, mas essa trava não assegura isolamento contra APIs reais, consulta de sessão é simulada e não validada com contas reais; não tem proteção contra abuso nem CORS. Não inserir segredos reais nem expor rotas; revisão de IAM e validação de contratos reais permanecem obrigatórias.
 
 ### Rotas experimentais isoladas
 
-`rotas-experimentais.mjs` oferece um roteador de teste com funções injetadas para autenticar, iniciar checkout, consultar direitos e processar webhook. Ele **não está importado pelo Worker publicado**, não é um endpoint implantável e não deve receber credenciais reais ou ser exposto à internet. Os testes cobrem validação de entrada, identidade verificada, limite do corpo e fluxo integrado com serviços falsos. Permanecem pendentes os controles contra abuso, revogação de sessão, ligação segura às credenciais, validação dos formatos reais e testes reais de Pix e reembolso.
+`rotas-experimentais.mjs` oferece um roteador de teste com funções injetadas para autenticar, iniciar checkout, consultar direitos e processar webhook. Ele **não está importado pelo Worker publicado**, não é um endpoint implantável e não deve receber credenciais reais ou ser exposto à internet. Os testes cobrem validação de entrada, identidade verificada, limite do corpo e fluxo integrado com serviços falsos. Permanecem pendentes os controles contra abuso, validação real de revogação de sessão, ligação segura às credenciais, validação dos formatos reais e testes reais de Pix e reembolso.
 
 ## Antes de aceitar dinheiro
 
@@ -74,3 +74,7 @@ O teste de checkout exercita repetição com a mesma chave após falha de víncu
 ### Apresentação de direitos em laboratório
 
 `js/loja-direitos-experimental.mjs` mantém estado apenas em memória, limpa direitos ao trocar/sair de conta e descarta respostas de consultas antigas. Ele produz texto para cenários de carregamento, erro, ausência e direitos retornados; não está ligado à interface nem aplica temas. A prévia não é usada como comprovação de compra. A autorização de compras reais e o backend seguro continuam pendentes.
+
+### Verificação experimental de sessão
+
+`firebase-sessao.mjs` verifica assinatura e consulta estado da conta por `accounts:lookup` em testes falsos; rejeita conta desativada, sessão anterior a `validSince` e respostas incompletas. A montagem de laboratório usa essa verificação, mas nenhum serviço real foi consultado. A presença e a forma dos campos, a política de IAM/chave, a distinção entre falha temporária e sessão inválida e a compatibilidade com Firebase real continuam pendentes. Nunca registrar ID tokens, dados de conta ou respostas nos logs.

@@ -1,0 +1,25 @@
+/** Verificação EXPERIMENTAL da sessão Firebase; não ligada ao Worker publicado.
+ * A API key identifica o projeto; não é um token de serviço. O ID token deve
+ * ser enviado apenas no corpo HTTPS, nunca em URL, logs, navegador de terceiros
+ * ou repositório. A chamada remota e os campos ainda exigem validação real.
+ */
+import {verifyFirebaseIdToken} from './firebase-auth.mjs';
+
+export async function verificarSessaoFirebase({idToken,projectId,apiKey,fetcher=fetch,now}) {
+ if(typeof apiKey!=='string' || !/^[A-Za-z0-9_-]{1,128}$/.test(apiKey) || typeof fetcher!=='function') throw new Error('Configuração inválida');
+ // Só consulta a conta depois de conferir assinatura, projeto e validade.
+ const identity=await verifyFirebaseIdToken(idToken,projectId,{fetcher,...(now===undefined?{}:{now})});
+ const response=await fetcher(`https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=${apiKey}`,{
+  method:'POST',headers:{'content-type':'application/json',accept:'application/json'},
+  body:JSON.stringify({idToken}),redirect:'error'
+ });
+ if(!response.ok) throw new Error('Verificação de sessão indisponível');
+ const body=await response.json();
+ if(!Array.isArray(body?.users) || body.users.length!==1) throw new Error('Sessão inválida');
+ const account=body.users[0];
+ // Ausência dos campos críticos bloqueia, sem supor uma conta ativa.
+ if(!account || account.localId!==identity.uid || account.disabled!==false || typeof account.validSince!=='string' || !/^\d{1,15}$/.test(account.validSince)) throw new Error('Sessão inválida');
+ const validSince=Number(account.validSince);
+ if(!Number.isSafeInteger(validSince) || identity.authTime<validSince) throw new Error('Sessão revogada');
+ return identity;
+}
