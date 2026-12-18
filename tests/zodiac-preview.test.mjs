@@ -3,11 +3,12 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import vm from 'node:vm';
 import {quote} from '../worker-pagamentos/worker.mjs';
+import {cotarEconomiaPreparacao} from '../worker-pagamentos/catalogo-economia-preparacao.mjs';
 const code=readFileSync(new URL('../js/zodiac.js',import.meta.url),'utf8');
 function setup({delayed=false}={}) {
  const elements=Object.create(null),timers=new Map();let timerId=0,observer,player,resolvePlay;
  const make=()=>({listeners:{},children:[],textContent:'',dataset:{},value:'tema',disabled:false,style:{setProperty(){},removeProperty(){}},addEventListener(name,fn){this.listeners[name]=fn;},querySelectorAll(){return [];},setAttribute(){},append(...nodes){this.children.push(...nodes);},replaceChildren(...nodes){this.children=[...nodes];},dispatch(name,event={}){return this.listeners[name]?.(event);}});
- for(const id of ['zodiac-track-credit','zodiac-grid','zodiac-status','zodiac-music','zodiac-reset','zodiac-product','zodiac-shop-summary','zodiac-shop-credits','zodiac-cart-add','zodiac-cart-clear','zodiac-cart-items','zodiac-cart-total','zodiac-cart-status','app-zodiac'])elements[id]=make();
+ for(const id of ['zodiac-track-credit','zodiac-grid','zodiac-status','zodiac-music','zodiac-reset','zodiac-product','zodiac-shop-summary','zodiac-shop-credits','zodiac-cart-add','zodiac-cart-gold','zodiac-gold-quantity','zodiac-cart-clear','zodiac-cart-items','zodiac-cart-total','zodiac-cart-status','app-zodiac'])elements[id]=make();
  let classes=new Set(['active']);elements['app-zodiac'].classList={contains:c=>classes.has(c)};
  const document={documentElement:make(),baseURI:'https://example.test/',hidden:false,listeners:{},getElementById:id=>elements[id]||null,createElement:()=>make(),addEventListener(name,fn){this.listeners[name]=fn;}};
  const window={listeners:{},addEventListener(name,fn){this.listeners[name]=fn;}};
@@ -65,4 +66,18 @@ test('pacote simulado exige de três a sete signos e custa o mesmo que a cotaç�
  const price=quote({produto:'pacote',signos:['aries','touro','peixes']}).valorCentavos;
  assert.equal(e['zodiac-cart-total'].textContent,`Total simulado: R$ ${(price/100).toFixed(2).replace('.',',')}`);
  assert.equal(e['zodiac-cart-items'].children.length,1);
+});
+
+
+test('simulação de gold e tema soma frações e acompanha cotação de referência',()=>{
+ const x=setup(),e=x.elements;
+ e['zodiac-gold-quantity'].value='';e['zodiac-cart-gold'].dispatch('click');assert.match(e['zodiac-cart-status'].textContent,/quantidade inteira/);
+ for(const invalid of ['0','1.5','1000001','-1']) {e['zodiac-gold-quantity'].value=invalid;e['zodiac-cart-gold'].dispatch('click');assert.equal(e['zodiac-cart-items'].children.length,0);}
+ e['zodiac-gold-quantity'].value='101';e['zodiac-cart-gold'].dispatch('click');
+ assert.equal(e['zodiac-cart-items'].children.length,1);assert.equal(e['zodiac-cart-total'].textContent,'Total simulado: R$ 0,11');
+ e['zodiac-grid'].dispatch('change',{target:{value:'aries',checked:true,matches:()=>true}});e['zodiac-cart-add'].dispatch('click');
+ const cents=cotarEconomiaPreparacao([{produto:'gold',quantidade:101},{produto:'tema',signos:['aries']}]).valorCentavos;
+ assert.equal(e['zodiac-cart-total'].textContent,`Total simulado: R$ ${(cents/100).toFixed(2).replace('.',',')}`);
+ e['zodiac-gold-quantity'].value='1000';e['zodiac-cart-gold'].dispatch('click');
+ assert.equal(e['zodiac-cart-items'].children.length,2);assert.equal(e['zodiac-cart-total'].textContent,'Total simulado: R$ 4,00');
 });

@@ -57,6 +57,8 @@
     // Apenas memória da página. Não registra pedido nem consulta pagamentos.
     const cart = [];
     const cartAdd = document.getElementById('zodiac-cart-add');
+    const cartGold = document.getElementById('zodiac-cart-gold');
+    const goldQuantity = document.getElementById('zodiac-gold-quantity');
     const cartClear = document.getElementById('zodiac-cart-clear');
     const cartItems = document.getElementById('zodiac-cart-items');
     const cartTotal = document.getElementById('zodiac-cart-total');
@@ -70,7 +72,7 @@
         cart.forEach((item, index) => {
             const li = document.createElement('li');
             const desc = document.createElement('span');
-            desc.textContent = `${productNames[item.product]}: ${item.signs.map(id => signs.find(sign => sign.id === id).name).join(', ')} — ${reais(item.price)}`;
+            desc.textContent = item.product === 'gold' ? `${item.quantity.toLocaleString('pt-BR')} gold` : `${productNames[item.product]}: ${item.signs.map(id => signs.find(sign => sign.id === id).name).join(', ')} — ${reais(item.price)}`;
             const remove = document.createElement('button');
             remove.type = 'button'; remove.className = 'secondary-btn'; remove.textContent = 'Remover';
             remove.setAttribute('aria-label', `Remover ${desc.textContent} do carrinho`);
@@ -80,7 +82,9 @@
             });
             li.append(desc, remove); cartItems.append(li);
         });
-        cartTotal.textContent = `Total simulado: ${reais(cart.reduce((sum, item) => sum + item.price, 0))}`;
+        // Unidade inteira interna: décimo de centavo. Arredondar só no total.
+        const tenths = cart.reduce((sum, item) => sum + (item.product === 'gold' ? item.quantity : item.price * 10), 0);
+        cartTotal.textContent = `Total simulado: ${reais(Math.ceil(tenths / 10))}`;
     }
     cartAdd?.addEventListener('click', () => {
         if (!product || !cartStatus) return;
@@ -90,11 +94,23 @@
         if (!validProduct || !validCount || chosenIds.some(id => !signs.some(sign => sign.id === id))) {
             cartStatus.textContent = 'Escolha a quantidade de signos indicada antes de adicionar.'; return;
         }
-        if (cart.some(item => item.signs.some(id => chosenIds.includes(id)))) {
+        if (cart.some(item => item.signs?.some(id => chosenIds.includes(id)))) {
             cartStatus.textContent = 'Um desses signos já está no carrinho. Remova o item anterior para alterá-lo.'; return;
         }
         cart.push({product:choice, signs:[...chosenIds], price:priceCents[choice]});
         renderCart(); cartStatus.textContent = 'Item adicionado à simulação. Nenhuma compra foi realizada.';
+    });
+    cartGold?.addEventListener('click', () => {
+        if (!goldQuantity || !cartStatus) return;
+        const raw = goldQuantity.value;
+        const quantity = Number(raw);
+        if (!/^[0-9]+$/.test(raw) || !Number.isSafeInteger(quantity) || quantity < 1 || quantity > 1000000) {
+            cartStatus.textContent = 'Informe uma quantidade inteira de 1 a 1.000.000 gold.'; return;
+        }
+        const previous = cart.findIndex(item => item.product === 'gold');
+        const item = {product:'gold', quantity};
+        if (previous < 0) cart.push(item); else cart[previous] = item;
+        renderCart(); cartStatus.textContent = 'Gold adicionado à simulação. Nenhuma compra foi realizada.';
     });
     cartClear?.addEventListener('click', () => {
         cart.length = 0; renderCart();
