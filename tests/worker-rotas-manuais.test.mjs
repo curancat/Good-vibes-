@@ -29,3 +29,14 @@ test('falha do serviço não revela credenciais ou mensagens internas',async()=>
  const response=await handle(new Request('https://backend.test/manual-test/rights',{method:'POST',headers:{origin,authorization:'Bearer sessao','content-type':'application/json'},body:'{}'}));
  assert.equal(response.status,503);assert.doesNotMatch(await response.text(),/segredo|sessao/);
 });
+
+
+test('preflight e resposta aceitam apenas origem e cabeçalhos estritos, sem cookies',async()=>{
+ const x=setup();
+ const preflight=headers=>new Request('https://backend.test/manual-test/orders',{method:'OPTIONS',headers:{origin,'access-control-request-method':'POST','access-control-request-headers':'authorization, content-type',...headers}});
+ const response=await x.handle(preflight({}));assert.equal(response.status,204);
+ assert.equal(response.headers.get('access-control-allow-origin'),origin);assert.equal(response.headers.get('access-control-allow-credentials'),null);assert.equal(response.headers.get('vary'),'Origin');
+ assert.equal((await x.handle(preflight({'access-control-request-headers':'authorization, x-imprevisto'}))).status,403);
+ assert.equal((await x.handle(preflight({origin:'https://outro.test'}))).headers.get('access-control-allow-origin'),null);
+ const actual=await x.handle(x.req('/manual-test/rights',{}));assert.equal(actual.headers.get('access-control-allow-origin'),origin);
+});
