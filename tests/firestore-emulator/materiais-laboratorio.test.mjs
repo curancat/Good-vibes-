@@ -108,3 +108,17 @@ test('direito previamente existente impede toda a transação e protege conta',a
 test('cliente não cria nem altera direitos do laboratório',async()=>{
  const db=env.authenticatedContext('alice').firestore();await assertFails(setDoc(doc(db,'laboratorio_materiais_direitos',ids[0]),{uid:'alice',direitos:[{signo:'aries',tema:true,trilha:true}]}));
 });
+
+test('pedido alterado antes do commit, mesmo com total igual, não entrega plano antigo',async()=>{
+ let raced=false;
+ const changed={...order(ids[0]),itens:[{produto:'gold',quantidade:92},{produto:'material',materialId:'madeira_ficticia',quantidade:11},{produto:'material',materialId:'lingote_fictício',quantidade:1}]};
+ const entregar=criarEntregaMateriaisLaboratorio({...config,fetcher:async(url,opts)=>{
+  if(url.endsWith('/documents:commit')&&!raced){raced=true;await env.withSecurityRulesDisabled(ctx=>setDoc(doc(ctx.firestore(),'laboratorio_materiais_pedidos',ids[0]),changed));}
+  return fetcher(url,opts);
+ }});
+ await assert.rejects(entregar(args()));
+ const before=await get('laboratorio_materiais_contas','alice');assert.equal(before.gold,50);assert.equal(before.inv.madeira_ficticia,2);
+ assert.equal((await get('laboratorio_materiais_pedidos',ids[0])).status,'reservado');assert.equal(await get('laboratorio_materiais_recibos',ids[0]),undefined);
+ assert.equal(await entregar(args()),'aplicado');
+ const after=await get('laboratorio_materiais_contas','alice');assert.equal(after.gold,142);assert.equal(after.inv.madeira_ficticia,13);
+});
