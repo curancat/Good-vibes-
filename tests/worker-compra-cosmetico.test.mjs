@@ -33,3 +33,11 @@ test('catálogo é copiado e rejeita colisões e preços inválidos',()=>{
  items[0].price=1;assert.equal(p({estado:{gold:100,cosmetics:[]},id:'abc',agora:now,congelado:false}).gold,50);
  assert.throws(()=>criarPlanejadorCosmeticoLaboratorio({cosmeticos:items,molduras:items,limiteDesconto:0.3}));
 });
+
+test('todos os cosméticos preservam preços atuais para vários descontos válidos',()=>{
+ for(const c of eco.COSMETICS)for(const discount of [0,0.1,0.2,0.3]){
+  const buffs=discount?[{effectId:'shop_discount',value:discount,expiresAt:now+1}]:[];
+  const r=plan({estado:{gold:100000,cosmetics:[],buffs},id:c.id,agora:now,congelado:false});
+  assert.equal(r.gold,100000-Math.max(1,Math.floor(c.price*(1-Math.min(0.5,Math.min(cap,discount))))),c.id);
+ }
+});

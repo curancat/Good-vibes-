@@ -55,3 +55,19 @@ test('cliente não pode escrever estados, recibos nem extrato de laboratório',a
  const db=env.authenticatedContext('alice').firestore();
  for(const c of ['laboratorio_cosmetico_estados','laboratorio_cosmetico_operacoes','laboratorio_cosmetico_extrato'])await assertFails(setDoc(doc(db,c,'alice'),{gold:999999}));
 });
+
+test('desconto de comida ativo é aplicado e vencido não interfere',async()=>{
+ await env.withSecurityRulesDisabled(ctx=>updateDoc(doc(ctx.firestore(),'laboratorio_cosmetico_estados','alice'),{buffs:[
+  {effectId:'shop_discount',value:0.2,expiresAt:now+1},
+  {effectId:'shop_discount',value:0.3,expiresAt:now}
+ ]}));
+ const buy=criarCompraCosmeticoLaboratorio(config);await buy(args());
+ assert.equal((await get('laboratorio_cosmetico_estados','alice')).gold,1000-Math.floor(items[0].price*0.8));
+});
+test('requisições concorrentes do mesmo item não cobram duas vezes',async()=>{
+ const buy=criarCompraCosmeticoLaboratorio(config);
+ const results=await Promise.allSettled([buy(args(ids[0])),buy(args(ids[1]))]);
+ assert.equal(results.filter(x=>x.status==='fulfilled').length,1);
+ const state=await get('laboratorio_cosmetico_estados','alice');
+ assert.equal(state.gold,1000-items[0].price);assert.deepEqual(state.cosmetics,[items[0].id]);
+});
