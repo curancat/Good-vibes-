@@ -56,3 +56,28 @@ test('referências diferentes para mesmo pedido só permitem uma entrega',async(
 test('clientes não escrevem coleções de laboratório',async()=>{
  const db=env.authenticatedContext('alice').firestore();for(const col of ['laboratorio_materiais_pedidos','laboratorio_materiais_contas','laboratorio_materiais_recibos','laboratorio_materiais_referencias'])await assertFails(setDoc(doc(db,col,'alice'),{gold:999999}));
 });
+test('itens não aprovados, temas e quantidades inválidas não são entregues',async()=>{
+ const entregar=criarEntregaMateriaisLaboratorio(config);
+ for(const itens of [
+  [{produto:'material',materialId:'arma_presilha',quantidade:1}],
+  [{produto:'material',materialId:'madeira_ficticia',quantidade:0}],
+  [{produto:'tema',signos:['aries']},{produto:'material',materialId:'madeira_ficticia',quantidade:10}]
+ ]){
+  await env.withSecurityRulesDisabled(ctx=>updateDoc(doc(ctx.firestore(),'laboratorio_materiais_pedidos',ids[0]),{itens}));
+  await assert.rejects(entregar(args()));
+ }
+ assert.equal((await get('laboratorio_materiais_contas','alice')).inv.madeira_ficticia,2);
+ assert.equal(await get('laboratorio_materiais_recibos',ids[0]),undefined);
+});
+test('inventário alterado antes do commit não é sobrescrito por estado antigo',async()=>{
+ let raced=false;
+ const entregar=criarEntregaMateriaisLaboratorio({...config,fetcher:async(url,opts)=>{
+  if(url.endsWith('/documents:commit')&&!raced){raced=true;await env.withSecurityRulesDisabled(ctx=>updateDoc(doc(ctx.firestore(),'laboratorio_materiais_contas','alice'),{inv:{madeira_ficticia:99,outro_item:4}}));}
+  return fetcher(url,opts);
+ }});
+ await assert.rejects(entregar(args()));
+ assert.equal((await get('laboratorio_materiais_contas','alice')).inv.madeira_ficticia,99);
+ assert.equal((await get('laboratorio_materiais_pedidos',ids[0])).status,'reservado');
+ assert.equal(await entregar(args()),'aplicado');
+ assert.equal((await get('laboratorio_materiais_contas','alice')).inv.madeira_ficticia,109);
+});
