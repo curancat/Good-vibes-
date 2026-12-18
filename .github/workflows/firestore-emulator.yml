@@ -4,11 +4,15 @@ on:
   push:
     paths:
       - 'firestore.rules'
+      - 'worker-pagamentos/**'
+      - 'js/loja-*-experimental.mjs'
       - 'tests/firestore-emulator/**'
       - '.github/workflows/firestore-emulator.yml'
   pull_request:
     paths:
       - 'firestore.rules'
+      - 'worker-pagamentos/**'
+      - 'js/loja-*-experimental.mjs'
       - 'tests/firestore-emulator/**'
       - '.github/workflows/firestore-emulator.yml'
 permissions:
