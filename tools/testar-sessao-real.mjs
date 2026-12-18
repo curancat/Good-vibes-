@@ -56,9 +56,19 @@ async function main() {
   console.log('Teste local do verificador experimental: projeto fanfic-283fd.');
   console.log('Use somente conta fictícia; os dados vão apenas aos endpoints do Firebase.');
   async function privateQuestion(label) {
-   process.stdout.write(label+' (não aparece ao digitar): ');
+   process.stdout.write(label+' (aparecem asteriscos): ');
+   let shown=0;
+   function indicate(char,key={}) {
+    if(key.name==='backspace' && shown>0) {process.stdout.write('\b \b');shown--;return;}
+    if(typeof char==='string' && char && !key.ctrl && !key.meta && !['return','enter','escape','tab'].includes(key.name)) {
+     process.stdout.write('*');shown++;
+    }
+   }
+   process.stdin.on('keypress',indicate);
    muted=true;
-   try {return await rl.question('');} finally {muted=false;process.stdout.write('\n');}
+   try {return await rl.question('');} finally {
+    process.stdin.off('keypress',indicate);muted=false;process.stdout.write('\n');
+   }
   }
   const apiKey=(await privateQuestion('Chave de API da Web')).trim();
   const email=(await privateQuestion('E-mail da conta fictícia')).trim();
