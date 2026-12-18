@@ -8,6 +8,10 @@ import {consultarOrder} from '../worker-pagamentos/confirmacao.mjs';
 const ORDER=/^ORD[A-Za-z0-9_-]{1,125}$/;
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const statuses=new Set(['created','action_required','processing','processed','canceled','expired','failed','refunded','charged_back']);
+const details=new Set(['accredited','waiting_payment','waiting_transfer','partially_paid','refunded','partially_refunded','charged_back','rejected','pending']);
+function known(value,allowed){return value===undefined?'ausente':allowed.has(value)?value:'outro';}
+function amount(value){return value===undefined?'ausente':typeof value==='string' && /^(?:3|3\.0|3\.00)$/.test(value)?'confere':'nao_confere_ou_formato_diferente';}
+function list(value){return value===undefined?'ausente':Array.isArray(value)?value.length===0?'vazia':value.length===1?'um':'mais_de_um':'formato_invalido';}
 function fieldType(value) {return value===undefined?'ausente':typeof value==='string'?'texto':typeof value==='number'?'numero':'outro';}
 
 /** Nunca retorna a resposta bruta, token, UID, referência, Order ID ou checkout. */
@@ -29,9 +33,19 @@ export async function consultarOrderTeste({token,statePath,fetcher=fetch}) {
   };
   const order=await consultarOrder({providerId:created.providerOrderId,accessToken:token},restricted);
   const live=order.live_mode===true?'true':order.live_mode===false?'false':order.live_mode===undefined?'ausente':'tipo inesperado';
+  const payments=order.transactions?.payments;
+  const payment=Array.isArray(payments)&&payments.length===1 ? payments[0] : undefined;
   return {
    resultado:'consulta_concluida',
    status:statuses.has(order.status)?order.status:'outro_ou_ausente',
+   detalhe_order:known(order.status_detail,details),
+   total_pago:amount(order.total_paid_amount),
+   pagamentos:list(payments),
+   estado_pagamento:known(payment?.status,statuses),
+   detalhe_pagamento:known(payment?.status_detail,details),
+   valor_pago:amount(payment?.paid_amount),
+   reembolsos:list(order.transactions?.refunds),
+   contestacoes:list(order.transactions?.chargebacks),
    live_mode:live,
    application_id:fieldType(order.integration_data?.application_id),
    referencia:order.external_reference===initial.orderId?'confere':'nao_confere_ou_ausente',
