@@ -70,3 +70,7 @@ O teste de checkout exercita repetição com a mesma chave após falha de víncu
 ### Cliente do app em laboratório
 
 `js/loja-cliente-experimental.mjs` é um cliente isolado com transporte injetado; não está importado pelo app, não liga o botão e não configura endpoint. Os testes cobrem seleção, consulta de direitos, validação do endereço e troca de sessão durante uma resposta simulada. A interface futura precisa limpar direitos ao sair/trocar de conta, tratar reembolsos, evitar conceder por retorno do checkout e persistir a chave idempotente para retentativas. Nenhum cliente é fonte de autoridade para preço ou pagamento.
+
+### Apresentação de direitos em laboratório
+
+`js/loja-direitos-experimental.mjs` mantém estado apenas em memória, limpa direitos ao trocar/sair de conta e descarta respostas de consultas antigas. Ele produz texto para cenários de carregamento, erro, ausência e direitos retornados; não está ligado à interface nem aplica temas. A prévia não é usada como comprovação de compra. A autorização de compras reais e o backend seguro continuam pendentes.
