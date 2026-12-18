@@ -105,3 +105,30 @@ test('fluxo manual simulado: reserva autenticada, nenhuma concessão antes da ap
  for(const sign of ['aries','touro','peixes']) assert.deepEqual(rights[sign],{tema:true,trilha:true});
  assert.deepEqual(Object.keys(await consultarDireitos({...config,uid:'bob'})),[]);
 });
+
+test('composição Firebase simulada e Firestore emulado: sessão verificada e operador separado',async()=>{
+ const {criarServicoManualExperimental}=await import('../../worker-pagamentos/servico-manual-experimental.mjs');
+ const now=1700000000, apiKey='chave-ficticia',id='40d092db-33bd-4cd9-92f8-9da1b9b10f7d';
+ const keys=await crypto.subtle.generateKey({name:'RSASSA-PKCS1-v1_5',modulusLength:2048,publicExponent:new Uint8Array([1,0,1]),hash:'SHA-256'},true,['sign','verify']);
+ const jwk={...await crypto.subtle.exportKey('jwk',keys.publicKey),kid:'chave-ficticia',alg:'RS256'};
+ const enc=x=>Buffer.from(JSON.stringify(x)).toString('base64url');
+ async function sign(sub){
+  const msg=`${enc({alg:'RS256',kid:jwk.kid})}.${enc({aud:projectId,iss:`https://securetoken.google.com/${projectId}`,sub,iat:now-1,exp:now+600,auth_time:now-100})}`;
+  return `${msg}.${Buffer.from(await crypto.subtle.sign('RSASSA-PKCS1-v1_5',keys.privateKey,new TextEncoder().encode(msg))).toString('base64url')}`;
+ }
+ const authFetch=async(url,opts)=>{
+  if(url.startsWith('https://www.googleapis.com/service_accounts/'))return Response.json({keys:[jwk]});
+  if(url===`https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=${apiKey}`){
+   const sub=JSON.parse(Buffer.from(JSON.parse(opts.body).idToken.split('.')[1],'base64url')).sub;
+   return Response.json({users:[{localId:sub,disabled:false,validSince:String(now-100)}]});
+  }
+  throw Error('Rede externa proibida');
+ };
+ const service=criarServicoManualExperimental({projectId,apiKey,uidOperador:'operador-ficticio',now,fetcher:authFetch,storePedido:firestorePedidoManual(config),storeConcessao:firestoreConcessaoManual(config)});
+ const buyer=await sign('alice'),operator=await sign('operador-ficticio');
+ assert.equal((await service.reservar({token:buyer,orderId:id,selection:{produto:'tema_trilha',signos:['touro']}})).uid,'alice');
+ await assert.rejects(service.conceder({token:buyer,orderId:id,referencia:'pix-ficticio-789'}));
+ assert.deepEqual(Object.keys(await consultarDireitos({...config,uid:'alice'})),[]);
+ assert.equal(await service.conceder({token:operator,orderId:id,referencia:'pix-ficticio-789'}),'aplicado');
+ assert.deepEqual((await consultarDireitos({...config,uid:'alice'})).touro,{tema:true,trilha:true});
+});

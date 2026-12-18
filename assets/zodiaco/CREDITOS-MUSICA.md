@@ -23,7 +23,7 @@ Músicas de **HoliznaCC0**, baixadas pelo usuário do Free Music Archive e recod
 
 ## Conferência de direitos antes de comercializar
 
-As páginas dos dois álbuns no Free Music Archive declaram CC0 1.0 e indicam que a licença de cada faixa deve ser conferida individualmente. Em 14/11/2026, o usuário informou que as páginas individuais das 12 faixas listadas abaixo exibem CC0 1.0 Universal. As observações foram relatadas pelo usuário, não verificadas diretamente pelo agente; o texto informado está registrado na conversa. Essa conferência não comprova independentemente a cadeia de direitos de eventuais samples de terceiros nem a correspondência técnica dos arquivos locais com as gravações originais.
+As páginas dos dois álbuns no Free Music Archive declaram CC0 1.0 e indicam que a licença de cada faixa deve ser conferida individualmente. O usuário informou que as páginas individuais das 12 faixas listadas abaixo exibem CC0 1.0 Universal. As observações foram relatadas pelo usuário, não verificadas diretamente pelo agente; o texto informado está registrado na conversa. Essa conferência não comprova independentemente a cadeia de direitos de eventuais samples de terceiros nem a correspondência técnica dos arquivos locais com as gravações originais.
 
 Outra referência: [Gamer Music na página do artista no Bandcamp](https://holiznacc0.bandcamp.com/album/gamer-music) lista várias das faixas e a biografia do artista menciona CC0, mas a página do álbum também mostra “some rights reserved”. Não é suficiente, isoladamente, para resolver a licença específica de cada gravação. Em caso de dúvida sobre direitos ou samples de terceiros, pedir esclarecimento ao titular.
 
