@@ -17,12 +17,13 @@ function decodeOrder(doc,id,planear){
   const tipo=str(fields.produto);
   if(tipo==='gold'&&Object.keys(fields).sort().join(',')==='produto,quantidade')return {produto:tipo,quantidade:integer(fields.quantidade)};
   if(tipo==='material'&&Object.keys(fields).sort().join(',')==='materialId,produto,quantidade')return {produto:tipo,materialId:str(fields.materialId),quantidade:integer(fields.quantidade)};
+  if(['tema','tema_trilha','pacote'].includes(tipo)&&Object.keys(fields).sort().join(',')==='produto,signos'&&Array.isArray(fields.signos?.arrayValue?.values))return {produto:tipo,signos:fields.signos.arrayValue.values.map(str)};
   throw Error('Item indisponível');
  });
  const pedido={orderId:str(f.orderId),uid:str(f.uid),status:str(f.status),catalogo:str(f.catalogo),moeda:str(f.moeda),valorCentavos:integer(f.valorCentavos),itens};
  if(pedido.orderId!==id||!['reservado','confirmado'].includes(pedido.status))throw Error('Pedido indisponível');
  const normalized={...pedido,status:'reservado'},plan=planear(normalized);
- if(!plan.materiais.length||plan.temas.length)throw Error('Pedido indisponível');
+ if(!plan.materiais.length)throw Error('Pedido indisponível');
  return {pedido,normalized,plan,version:doc.updateTime};
 }
 export function criarEntregaMateriaisLaboratorio({projectId,getAccessToken,fetcher,autorizar,catalogo,materiais,goldPorCentavo}){
@@ -32,9 +33,15 @@ export function criarEntregaMateriaisLaboratorio({projectId,getAccessToken,fetch
  async function read(col,id,h){const r=await fetcher(`${base}/${col}/${id}`,{method:'GET',headers:h,redirect:'error'});if(r.status===404)return null;if(!r.ok)throw Error('Leitura indisponível');return r.json();}
  async function digest(value){const bytes=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(value));return Array.from(new Uint8Array(bytes),n=>n.toString(16).padStart(2,'0')).join('');}
  async function completed(loaded,refHash,h){
-  const [receipt,reference]=await Promise.all([read('laboratorio_materiais_recibos',loaded.plan.orderId,h),read('laboratorio_materiais_referencias',refHash,h)]);
+  const [receipt,reference,grant]=await Promise.all([read('laboratorio_materiais_recibos',loaded.plan.orderId,h),read('laboratorio_materiais_referencias',refHash,h),loaded.plan.temas.length?read('laboratorio_materiais_direitos',loaded.plan.orderId,h):Promise.resolve(null)]);
   const r=receipt?.fields,f=reference?.fields,planHash=await digest(JSON.stringify(loaded.normalized));
   if(!r||!f||typeof r.at?.timestampValue!=='string'||str(r.orderId)!==loaded.plan.orderId||str(r.uid)!==loaded.plan.uid||str(r.planoHash)!==planHash||str(r.referenciaHash)!==refHash||!UID.test(str(r.operador))||str(f.orderId)!==loaded.plan.orderId||str(f.uid)!==loaded.plan.uid)throw Error('Registro inconsistente');
+  if(loaded.plan.temas.length){
+   const g=grant?.fields,values=g?.direitos?.arrayValue?.values;
+   if(!g||str(g.uid)!==loaded.plan.uid||str(g.orderId)!==loaded.plan.orderId||str(g.planoHash)!==planHash||!Array.isArray(values))throw Error('Direitos inconsistentes');
+   const direitos=values.map(v=>{const d=v?.mapValue?.fields;if(!d||Object.keys(d).sort().join(',')!=='signo,tema,trilha'||typeof d.tema?.booleanValue!=='boolean'||typeof d.trilha?.booleanValue!=='boolean')throw Error('Direitos inconsistentes');return {signo:str(d.signo),tema:d.tema.booleanValue,trilha:d.trilha.booleanValue};});
+   if(JSON.stringify(direitos)!==JSON.stringify(loaded.plan.temas))throw Error('Direitos inconsistentes');
+  }
   return 'ja_aplicado';
  }
  return async function entregar({credencialOperador,orderId,referencia}){
@@ -62,6 +69,7 @@ export function criarEntregaMateriaisLaboratorio({projectId,getAccessToken,fetch
    {update:{name:`${root}/laboratorio_materiais_recibos/${orderId}`,fields:{orderId:{stringValue:orderId},uid:{stringValue:plan.uid},planoHash:{stringValue:planHash},referenciaHash:{stringValue:refHash},operador:{stringValue:identity.uid}}},updateTransforms:[{fieldPath:'at',setToServerValue:'REQUEST_TIME'}],currentDocument:{exists:false}},
    {update:{name:`${root}/laboratorio_materiais_referencias/${refHash}`,fields:{orderId:{stringValue:orderId},uid:{stringValue:plan.uid}}},currentDocument:{exists:false}}
   ]};
+  if(plan.temas.length)body.writes.push({update:{name:`${root}/laboratorio_materiais_direitos/${orderId}`,fields:{uid:{stringValue:plan.uid},orderId:{stringValue:orderId},planoHash:{stringValue:planHash},direitos:{arrayValue:{values:plan.temas.map(t=>({mapValue:{fields:{signo:{stringValue:t.signo},tema:{booleanValue:t.tema},trilha:{booleanValue:t.trilha}}}}))}}}},currentDocument:{exists:false}});
   let response;try{response=await fetcher(`${base}:commit`,{method:'POST',headers:h,body:JSON.stringify(body),redirect:'error'});}catch{/* commit pode ter sido aplicado */}
   if(response?.ok)return 'aplicado';
   const after=await load();

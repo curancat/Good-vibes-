@@ -81,3 +81,30 @@ test('inventário alterado antes do commit não é sobrescrito por estado antigo
  assert.equal(await entregar(args()),'aplicado');
  assert.equal((await get('laboratorio_materiais_contas','alice')).inv.madeira_ficticia,109);
 });
+
+test('pedido misto grava gold, materiais e direitos de temas e trilhas juntos',async()=>{
+ const pedido={...order(ids[0]),valorCentavos:1421,itens:[...order(ids[0]).itens,{produto:'tema_trilha',signos:['aries']},{produto:'pacote',signos:['touro','gemeos','leao']}]};
+ await env.withSecurityRulesDisabled(ctx=>setDoc(doc(ctx.firestore(),'laboratorio_materiais_pedidos',ids[0]),pedido));
+ const entregar=criarEntregaMateriaisLaboratorio(config);assert.equal(await entregar(args()),'aplicado');assert.equal(await entregar(args()),'ja_aplicado');
+ const account=await get('laboratorio_materiais_contas','alice');assert.equal(account.gold,150);assert.equal(account.inv.madeira_ficticia,12);
+ const grant=await get('laboratorio_materiais_direitos',ids[0]);assert.equal(grant.uid,'alice');assert.deepEqual(grant.direitos,[
+  {signo:'aries',tema:true,trilha:true},{signo:'gemeos',tema:true,trilha:true},{signo:'leao',tema:true,trilha:true},{signo:'touro',tema:true,trilha:true}
+ ]);
+});
+test('tema sem trilha não concede trilha e adulteração do direito impede reconciliação',async()=>{
+ const pedido={...order(ids[0]),valorCentavos:321,itens:[...order(ids[0]).itens,{produto:'tema',signos:['aries']}]};
+ await env.withSecurityRulesDisabled(ctx=>setDoc(doc(ctx.firestore(),'laboratorio_materiais_pedidos',ids[0]),pedido));
+ const entregar=criarEntregaMateriaisLaboratorio(config);await entregar(args());
+ assert.deepEqual((await get('laboratorio_materiais_direitos',ids[0])).direitos,[{signo:'aries',tema:true,trilha:false}]);
+ await env.withSecurityRulesDisabled(ctx=>updateDoc(doc(ctx.firestore(),'laboratorio_materiais_direitos',ids[0]),{direitos:[{signo:'aries',tema:true,trilha:true}]}));
+ await assert.rejects(entregar(args()));assert.equal((await get('laboratorio_materiais_contas','alice')).gold,150);
+});
+test('direito previamente existente impede toda a transação e protege conta',async()=>{
+ const pedido={...order(ids[0]),valorCentavos:321,itens:[...order(ids[0]).itens,{produto:'tema',signos:['aries']}]};
+ await env.withSecurityRulesDisabled(async ctx=>{await setDoc(doc(ctx.firestore(),'laboratorio_materiais_pedidos',ids[0]),pedido);await setDoc(doc(ctx.firestore(),'laboratorio_materiais_direitos',ids[0]),{uid:'outro'});});
+ const entregar=criarEntregaMateriaisLaboratorio(config);await assert.rejects(entregar(args()));
+ assert.equal((await get('laboratorio_materiais_contas','alice')).gold,50);assert.equal((await get('laboratorio_materiais_pedidos',ids[0])).status,'reservado');assert.equal(await get('laboratorio_materiais_recibos',ids[0]),undefined);
+});
+test('cliente não cria nem altera direitos do laboratório',async()=>{
+ const db=env.authenticatedContext('alice').firestore();await assertFails(setDoc(doc(db,'laboratorio_materiais_direitos',ids[0]),{uid:'alice',direitos:[{signo:'aries',tema:true,trilha:true}]}));
+});
