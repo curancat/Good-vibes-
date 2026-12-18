@@ -20,6 +20,10 @@ O `webhook-service.mjs` integra as verificações em testes com persistência fa
 
 O workflow `.github/workflows/firestore-emulator.yml` executa regras e persistência contra um projeto `demo-`, com rede dos adaptadores redirecionada somente ao emulador local. Cobre reservas idempotentes, confirmações concorrentes, leitura por comprador, bloqueio de escritas pelo cliente e suspensão de um pedido sem apagar outra concessão. Não acessa contas reais nem prova IAM, comportamento do Mercado Pago ou todos os poderes do app. As regras permanecem não publicadas.
 
+### Identidade de serviço experimental
+
+`google-oauth.mjs` implementa geração e troca de JWT de conta de serviço para tokens curtos com escopo Datastore e cache em memória. Os testes geram chaves fictícias e simulam a resposta do Google; não foi validado com identidade, IAM ou Firestore reais e não está conectado ao Worker. Credenciais de serviço ignoram as regras Firestore: revisão de permissões e isolamento são obrigatórios. Não inserir chave no repositório, no app ou em conversas, nem configurar credenciais reais até concluir a revisão.
+
 ### Rotas experimentais isoladas
 
 `rotas-experimentais.mjs` oferece um roteador de teste com funções injetadas para autenticar, iniciar checkout, consultar direitos e processar webhook. Ele **não está importado pelo Worker publicado**, não é um endpoint implantável e não deve receber credenciais reais ou ser exposto à internet. Os testes cobrem validação de entrada, identidade verificada, limite do corpo e fluxo integrado com serviços falsos. Permanecem pendentes os controles contra abuso, revogação de sessão, ligação segura às credenciais, validação dos formatos reais e testes reais de Pix e reembolso.
