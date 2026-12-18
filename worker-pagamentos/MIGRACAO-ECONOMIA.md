@@ -1,0 +1,32 @@
+# Segurança da economia — plano antes de vender gold ou materiais
+
+**Venda e concessão real continuam desativadas.** A avaliação abaixo é do código e das regras versionadas neste repositório; não comprova quais regras estão implantadas no Firebase. O emulador é isolado e não comprova IAM nem operação real.
+
+## Riscos concretos identificados
+
+- Nas regras locais, `users/{uid}` permite ao dono atualizar o documento quando não congelado. `gold` e `inv` vivem ali. Portanto, esconder o administrador ou bloquear atalhos não impede a própria pessoa de enviar uma atualização indevida. As regras também têm exceções de mecânicas especiais que precisam de revisão individual.
+- O aplicativo executa várias alterações em `js/app.js` via `saveEconomy`, `obvSetDoc` e transações diretas. Ele frequentemente envia um valor absoluto calculado de estado local. Mesmo que um backend credite um pedido com transação, uma gravação antiga do cliente pode sobrescrever esse crédito depois. Não usar liberação administrativa de gold sobre o modelo atual.
+- `tests/firestore-emulator/economia-atual.test.mjs` documenta esses dois comportamentos com dados fictícios. Seus testes descrevem a vulnerabilidade existente, **não são critérios de segurança aceitáveis**; devem ser substituídos por testes de bloqueio ao migrar.
+
+## Superfície a migrar e testar
+
+A lista é ponto de partida, não garante inventário completo. Todas as alterações precisam preservar as funções e os dados existentes:
+
+1. Inicialização/migração da conta e `saveEconomy`: criação e carregamento, escrita parcial, inventário, tratamento de falha e concorrência.
+2. Trabalho, coleta, renda passiva, energia, temporizadores, construção, receitas e Mesa de Trabalho.
+3. Loja de cosméticos e Arena: pagamentos, evolução, apostas, depósito, reembolso, disputa e liquidação.
+4. Mercado e freela: escrow, entrega, cancelamento, duplicatas e disputa entre comprador/vendedor.
+5. Presentes e transferências, inclusive condições de corrida, bônus e extrato.
+6. Banco, empréstimos, juros, penhora e histórico; fazenda, cozinha, criação e consumo.
+7. Relógio de Bolso e Presilha: congelamento, reversões e transferência de gold/inventário, regras especiais e permissões de contas afetadas.
+8. Administração: cotação fixada pelo servidor, operador autenticado, comparação da conta, concessão idempotente, histórico, contestação e reembolso. Não confiar no conteúdo editável do WhatsApp ou apenas em comprovante.
+
+## Caminho seguro
+
+- Inventariar operações e invariantes, com testes de caracterização da experiência atual antes de alterações estruturais.
+- Introduzir operações autenticadas em ambiente separado, com catálogo/validação de quantidades no backend, transações e identificadores de operação idempotentes. Os limites e regras de cada operação devem ser definidos no servidor, incluindo tempo, saldos, receitas e permissões de mecânicas especiais.
+- Migrar **todos os caminhos de alteração** de gold e inventário; garantir que versões antigas de clientes não possam gravar saldos arbitrários. Planejar compatibilidade, atualização obrigatória e proteção para requisições em andamento. Não mudar regras de produção antes de ter substitutos funcionais e migração validada.
+- Testar simultaneidade, estado antigo, falha/resposta perdida, repetição, login trocado, valores inválidos, acesso de terceiro, congelamento, funções especiais, reversão e reconciliação. Preservar trilha de auditoria e monitoramento; planejar backup e recuperação antes de mudar dados reais.
+- Conferir regras reais e IAM com o responsável antes de qualquer implantação. Backend com conta de serviço ignora regras do Firestore; restringir e revisar IAM, autenticação do operador, MFA e proteção contra abuso. Exibir no carrinho que a entrega depende de conferência manual.
+
+Uma alteração pontual nas regras para bloquear `gold` e `inv` agora quebraria grande parte do aplicativo, e uma tela escondida não corrigiria o risco. Nenhuma regra de produção foi alterada por este plano.
