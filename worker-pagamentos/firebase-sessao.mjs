@@ -13,7 +13,16 @@ export async function verificarSessaoFirebase({idToken,projectId,apiKey,fetcher=
   method:'POST',headers:{'content-type':'application/json',accept:'application/json'},
   body:JSON.stringify({idToken}),redirect:'error'
  });
- if(!response.ok) throw new Error('Verificação de sessão indisponível');
+ if(!response.ok) {
+  // No teste real, o lookup devolveu HTTP 400 + USER_DISABLED para contas
+  // desativadas. Outros códigos, formatos e falhas continuam indisponíveis.
+  if(response.status===400) {
+   let errorBody;
+   try {errorBody=await response.json();} catch {throw new Error('Verificação de sessão indisponível');}
+   if(errorBody?.error?.message==='USER_DISABLED') throw new SessaoInvalida();
+  }
+  throw new Error('Verificação de sessão indisponível');
+ }
  const body=await response.json();
  if(!Array.isArray(body?.users) || body.users.length!==1) throw new Error('Sessão inválida');
  const account=body.users[0];
