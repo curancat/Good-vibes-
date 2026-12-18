@@ -6,6 +6,7 @@ import {doc,setDoc,getDoc,getDocs,collection} from 'firebase/firestore';
 import {firestoreConcessaoManual} from '../../worker-pagamentos/firestore-concessao-manual.mjs';
 import {concederManualExperimental} from '../../worker-pagamentos/concessao-manual-experimental.mjs';
 import {consultarDireitos} from '../../worker-pagamentos/consulta-direitos.mjs';
+import {firestoreRevisaoManual} from '../../worker-pagamentos/firestore-revisao-manual.mjs';
 import {firestorePedidoManual} from '../../worker-pagamentos/firestore-pedido-manual.mjs';
 import {reserveOrder} from '../../worker-pagamentos/pedidos.mjs';
 const projectId='demo-good-vibes-rules',ids=['93d092db-33bd-4cd9-92f8-9da1b9b10f7d','70d092db-33bd-4cd9-92f8-9da1b9b10f7d'];
@@ -124,12 +125,56 @@ test('composição Firebase simulada e Firestore emulado: sessão verificada e o
   }
   throw Error('Rede externa proibida');
  };
- const service=criarServicoManualExperimental({projectId,apiKey,uidOperador:'operador-ficticio',now,fetcher:authFetch,storePedido:firestorePedidoManual(config),storeConcessao:firestoreConcessaoManual(config),consultarDireitos:uid=>consultarDireitos({...config,uid})});
+ const service=criarServicoManualExperimental({projectId,apiKey,uidOperador:'operador-ficticio',now,fetcher:authFetch,storePedido:firestorePedidoManual(config),storeConcessao:firestoreConcessaoManual(config),storeRevisao:firestoreRevisaoManual(config),consultarDireitos:uid=>consultarDireitos({...config,uid})});
  const buyer=await sign('alice'),operator=await sign('operador-ficticio');
  assert.equal((await service.reservar({token:buyer,orderId:id,selection:{produto:'tema_trilha',signos:['touro']}})).uid,'alice');
+ assert.equal((await service.meuPedido({token:buyer,orderId:id})).status,'reservado');
+ assert.equal((await service.pedidoOperador({token:operator,orderId:id})).uid,'alice');
+ await assert.rejects(service.meuPedido({token:operator,orderId:id}));
+ await assert.rejects(service.pedidoOperador({token:buyer,orderId:id}));
  await assert.rejects(service.conceder({token:buyer,orderId:id,referencia:'pix-ficticio-789'}));
  assert.deepEqual(Object.keys(await service.direitos({token:buyer,uid:'operador-ficticio'})),[]);
  assert.equal(await service.conceder({token:operator,orderId:id,referencia:'pix-ficticio-789'}),'aplicado');
  assert.deepEqual((await service.direitos({token:buyer})).touro,{tema:true,trilha:true});
  assert.deepEqual(Object.keys(await service.direitos({token:operator,uid:'alice'})),[]);
+ await assert.rejects(service.revisar({token:buyer,orderId:id,motivo:'erro'}));
+ assert.equal(await service.revisar({token:operator,orderId:id,motivo:'reembolso_integral'}),'revisado');
+ assert.equal(await service.revisar({token:operator,orderId:id,motivo:'reembolso_integral'}),'ja_revisado');
+ assert.equal((await service.meuPedido({token:buyer,orderId:id})).status,'revisao');
+ assert.deepEqual(Object.keys(await service.direitos({token:buyer})),[]);
+ await assert.rejects(service.conceder({token:operator,orderId:id,referencia:'pix-ficticio-789'}));
+});
+
+test('revisão atômica preserva outras compras, referência e evita reconcessão',async()=>{
+ const reviews=firestoreRevisaoManual(config);
+ await concederManualExperimental(args(ids[0]));
+ await concederManualExperimental({...args(ids[1]),referencia:'pix-ficticio-outra'});
+ const first=await store.getOrder(ids[0]);
+ assert.equal(await reviews.revisar({pedido:first,operador:'operador-ficticio',motivo:'contestacao'}),'revisado');
+ assert.equal(await reviews.revisar({pedido:first,operador:'operador-ficticio',motivo:'contestacao'}),'ja_revisado');
+ await assert.rejects(reviews.revisar({pedido:first,operador:'operador-ficticio',motivo:'erro'}));
+ assert.deepEqual((await consultarDireitos({...config,uid:'alice'})).aries,{tema:true,trilha:true});
+ assert.equal((await store.getOrder(ids[0])).status,'revisao');
+ await assert.rejects(concederManualExperimental(args(ids[0])));
+ await env.withSecurityRulesDisabled(async ctx=>{
+  const db=ctx.firestore();
+  assert.equal((await getDocs(collection(db,'manual_pix_references'))).size,2);
+  assert.equal((await getDocs(collection(db,'manual_store_reviews'))).size,1);
+ });
+ const db=env.authenticatedContext('alice').firestore();
+ await assertFails(getDoc(doc(db,'manual_store_reviews',ids[0])));
+ await assertFails(setDoc(doc(db,'manual_store_reviews',ids[0]),{motivo:'erro'}));
+});
+
+test('revisão reconcilia resposta perdida e recusa registro inconsistente',async()=>{
+ await concederManualExperimental(args(ids[0]));const pedido=await store.getOrder(ids[0]);let lost=false;
+ const reviews=firestoreRevisaoManual({...config,fetcher:async(url,opts)=>{
+  const response=await fetcher(url,opts);
+  if(url.endsWith('/documents:commit')&&!lost){lost=true;throw Error('resposta perdida');}
+  return response;
+ }});
+ assert.equal(await reviews.revisar({pedido,operador:'operador-ficticio',motivo:'erro'}),'ja_revisado');
+ assert.equal(lost,true);
+ await env.withSecurityRulesDisabled(ctx=>setDoc(doc(ctx.firestore(),'manual_store_reviews',ids[0]),{uid:'bob'}));
+ await assert.rejects(reviews.revisar({pedido,operador:'operador-ficticio',motivo:'erro'}));
 });

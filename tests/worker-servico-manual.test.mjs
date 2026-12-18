@@ -20,7 +20,7 @@ function setup(){
  const storePedido={async createIfAbsent(_,record){order??=structuredClone(record);return structuredClone(order);}};
  const storeConcessao={async getOrder(){return structuredClone(order);},async confirmarManualAtomico({operador}){assert.equal(operador,'responsavel-ficticio');commits++;return 'aplicado';}};
  const consultarDireitos=async uid=>uid==='alice'?{aries:{tema:true,trilha:false}}:{};
- const service=criarServicoManualExperimental({projectId,apiKey,uidOperador:'responsavel-ficticio',storePedido,storeConcessao,consultarDireitos,fetcher,now});
+ const service=criarServicoManualExperimental({projectId,apiKey,uidOperador:'responsavel-ficticio',storePedido,storeConcessao,storeRevisao:{revisar:async({operador})=>{assert.equal(operador,'responsavel-ficticio');return 'revisado';}},consultarDireitos,fetcher,now});
  return {service,get commits(){return commits;},setUser(user){lookupUser=user;}};
 }
 test('sessão assinada define comprador; apenas responsável autorizado concede',async()=>{
@@ -49,4 +49,22 @@ test('consulta de direitos usa apenas conta autenticada e bloqueia sessão invá
  assert.deepEqual(await x.service.direitos({token:bob,uid:'alice'}),{});
  x.setUser({localId:'alice',disabled:true,validSince:String(now-100)});
  await assert.rejects(x.service.direitos({token:alice}));
+});
+
+
+test('pedido só pode ser consultado pela própria conta ou operador verificado',async()=>{
+ const x=setup(),alice=await token('alice'),bob=await token('bob'),admin=await token('responsavel-ficticio');
+ await x.service.reservar({token:alice,orderId:id,selection:{produto:'tema',signos:['aries']}});
+ assert.equal((await x.service.meuPedido({token:alice,orderId:id})).uid,'alice');
+ assert.equal((await x.service.pedidoOperador({token:admin,orderId:id})).valorCentavos,300);
+ await assert.rejects(x.service.meuPedido({token:bob,orderId:id,uid:'alice'}));
+ await assert.rejects(x.service.pedidoOperador({token:alice,orderId:id,uidOperador:'responsavel-ficticio'}));
+ await assert.rejects(x.service.pedidoOperador({token:admin,orderId:'../invalido'}));
+});
+
+test('revisão exige operador, e nunca aceita identidade por argumento',async()=>{
+ const x=setup(),alice=await token('alice'),admin=await token('responsavel-ficticio');
+ await x.service.reservar({token:alice,orderId:id,selection:{produto:'tema',signos:['aries']}});
+ await assert.rejects(x.service.revisar({token:alice,orderId:id,motivo:'erro',operador:'responsavel-ficticio'}));
+ assert.equal(await x.service.revisar({token:admin,orderId:id,motivo:'erro'}),'revisado');
 });
