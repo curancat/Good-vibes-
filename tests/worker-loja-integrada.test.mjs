@@ -3,6 +3,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {firestoreOrderStore} from '../worker-pagamentos/firestore-pedidos.mjs';
 import {firestoreConfirmationStore} from '../worker-pagamentos/firestore-confirmacao.mjs';
+import {firestoreVinculoOrder} from '../worker-pagamentos/firestore-vinculo-order.mjs';
 import {consultarDireitos} from '../worker-pagamentos/consulta-direitos.mjs';
 import {prepareCheckout} from '../worker-pagamentos/checkout-service.mjs';
 import {processTestWebhook} from '../worker-pagamentos/webhook-service.mjs';
@@ -28,10 +29,15 @@ function makeFakeServices() {
    if(url.endsWith(`/store_grants/${orderId}`)) return grantDoc ? Response.json(grantDoc) : new Response('',{status:404});
    if(url.endsWith('/documents:commit')) {
     const [change,grant]=payload.writes;
-    if(change.currentDocument.updateTime!==orderDoc.updateTime || grantDoc) return new Response('',{status:409});
-    orderDoc.fields.status=change.update.fields.status; version++;
-    orderDoc.updateTime=`2025-01-01T00:00:0${version}.000000Z`;
-    grantDoc={fields:grant.update.fields}; return Response.json({writeResults:[{},{}]});
+    if(change.currentDocument.updateTime!==orderDoc.updateTime) return new Response('',{status:409});
+    if(change.updateMask.fieldPaths[0]==='providerOrderId') {
+     orderDoc.fields.providerOrderId=change.update.fields.providerOrderId;
+    } else {
+     if(grantDoc) return new Response('',{status:409});
+     orderDoc.fields.status=change.update.fields.status; grantDoc={fields:grant.update.fields};
+    }
+    version++;orderDoc.updateTime=`2025-01-01T00:00:0${version}.000000Z`;
+    return Response.json({writeResults:[{},{}]});
    }
    if(url.endsWith('/documents:runQuery')) {
     assert.equal(payload.structuredQuery.where.fieldFilter.value.stringValue,uid);
@@ -68,7 +74,8 @@ test('fluxo simulado: login, pedido, Pix pendente, confirmação, concessão e d
  const fake=makeFakeServices();
  const orders=firestoreOrderStore({projectId:project,getAccessToken,fetcher:fake.fetcher});
  const fulfillment=firestoreConfirmationStore({projectId:project,getAccessToken,fetcher:fake.fetcher});
- const created=await prepareCheckout({store:orders,uid:verifiedUid,orderId,selection:{produto:'tema_trilha',signos:['aries']},accessToken:'mp-ficticio',fetcher:fake.fetcher});
+ const linkOrder=firestoreVinculoOrder({projectId:project,getAccessToken,fetcher:fake.fetcher});
+ const created=await prepareCheckout({store:orders,uid:verifiedUid,orderId,selection:{produto:'tema_trilha',signos:['aries']},accessToken:'mp-ficticio',fetcher:fake.fetcher,linkOrder});
  assert.equal(created.providerOrderId,providerId);
  const webhookArgs={secret,accessToken:'mp-ficticio',sellerId:accountId,applicationId:'67890',store:fulfillment,fetcher:fake.fetcher};
  assert.equal((await processTestWebhook({...webhookArgs,request:await signedNotification()})).code,'pending');
@@ -79,7 +86,7 @@ test('fluxo simulado: login, pedido, Pix pendente, confirmação, concessão e d
  const rights=await consultarDireitos({projectId:project,uid:verifiedUid,getAccessToken,fetcher:fake.fetcher});
  assert.deepEqual(rights.aries,{tema:true,trilha:true});
  const commits=fake.calls.filter(([url])=>url.endsWith('/documents:commit'));
- assert.equal(commits.length,1);
+ assert.equal(commits.length,2);
 });
 
 test('rotas experimentais integram checkout, webhook e direitos exclusivamente com serviços falsos',async()=>{
@@ -87,9 +94,10 @@ test('rotas experimentais integram checkout, webhook e direitos exclusivamente c
  const fake=makeFakeServices(), identity={uid};
  const orders=firestoreOrderStore({projectId:project,getAccessToken,fetcher:fake.fetcher});
  const fulfillment=firestoreConfirmationStore({projectId:project,getAccessToken,fetcher:fake.fetcher});
+ const linkOrder=firestoreVinculoOrder({projectId:project,getAccessToken,fetcher:fake.fetcher});
  const route=criarRotasExperimentais({
   verifyToken:async token=>{if(token!=='ficticio') throw Error('inválido');return identity;},
-  checkout:args=>prepareCheckout({...args,store:orders,accessToken:'mp-ficticio',fetcher:fake.fetcher}),
+  checkout:args=>prepareCheckout({...args,store:orders,accessToken:'mp-ficticio',fetcher:fake.fetcher,linkOrder}),
   rights:verifiedUid=>consultarDireitos({projectId:project,uid:verifiedUid,getAccessToken,fetcher:fake.fetcher}),
   webhook:request=>processTestWebhook({request,secret,accessToken:'mp-ficticio',sellerId:accountId,applicationId:'67890',store:fulfillment,fetcher:fake.fetcher})
  });

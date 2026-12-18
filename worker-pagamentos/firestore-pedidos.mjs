@@ -18,7 +18,9 @@ export function decodeOrder(document) {
   if (!f || strings.some(key => typeof f[key]?.stringValue !== 'string') || !Array.isArray(f.signos?.arrayValue?.values) || !f.signos.arrayValue.values.every(v => typeof v.stringValue === 'string') || !/^\d+$/.test(f.valorCentavos?.integerValue || '')) throw new Error('Registro de pedido inválido');
   const cents = Number(f.valorCentavos.integerValue);
   if (!Number.isSafeInteger(cents)) throw new Error('Registro de pedido inválido');
-  return {uid:f.uid.stringValue,orderId:f.orderId.stringValue,produto:f.produto.stringValue,signos:f.signos.arrayValue.values.map(v=>v.stringValue),valorCentavos:cents,moeda:f.moeda.stringValue,status:f.status.stringValue};
+  const provider=f.providerOrderId;
+  if (provider && (typeof provider.stringValue!=='string' || !/^ORD[A-Za-z0-9_-]{1,125}$/.test(provider.stringValue))) throw new Error('Vínculo inválido');
+  return {uid:f.uid.stringValue,orderId:f.orderId.stringValue,produto:f.produto.stringValue,signos:f.signos.arrayValue.values.map(v=>v.stringValue),valorCentavos:cents,moeda:f.moeda.stringValue,status:f.status.stringValue,...(provider ? {providerOrderId:provider.stringValue} : {})};
 }
 
 /** getAccessToken devolve token OAuth de curta duração por serviço confiável.

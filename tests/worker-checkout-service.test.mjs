@@ -2,7 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {prepareCheckout} from '../worker-pagamentos/checkout-service.mjs';
 const id='93d092db-33bd-4cd9-92f8-9da1b9b10f7d';
-const args={uid:'a',orderId:id,selection:{produto:'tema',signos:['aries']},accessToken:'ficticio'};
+const args={uid:'a',orderId:id,selection:{produto:'tema',signos:['aries']},accessToken:'ficticio',linkOrder:async()=> 'linked'};
 function memory() { const records = new Map(); return {records,async createIfAbsent(key, record) { if(!records.has(key)) records.set(key, structuredClone(record)); return structuredClone(records.get(key)); }}; }
 test('persiste pedido antes de criar checkout e repete mesma chave de idempotência',async()=>{
  const store=memory(); let count=0;
@@ -21,5 +21,13 @@ test('não contacta provedor se reserva falhar ou identificador for de outra pes
  await prepareCheckout({...args,store,fetcher});
  await assert.rejects(prepareCheckout({...args,store,fetcher,uid:'b'}));
  await assert.rejects(prepareCheckout({...args,store:{createIfAbsent:async()=>{throw Error('erro')}},fetcher}));
+ assert.equal(calls,1);
+});
+
+test('não entrega endereço se falhar vínculo ou faltar persistência',async()=>{
+ const store=memory(); let calls=0;
+ const fetcher=async()=>{calls++;return Response.json({id:'ORDTST123',checkout_url:'https://www.mercadopago.com.br/checkout'});};
+ await assert.rejects(prepareCheckout({...args,store,fetcher,linkOrder:async()=>{throw Error('indisponível');}}));
+ await assert.rejects(prepareCheckout({...args,store,fetcher,linkOrder:undefined}));
  assert.equal(calls,1);
 });

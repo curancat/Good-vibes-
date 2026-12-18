@@ -7,6 +7,7 @@ import {criarTokenServico} from './google-oauth.mjs';
 import {verifyFirebaseIdToken} from './firebase-auth.mjs';
 import {firestoreOrderStore} from './firestore-pedidos.mjs';
 import {firestoreConfirmationStore} from './firestore-confirmacao.mjs';
+import {firestoreVinculoOrder} from './firestore-vinculo-order.mjs';
 import {prepareCheckout} from './checkout-service.mjs';
 import {consultarDireitos} from './consulta-direitos.mjs';
 import {processTestWebhook} from './webhook-service.mjs';
@@ -21,10 +22,10 @@ export function montarLojaExperimental({projectId,clientEmail,privateKey,mpToken
     typeof sellerId!=='string' || !/^\d+$/.test(sellerId) || typeof applicationId!=='string' || !/^\d{1,32}$/.test(applicationId)) throw new Error('Configuração inválida para laboratório');
  const getAccessToken=criarTokenServico({clientEmail,privateKey,fetcher});
  const config={projectId,getAccessToken,fetcher};
- const orders=firestoreOrderStore(config), fulfillment=firestoreConfirmationStore(config);
+ const orders=firestoreOrderStore(config), fulfillment=firestoreConfirmationStore(config), linkOrder=firestoreVinculoOrder(config);
  return criarRotasExperimentais({
   verifyToken:token=>verifyFirebaseIdToken(token,projectId,{fetcher}),
-  checkout:args=>prepareCheckout({...args,store:orders,accessToken:mpToken,fetcher}),
+  checkout:args=>prepareCheckout({...args,store:orders,accessToken:mpToken,fetcher,linkOrder}),
   rights:uid=>consultarDireitos({...config,uid}),
   webhook:request=>processTestWebhook({request,secret:webhookSecret,accessToken:mpToken,sellerId,applicationId,store:fulfillment,fetcher})
  });

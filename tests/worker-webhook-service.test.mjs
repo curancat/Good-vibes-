@@ -6,7 +6,7 @@ const secret='segredo-ficticio', requestId='request-123', ts='1700000000';
 const key=await crypto.subtle.importKey('raw',new TextEncoder().encode(secret),{name:'HMAC',hash:'SHA-256'},false,['sign']);
 const bytes=await crypto.subtle.sign('HMAC',key,new TextEncoder().encode(`id:${id.toLowerCase()};request-id:${requestId};ts:${ts};`));
 const sig=`ts=${ts},v1=${Buffer.from(bytes).toString('hex')}`;
-const saved={uid:'user-a',orderId,status:'reservado',produto:'tema_trilha',signos:['aries'],valorCentavos:400,moeda:'BRL'};
+const saved={uid:'user-a',orderId,providerOrderId:id,status:'reservado',produto:'tema_trilha',signos:['aries'],valorCentavos:400,moeda:'BRL'};
 const provider={id,external_reference:orderId,user_id:'12345',integration_data:{application_id:'67890'},live_mode:false,currency:'BRL',type:'online',processing_mode:'manual',total_amount:'4.00',total_paid_amount:'4.00',status:'processed',status_detail:'accredited',transactions:{payments:[{status:'processed',status_detail:'accredited',paid_amount:'4.00'}]}};
 function request(signature=sig, path=`?type=order&data.id=${id}`) {return new Request(`https://example.test/webhook${path}`,{method:'POST',headers:{'x-request-id':requestId,'x-signature':signature}});}
 function store() {
@@ -40,4 +40,12 @@ test('reembolso chama suspensão transacional somente do pedido confirmado',asyn
  s.applyReviewOnce=async ({order,providerId})=>{assert.equal(order.uid,'user-a');assert.equal(providerId,id);suspended++;return 'reviewed';};
  const result=await processTestWebhook(params(s,{fetcher:async()=>Response.json({...provider,status:'refunded',status_detail:'refunded'})}));
  assert.equal(result.code,'reviewed'); assert.equal(suspended,1); assert.equal(s.result,null);
+});
+
+test('notificação antes do vínculo pede repetição; Order divergente não libera',async()=>{
+ for(const [linked,code,status] of [[undefined,'awaiting_link',503],['ORDOUTRO','provider_mismatch',422]]) {
+  const s=store();s.getOrder=async()=>({...saved,providerOrderId:linked});
+  const result=await processTestWebhook(params(s));
+  assert.equal(result.code,code);assert.equal(result.status,status);assert.equal(s.result,null);
+ }
 });

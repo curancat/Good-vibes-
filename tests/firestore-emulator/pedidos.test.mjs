@@ -77,3 +77,25 @@ test('resposta de vínculo perdida pode ser reconciliada sem novo vínculo',asyn
  assert.equal(await link({order,providerId:'ORDTST123'}),'already_linked');
  assert.equal(lost,true);
 });
+
+test('checkout vincula Order antes da notificação simulada liberar direitos',async()=>{
+ const {firestoreVinculoOrder}=await import('../../worker-pagamentos/firestore-vinculo-order.mjs');
+ const {prepareCheckout}=await import('../../worker-pagamentos/checkout-service.mjs');
+ const {processTestWebhook}=await import('../../worker-pagamentos/webhook-service.mjs');
+ const providerId='ORDTST123', secret='segredo-falso', requestId='request-1', timestamp='1700000000';
+ const provider={id:providerId,external_reference:ids[0],user_id:'12345',integration_data:{application_id:'67890'},live_mode:false,currency:'BRL',type:'online',processing_mode:'manual',total_amount:'4.00',total_paid_amount:'4.00',status:'processed',status_detail:'accredited',transactions:{payments:[{status:'processed',status_detail:'accredited',paid_amount:'4.00'}]}};
+ const fakeProvider=async(url)=>{
+  if(url==='https://api.mercadopago.com/v1/orders') return Response.json({id:providerId,checkout_url:'https://www.mercadopago.com.br/checkout/v1/redirect?order_id=ORDTST123'});
+  if(url===`https://api.mercadopago.com/v1/orders/${providerId}`) return Response.json(provider);
+  throw new Error('Rede externa não permitida');
+ };
+ const result=await prepareCheckout({store,uid:'alice',orderId:ids[0],selection:{produto:'tema_trilha',signos:['aries']},accessToken:'falso',fetcher:fakeProvider,linkOrder:firestoreVinculoOrder(config)});
+ assert.equal(result.providerOrderId,providerId);
+ assert.equal((await fulfillment.getOrder(ids[0])).providerOrderId,providerId);
+ const key=await crypto.subtle.importKey('raw',new TextEncoder().encode(secret),{name:'HMAC',hash:'SHA-256'},false,['sign']);
+ const mac=await crypto.subtle.sign('HMAC',key,new TextEncoder().encode(`id:${providerId.toLowerCase()};request-id:${requestId};ts:${timestamp};`));
+ const request=new Request(`https://example.test/test/webhook?data.id=${providerId}&type=order`,{method:'POST',headers:{'x-request-id':requestId,'x-signature':`ts=${timestamp},v1=${Buffer.from(mac).toString('hex')}`}});
+ const response=await processTestWebhook({request,secret,accessToken:'falso',sellerId:'12345',applicationId:'67890',store:fulfillment,fetcher:fakeProvider});
+ assert.equal(response.code,'applied');
+ assert.deepEqual((await getRights('alice')).aries,{tema:true,trilha:true});
+});

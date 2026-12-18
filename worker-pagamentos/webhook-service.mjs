@@ -25,6 +25,9 @@ export async function processTestWebhook({request, secret, accessToken, sellerId
     if (typeof provider.external_reference !== 'string' || !ORDER_ID.test(provider.external_reference)) return {status:422, code:'invalid_reference'};
     const saved = await store.getOrder(provider.external_reference.toLowerCase());
     if (!saved) return {status:404, code:'order_not_found'};
+    // O webhook pode chegar antes do vínculo. Retentar, nunca liberar prematuramente.
+    if (!saved.providerOrderId) return {status:503, code:'awaiting_link'};
+    if (saved.providerOrderId !== providerId) return {status:422, code:'provider_mismatch'};
     const verdict = avaliarOrder({provider, saved, expectedProviderId:providerId, expectedSellerId:sellerId, expectedApplicationId:applicationId, expectedLiveMode:false});
     if (verdict.resultado === 'inconsistente') return {status:422, code:'inconsistent'};
     if (verdict.resultado === 'revisao') {

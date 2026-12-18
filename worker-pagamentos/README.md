@@ -58,3 +58,7 @@ A regra genérica `/{dmRoom}/{messageId}` também casava documentos de outras co
 A revisão de isolamento e permissões está em [`ISOLAMENTO-E-PERMISSOES.md`](ISOLAMENTO-E-PERMISSOES.md).
 
 Pendências específicas dos contratos do provedor: [`CONTRATO-MERCADO-PAGO.md`](CONTRATO-MERCADO-PAGO.md).
+
+### Registro experimental da Order
+
+O checkout experimental tenta vincular a Order retornada antes de devolver a URL ao cliente; o webhook aguarda vínculo e rejeita ID divergente. O vínculo e a sequência são testados com provedor fictício e no emulador Firestore. Falhas após criação exigem retentativa com a mesma chave; ainda falta uma rotina robusta de recuperação e reconciliação, validação de contratos reais e conexão segura ao app. Não habilitar vendas.
