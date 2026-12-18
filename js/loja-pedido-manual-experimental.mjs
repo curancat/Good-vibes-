@@ -5,8 +5,8 @@
  */
 import {quote} from '../worker-pagamentos/worker.mjs';
 
-const NOMES=Object.freeze({aries:'Áries',touro:'Touro',gemeos:'Gêmeos',cancer:'Câncer',leao:'Leão',virgem:'Virgem',libra:'Libra',escorpiao:'Escorpião',sagitario:'Sagitário',capricornio:'Capricórnio',aquario:'Aquário',peixes:'Peixes'});
-const PRODUTOS=Object.freeze({tema:'Tema',tema_trilha:'Tema + trilha',pacote:'Pacote de temas + trilhas'});
+export const NOMES=Object.freeze({aries:'Áries',touro:'Touro',gemeos:'Gêmeos',cancer:'Câncer',leao:'Leão',virgem:'Virgem',libra:'Libra',escorpiao:'Escorpião',sagitario:'Sagitário',capricornio:'Capricórnio',aquario:'Aquário',peixes:'Peixes'});
+export const PRODUTOS=Object.freeze({tema:'Tema',tema_trilha:'Tema + trilha',pacote:'Pacote de temas + trilhas'});
 const WHATSAPP='5584999528925';
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
