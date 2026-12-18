@@ -24,20 +24,20 @@ function send({body='{}',signatureValue=signature,urlValue=url}={}) {
 }
 test('runtime do Cloudflare verifica assinatura sintética sem processar a Order',async()=>{
  const response=await send();
- assert.equal(response.status,200);
+ assert.equal(response.status,503);
  assert.deepEqual(await response.json(),{resultado:'assinatura_verificada_sem_processar'});
  assert.equal(response.headers.get('cache-control'),'no-store');
 });
 test('runtime rejeita assinatura falsa, parâmetros repetidos e corpo grande',async()=>{
  assert.equal((await send({signatureValue:'ts=1,v1=123'})).status,401);
  assert.equal((await send({urlValue:url+'&data.id=outro'})).status,400);
- assert.equal((await send({body:'x'.repeat(8192)})).status,200);
+ assert.equal((await send({body:'x'.repeat(8192)})).status,503);
  assert.ok([400,413].includes((await send({body:'x'.repeat(8193)})).status));
 });
 test('não aceita caminhos de pagamento e não usa corpo como evidência',async()=>{
  assert.equal((await send({urlValue:'http://local.test/webhook?type=order&data.id=ORD123ABC'})).status,404);
  for(const body of ['{"status":"processed"}','{"status":"fraudulento"}']) {
-  const response=await send({body});assert.equal(response.status,200);
+  const response=await send({body});assert.equal(response.status,503);
   assert.deepEqual(await response.json(),{resultado:'assinatura_verificada_sem_processar'});
  }
 });

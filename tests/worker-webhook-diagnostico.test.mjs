@@ -11,7 +11,7 @@ function request({url=`https://example.test/webhook-diagnostico?type=order&data.
 const env={enabled:'SIM',secret};
 test('valida assinatura e responde sem dados, sem consultar provedor ou conceder direitos',async()=>{
  const response=await diagnosticarWebhook(request(),env);
- assert.equal(response.status,200);assert.equal(response.headers.get('cache-control'),'no-store');
+ assert.equal(response.status,503);assert.equal(response.headers.get('cache-control'),'no-store');
  assert.deepEqual(await response.json(),{resultado:'assinatura_verificada_sem_processar'});
 });
 test('recusa assinatura incorreta ou parâmetros repetidos sem devolver conteúdo interno',async()=>{
@@ -31,13 +31,13 @@ test('rota de saúde e caminhos não são webhook da loja',async()=>{
 test('corpo não faz parte do manifesto verificado e nunca deve fundamentar decisões',async()=>{
  for(const body of ['{"status":"processed"}','{"status":"qualquer-outro"}']) {
   const response=await diagnosticarWebhook(request({body}),env);
-  assert.equal(response.status,200);
+  assert.equal(response.status,503);
   assert.deepEqual(await response.json(),{resultado:'assinatura_verificada_sem_processar'});
  }
 });
 
 test('limita bytes efetivos mesmo sem content-length e aceita o limite exato',async()=>{
- for(const [size,expected] of [[8192,200],[8193,413]]) {
+ for(const [size,expected] of [[8192,503],[8193,413]]) {
   const response=await diagnosticarWebhook(request({body:'x'.repeat(size)}),env);
   assert.equal(response.status,expected);
  }
@@ -58,12 +58,12 @@ test('assinatura inválida é rejeitada antes da leitura do corpo',async()=>{
  assert.ok(pulls<=1);
 });
 
-test('limitação conhecida: repetição idêntica ainda é aceita, sem proteção contra replay',async()=>{
+test('limitação conhecida: assinatura repetida ainda é verificada, sem proteção contra replay',async()=>{
  // Não é uma garantia de segurança: documenta o bloqueio de implantação atual.
  // Cada Request precisa de um corpo novo, mas os dados assinados são idênticos.
  for(let i=0;i<2;i++) {
   const response=await diagnosticarWebhook(request(),env);
-  assert.equal(response.status,200);
+  assert.equal(response.status,503);
   assert.deepEqual(await response.json(),{resultado:'assinatura_verificada_sem_processar'});
  }
 });

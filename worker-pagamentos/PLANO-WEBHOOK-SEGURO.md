@@ -1,6 +1,6 @@
 # Webhook: bloqueios e plano de validação
 
-**Situação: não autorizado para implantação.** O diagnóstico é separado da loja e retorna HTTP 200 sem processar a Order. Não direcionar notificações produtivas a ele. A compra permanece desativada. Este plano não constitui prova de isolamento ou instrução para alterar o painel agora.
+**Situação: não autorizado para implantação.** O diagnóstico é separado da loja e retorna HTTP 503 sem processar a Order, inclusive para assinatura válida; isso pode causar retentativas. Não direcionar notificações produtivas a ele. A compra permanece desativada. Este plano não constitui prova de isolamento ou instrução para alterar o painel agora.
 
 ## Barreiras antes de qualquer diagnóstico real
 
@@ -19,7 +19,7 @@
 - [ ] Consultar a Order por canal autenticado e validar vínculo local, aplicação, ambiente, valores, moeda e situação antes de conceder direitos. Não confiar no corpo ou no parâmetro `type` como autenticação de pagamento. Resolver a ausência observada de `live_mode` sem relaxar o bloqueio atual por suposição.
 - [ ] Testar duplicatas simultâneas, falhas entre gravações, reembolsos, contestações, reconciliação e regras/IAM em ambientes apropriados; validar Pix de ponta a ponta. Nenhum teste sintético substitui isso.
 
-O teste de repetição em `tests/worker-webhook-diagnostico.test.mjs` registra deliberadamente o comportamento inseguro atual, não uma aprovação de replay. Caso seja implementada uma proteção, atualizar o teste e justificar sua política, sem fazer o diagnóstico reconhecer eventos de produção.
+O teste de repetição em `tests/worker-webhook-diagnostico.test.mjs` registra deliberadamente a ausência atual de proteção contra replay, não uma aprovação de replay. Caso seja implementada uma proteção, atualizar o teste e justificar sua política, sem fazer o diagnóstico reconhecer eventos de produção.
 
 ## Resultado da revisão de documentação
 

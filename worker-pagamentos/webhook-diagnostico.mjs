@@ -2,7 +2,8 @@
  * Não implantar nem configurar URL antes de revisão de isolamento e segurança.
  * Verifica apenas o manifesto da assinatura; não autentica o corpo nem comprova
  * pagamento. Não grava, não chama APIs, não libera itens e não processa Order.
- * Um HTTP 200 encerra a entrega do provedor: NUNCA apontar webhook produtivo aqui.
+ * Sempre retorna falha para o webhook: não processa a Order. Um 503 pode
+ * gerar retentativas; NUNCA direcionar notificações produtivas para cá.
  */
 import {verifyOrderNotification} from './mercadopago-signature.mjs';
 
@@ -50,7 +51,8 @@ export async function diagnosticarWebhook(request,{enabled,secret}={}, {tempoLim
   if(bodyStatus==='grande') return json({resultado:'requisicao_invalida'},413);
   if(bodyStatus==='timeout') return json({resultado:'tempo_esgotado'},408);
   if(bodyStatus!=='ok') return json({resultado:'requisicao_invalida'},400);
-  return json({resultado:'assinatura_verificada_sem_processar'},200);
+  // Nunca confirma o recebimento: isto não armazena nem processa uma Order.
+  return json({resultado:'assinatura_verificada_sem_processar'},503);
  } catch {return json({resultado:'indisponivel'},503);}
 }
 
