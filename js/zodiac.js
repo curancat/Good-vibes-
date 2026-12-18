@@ -50,6 +50,37 @@
         playing = false;
         play.textContent = '▶ Ouvir trilha';
     }
+    // Abas só são ativadas quando o script está disponível; sem ele, todo o conteúdo permanece visível.
+    const tabs = ['signos', 'gold', 'cart'].map(name => ({
+        tab: document.getElementById(`zodiac-tab-${name}`),
+        panel: document.getElementById(`zodiac-panel-${name}`)
+    }));
+    if (tabs.every(item => item.tab && item.panel)) {
+        function activate(index, focus = false) {
+            tabs.forEach((item, i) => {
+                const active = i === index;
+                item.tab.setAttribute('aria-selected', String(active));
+                item.tab.tabIndex = active ? 0 : -1;
+                item.panel.hidden = !active;
+            });
+            // Não deixar música tocando com o controle escondido.
+            if (index !== 0) stop();
+            if (focus) tabs[index].tab.focus();
+        }
+        tabs.forEach((item, index) => {
+            item.tab.addEventListener('click', () => activate(index));
+            item.tab.addEventListener('keydown', event => {
+                let next;
+                if (event.key === 'ArrowRight') next = (index + 1) % tabs.length;
+                else if (event.key === 'ArrowLeft') next = (index + tabs.length - 1) % tabs.length;
+                else if (event.key === 'Home') next = 0;
+                else if (event.key === 'End') next = tabs.length - 1;
+                else return;
+                event.preventDefault(); activate(next, true);
+            });
+        });
+        activate(0);
+    }
     const product = document.getElementById('zodiac-product');
     const shopSummary = document.getElementById('zodiac-shop-summary');
     const shopCredits = document.getElementById('zodiac-shop-credits');

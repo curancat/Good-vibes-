@@ -2695,3 +2695,11 @@ html[data-zodiac] .app-header { border-radius: var(--z-panel); }
 .zodiac-cart ul { padding-left: 1.25rem; }
 .zodiac-cart li { margin: 0.55rem 0; }
 .zodiac-cart li button { margin-left: 0.5rem; }
+
+/* Navegação da simulação em telas pequenas e grandes. */
+.zodiac-tabs { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0; }
+.zodiac-tabs [role="tab"] { flex: 1 1 105px; min-height: 44px; padding: 9px 12px; border: 1px solid var(--border-color); border-radius: 12px; background: var(--card-bg); color: var(--text-color); cursor: pointer; font-weight: 700; }
+.zodiac-tabs [role="tab"][aria-selected="true"] { background: var(--chip-bg); outline: 2px solid var(--zodiac-accent, #9b6cbe); outline-offset: -2px; }
+.zodiac-tabs [role="tab"]:focus-visible { outline: 3px solid var(--zodiac-accent, #9b6cbe); outline-offset: 2px; }
+.zodiac-shop [role="tabpanel"][hidden] { display: none; }
+.zodiac-shop #zodiac-cart-status:empty { display: none; }

@@ -391,7 +391,15 @@
                     </div>
                     <div class="zodiac-prices card"><strong>Preços planejados</strong><p>Tema R$ 3 · Tema + trilha R$ 4 · 3 a 7 signos com trilhas R$ 10</p><small>Os valores e produtos ainda não estão disponíveis para compra.</small></div>
                     <section class="zodiac-shop card" aria-labelledby="zodiac-shop-title">
-                        <h3 id="zodiac-shop-title">Seleção de signos <small>— simulação</small></h3>
+                        <h3 id="zodiac-shop-title">Loja em preparação <small>— simulação</small></h3>
+                        <div class="zodiac-tabs" role="tablist" aria-label="Seções da simulação">
+                            <button type="button" role="tab" id="zodiac-tab-signos" aria-controls="zodiac-panel-signos" aria-selected="true">✨ Signos</button>
+                            <button type="button" role="tab" id="zodiac-tab-gold" aria-controls="zodiac-panel-gold" aria-selected="false" tabindex="-1">🪙 Gold</button>
+                            <button type="button" role="tab" id="zodiac-tab-cart" aria-controls="zodiac-panel-cart" aria-selected="false" tabindex="-1">🛒 Carrinho</button>
+                        </div>
+                        <p id="zodiac-cart-status" role="status" aria-live="polite"></p>
+                        <div id="zodiac-panel-signos" role="tabpanel" aria-labelledby="zodiac-tab-signos" tabindex="0">
+                        <h4>Seleção de signos</h4>
                         <p>Escolha um produto e os signos. Esta simulação não cria pedido, não salva a seleção e não cobra.</p>
                         <label for="zodiac-product">Produto</label>
                         <select id="zodiac-product">
@@ -404,7 +412,16 @@
                         <p id="zodiac-shop-credits" class="zodiac-note"></p>
                         <p class="zodiac-note">As faixas são de HoliznaCC0, disponibilizadas no Free Music Archive sob CC0 1.0. Os links dos álbuns estão abaixo.</p>
                         <button type="button" id="zodiac-cart-add" class="secondary-btn">＋ Adicionar à simulação</button>
-                        <div class="zodiac-gold-simulation">
+                        <div class="zodiac-controls card">
+                            <p id="zodiac-status" role="status" aria-live="polite">Escolha um signo para experimentar.</p>
+                            <button type="button" id="zodiac-music" class="secondary-btn" disabled>▶ Ouvir trilha</button>
+                            <button type="button" id="zodiac-reset" class="secondary-btn">✕ Encerrar prévia</button>
+                            <p class="zodiac-note">Cada audição da trilha é uma amostra de até 30 segundos e pode ser repetida. O tema é temporário e aparece só neste aparelho; não é salvo no perfil.</p>
+                            <p id="zodiac-track-credit" class="zodiac-note" aria-live="polite">Trilhas de HoliznaCC0; selecione um signo para ver a faixa.</p>
+                            <p class="zodiac-note">Álbuns: <a href="https://freemusicarchive.org/music/holiznacc0/gamer-soundtrack-beginnings/" target="_blank" rel="noopener noreferrer">Beginnings</a> e <a href="https://freemusicarchive.org/music/holiznacc0/gamer-soundtrack-caves/" target="_blank" rel="noopener noreferrer">Caves</a>, no Free Music Archive. As páginas das faixas informam <a href="https://creativecommons.org/publicdomain/zero/1.0/" target="_blank" rel="noopener noreferrer">CC0 1.0</a>.</p>
+                        </div>
+                        </div>
+                        <div class="zodiac-gold-simulation" id="zodiac-panel-gold" role="tabpanel" aria-labelledby="zodiac-tab-gold" tabindex="0">
                             <h4>Gold <small>— simulação</small></h4>
                             <p class="zodiac-note">Referência planejada: 100 gold por R$ 0,10. Escolha de 1 a 1.000.000 gold; frações de centavo são somadas e arredondadas no total.</p>
                             <label for="zodiac-gold-quantity">Quantidade de gold</label>
@@ -412,24 +429,15 @@
                             <button type="button" id="zodiac-cart-gold" class="secondary-btn">Adicionar ou atualizar gold simulado</button>
                             <p class="zodiac-note">Materiais ainda não estão disponíveis na simulação.</p>
                         </div>
-                        <div class="zodiac-cart" aria-labelledby="zodiac-cart-title">
+                        <div class="zodiac-cart" id="zodiac-panel-cart" role="tabpanel" aria-labelledby="zodiac-tab-cart" tabindex="0">
                             <h4 id="zodiac-cart-title">Carrinho simulado</h4>
                             <p class="zodiac-note">Somente para testar: não é uma compra e será apagado ao fechar ou atualizar a página.</p>
                             <ul id="zodiac-cart-items" aria-label="Itens da simulação"></ul>
                             <p id="zodiac-cart-total" aria-live="polite">Total simulado: R$ 0,00</p>
-                            <p id="zodiac-cart-status" role="status" aria-live="polite"></p>
                             <button type="button" id="zodiac-cart-clear" class="secondary-btn">Limpar carrinho</button>
+                            <button type="button" id="zodiac-buy-disabled" class="secondary-btn" disabled>Compra indisponível</button>
                         </div>
-                        <button type="button" id="zodiac-buy-disabled" class="secondary-btn" disabled>Compra indisponível</button>
                     </section>
-                    <div class="zodiac-controls card">
-                        <p id="zodiac-status" role="status" aria-live="polite">Escolha um signo para experimentar.</p>
-                        <button type="button" id="zodiac-music" class="secondary-btn" disabled>▶ Ouvir trilha</button>
-                        <button type="button" id="zodiac-reset" class="secondary-btn">✕ Encerrar prévia</button>
-                        <p class="zodiac-note">Cada audição da trilha é uma amostra de até 30 segundos e pode ser repetida. O tema é temporário e aparece só neste aparelho; não é salvo no perfil.</p>
-                        <p id="zodiac-track-credit" class="zodiac-note" aria-live="polite">Trilhas de HoliznaCC0; selecione um signo para ver a faixa.</p>
-                        <p class="zodiac-note">Álbuns: <a href="https://freemusicarchive.org/music/holiznacc0/gamer-soundtrack-beginnings/" target="_blank" rel="noopener noreferrer">Beginnings</a> e <a href="https://freemusicarchive.org/music/holiznacc0/gamer-soundtrack-caves/" target="_blank" rel="noopener noreferrer">Caves</a>, no Free Music Archive. As páginas das faixas informam <a href="https://creativecommons.org/publicdomain/zero/1.0/" target="_blank" rel="noopener noreferrer">CC0 1.0</a>.</p>
-                    </div>
                 </div>
             </section>
 
