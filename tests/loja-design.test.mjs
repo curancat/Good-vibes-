@@ -14,5 +14,5 @@ test('painel mantém acesso visual restrito, aviso e seções de demonstração'
  assert.match(app,/appId === 'admin-preview' && \(!adminPreviewPermitido/);assert.match(html,/Somente demonstração/);
  for(const id of ['admin-tab-pedido','admin-tab-conferencia','admin-tab-historico','admin-check-account','admin-check-pix'])assert.match(html,new RegExp(`id="${id}"`));
  assert.match(adminCss,/admin-in-app \.admin-tabs button\[aria-selected=true\]/);assert.match(adminCss,/@media \(max-width:360px\)/);
- assert.equal(version.version,'12.5.3');assert.ok(sw.includes('good-vibes-v12.5.3'));assert.ok(app.includes("const APP_VERSION = '12.5.3'"));
+ assert.equal(version.version,'12.5.4');assert.ok(sw.includes('good-vibes-v12.5.4'));assert.ok(app.includes("const APP_VERSION = '12.5.4'"));
 });

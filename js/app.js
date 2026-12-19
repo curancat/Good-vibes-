@@ -4747,29 +4747,32 @@ async function publishMarketListing() {
     const have = matQty(id);
     if (qty > have) { showToast(`Você só tem ${have}× ${item.name} 👀`, 'warn'); return; }
     const total = qty * priceEach;
-    // Escrow: os itens saem do baú e ficam travados no anúncio até vender ou expirar
-    const inv = { ...economyState.inv };
-    inv[id] = have - qty;
-    if (inv[id] <= 0) delete inv[id];
+    // Escrow: ler e gravar o baú na mesma transação; não reenviar uma cópia antiga depois.
+    const sellerUid = currentUser.uid;
+    const sellerName = currentUserProfile?.name || 'Alguém';
     try {
-        await obvRunTransaction(db, async (tx) => {
-            const ref = ecoUserRef();
+        const committedInv = await obvRunTransaction(db, async (tx) => {
+            const ref = doc(db, 'users', sellerUid);
             const u = (await tx.get(ref)).data() || {};
             const invNow = { ...(u.inv || {}) };
             const haveNow = invNow[id] || 0;
             if (haveNow < qty) throw new Error(`O baú mudou — você só tem ${haveNow}× ${item.name}`);
             invNow[id] = haveNow - qty;
             if (invNow[id] <= 0) delete invNow[id];
-            tx.set(ref, { inv: invNow }, { merge: true });
+            // O mapa inteiro deve substituir o anterior, inclusive removendo itens zerados.
+            tx.set(ref, { inv: invNow }, { mergeFields: ['inv'] });
             tx.set(doc(collection(db, 'market')), {
-                seller: currentUser.uid,
-                sellerName: currentUserProfile.name || 'Alguém',
+                seller: sellerUid,
+                sellerName,
                 itemId: id, qty, priceEach, price: total,
                 status: 'open', createdAt: serverTimestamp()
             });
+            return invNow;
         });
-        economyState = { ...economyState, inv };
-        await saveEconomy({ inv });
+        // Uma troca de conta durante a transação não deve atualizar a interface da conta nova.
+        if (currentUser?.uid !== sellerUid || !economyState) return;
+        economyState = { ...economyState, inv: committedInv };
+        refreshEconomyUI();
         addLedger('mercado', `Anunciou ${qty}× ${item.name} por ${fmtGold(total)}`, 0);
         const qtyEl = $('#market-qty'), priceEl = $('#market-price');
         if (qtyEl) qtyEl.value = '';
@@ -7842,7 +7845,7 @@ setInterval(tickClock, 1000);
 /* ================= ATUALIZAÇÃO DO APP (NOVA VERSÃO) ================= */
 // ATENÇÃO: subir junto com version.json/sw.js em CADA release — se ficar pra
 // trás, o app acha que há atualização pra sempre e o aviso não some.
-const APP_VERSION = '12.5.3';
+const APP_VERSION = '12.5.4';
 const appVersionEl = $('#app-version');
 if (appVersionEl) appVersionEl.textContent = `Good Vibes 🌊 · O Refúgio · v${APP_VERSION}`;
 let swRegistration = null;
