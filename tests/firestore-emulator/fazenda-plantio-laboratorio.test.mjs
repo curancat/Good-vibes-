@@ -68,3 +68,29 @@ test('bônus fictícios aceleram maturação e aplicam qualidade e quantidade co
   assert.equal(r.qualidade,roll<window.GV_KITCHEN.EFFECT_CAPS.farm_quality.cap?2:1);assert.equal(r.quantidade,2+r.qualidade+2);assert.deepEqual(await h.colher(watering),r);
  });
 });
+
+
+test('efeitos somam até o teto e expiram exatamente no instante indicado',async()=>{
+ await env.withSecurityRulesDisabled(async c=>{
+  const db=c.firestore(),ref=doc(db,'laboratorio_presentes_contas','alice');await create(db).plantar(planting);
+  const expiry=now+60000;await updateDoc(ref,{buffs:[
+   {effectId:'farm_grow',value:0.3,expiresAt:expiry},{effectId:'farm_grow',value:0.3,expiresAt:expiry},
+   {effectId:'farm_yield',value:0.6,expiresAt:expiry},{effectId:'farm_yield',value:0.6,expiresAt:expiry},
+   {effectId:'farm_yield',value:99,expiresAt:now+1}
+  ]});
+  await assert.rejects(create(db,()=>now+53999).colher(watering),/Colheita indisponível/);
+  await assert.rejects(create(db,()=>expiry).colher(watering),/Colheita indisponível/);
+  const h=create(db,()=>expiry-1),r=await h.colher(watering);assert.equal(r.qualidade,1);assert.equal(r.quantidade,4);
+ });
+});
+
+test('colheitas simultâneas com bônus não duplicam e repetição mantém recibo após expiração',async()=>{
+ await env.withSecurityRulesDisabled(async c=>{
+  const db=c.firestore(),ref=doc(db,'laboratorio_presentes_contas','alice');await create(db).plantar(planting);
+  await updateDoc(ref,{buffs:[{effectId:'farm_yield',value:5,expiresAt:now+120001}]});
+  const f=create(db,()=>now+120000),other={...watering,operacaoId:'80d092db-33bd-4cd9-92f8-9da1b9b10f7d'};
+  const results=await Promise.allSettled([f.colher(watering),f.colher(other)]),winners=results.filter(x=>x.status==='fulfilled');assert.equal(winners.length,1);
+  const r=winners[0].value;assert.equal(r.quantidade,5);assert.deepEqual(await create(db,()=>now+200000).colher(r.operacaoId===watering.operacaoId?watering:other),r);
+  assert.equal((await getDoc(ref)).data().food['tomate@1'],5);
+ });
+});

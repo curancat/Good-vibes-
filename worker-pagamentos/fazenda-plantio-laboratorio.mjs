@@ -6,7 +6,7 @@ const UID=/^[A-Za-z0-9_-]{1,128}$/;
 const OP=/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 export function criarPlantioFazendaLaboratorio({projectId,db,doc,runTransaction,autorizar,now,culturas,gerarId,segredoSorteio,tetos}){
  if(typeof projectId!=='string'||!PROJECT.test(projectId)||db?.app?.options?.projectId!==projectId||typeof doc!=='function'||typeof runTransaction!=='function'||typeof autorizar!=='function'||typeof now!=='function'||typeof gerarId!=='function'||!Array.isArray(culturas))throw Error('Configuração inválida');
- const caps={};for(const [name,max] of [['farm_grow',0.6],['farm_quality',1],['farm_yield',100]]){const value=tetos?.[name]?.cap;if(typeof value!=='number'||!Number.isFinite(value)||value<0||value>max)throw Error('Teto inválido');caps[name]=value;}
+ const caps={};for(const [name,max] of [['farm_grow',0.6],['farm_quality',1],['farm_yield',100]]){const value=tetos?.[name]?.cap;if(typeof value!=='number'||!Number.isFinite(value)||value<=0||value>max)throw Error('Teto inválido');caps[name]=value;}
  const sortear=criarSorteioFazendaLaboratorio(segredoSorteio);
  const catalog=new Map();for(const c of culturas){if(typeof c?.id!=='string'||!/^[\p{L}\p{N}_-]{1,100}$/u.test(c.id)||!Number.isSafeInteger(c.growSec)||c.growSec<1||catalog.has(c.id))throw Error('Catálogo inválido');catalog.set(c.id,c.growSec);}
  async function executar({token,uid,operacaoId,acao,indice,cultura}){
