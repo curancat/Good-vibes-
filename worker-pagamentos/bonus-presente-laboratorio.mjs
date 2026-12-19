@@ -6,7 +6,7 @@ export function calcularBonusPresenteLaboratorio({quantidade,tipo,buffs,agora}){
  const caps={gift_gold:0.5,market_luck:0.5},sum={gift_gold:0,market_luck:0};
  for(const buff of buffs){
   if(!buff||typeof buff!=='object')throw Error('Efeito inválido');
-  if(!(buff.effectId in sum))continue;
+  if(!Object.hasOwn(sum,buff.effectId))continue;
   if(typeof buff.value!=='number'||!Number.isFinite(buff.value)||buff.value<0||!Number.isSafeInteger(buff.expiresAt)||buff.expiresAt<0)throw Error('Efeito inválido');
   if(buff.expiresAt>agora)sum[buff.effectId]+=buff.value;
  }
