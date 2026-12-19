@@ -5,6 +5,7 @@ import {readFile,readFileSync} from 'node:fs';
 import vm from 'node:vm';
 import {initializeTestEnvironment} from '@firebase/rules-unit-testing';
 import {doc,getDoc,setDoc,runTransaction} from 'firebase/firestore';
+import {criarPlantioFazendaLaboratorio} from '../../worker-pagamentos/fazenda-plantio-laboratorio.mjs';
 import {criarTrabalhoTransacaoLaboratorio} from '../../worker-pagamentos/trabalho-transacao-laboratorio.mjs';
 import {criarReservaTrabalhoLaboratorio} from '../../worker-pagamentos/reserva-trabalho-laboratorio.mjs';
 import {criarPresenteGoldLaboratorio} from '../../worker-pagamentos/presente-gold-laboratorio.mjs';
@@ -64,5 +65,23 @@ test('entrega de loja fictícia e trabalho concorrentes preservam as duas altera
   assert.equal(w.status,'fulfilled');if(d.status==='rejected')await deliver(args);assert.equal(await deliver(args),'ja_aplicado');
   const a=(await getDoc(doc(db,'laboratorio_presentes_contas','alice'))).data();assert.equal(a.gold,200+w.value.ganho);assert.equal(a.inv.madeira_ficticia,12);assert.equal(a.inv.lingote_fictício,1);assert.equal(a.inv.arma_presilha,1);
   for(const bonus of w.value.bonus)assert.equal(a.inv[bonus.id],bonus.qty);
+ });
+});
+
+
+test('rega e trabalho concorrentes preservam a água, a plantação e o ganho',async()=>{
+ await env.clearFirestore();await env.withSecurityRulesDisabled(async c=>{
+  const db=c.firestore(),config={projectId,db,doc,runTransaction,autorizar:async token=>token==='alice'?{uid:'alice'}:null},clock=()=>now;
+  const ref=doc(db,'laboratorio_presentes_contas','alice');
+  await setDoc(ref,{gold:100,inv:{arma_presilha:1},jobCd:{},buffs:[],wateringCan:{water:3,max:8},farm:{unlocked:6,plots:Array(24).fill(null)},food:{},congelado:false,emprestimo:null});
+  const farm=criarPlantioFazendaLaboratorio({...config,now:clock,culturas:window.GV_KITCHEN.FARM_CROPS,tetos:window.GV_KITCHEN.EFFECT_CAPS,gerarId:()=> '90d092db-33bd-4cd9-92f8-9da1b9b10f7d',segredoSorteio:new Uint8Array(32).fill(42)});
+  await farm.plantar({token:'alice',uid:'alice',operacaoId:materialId,indice:0,cultura:'tomate'});
+  await criarReservaTrabalhoLaboratorio({...config,now:clock,gerarId:()=>workId,jobs})({token:'alice',uid:'alice',jobId:job.id});
+  const work=criarTrabalhoTransacaoLaboratorio({...config,now:clock,segredoSorteio:new Uint8Array(32).fill(42),jobs,effectCaps:window.GV_KITCHEN.EFFECT_CAPS});
+  const workArgs={token:'alice',uid:'alice',jobId:job.id,operacaoId:workId},waterArgs={token:'alice',uid:'alice',operacaoId:goldId,indice:0};
+  const [w,r]=await Promise.all([work(workArgs),farm.regar(waterArgs)]);
+  assert.deepEqual(await work(workArgs),w);assert.deepEqual(await farm.regar(waterArgs),r);
+  const a=(await getDoc(ref)).data();assert.equal(a.wateringCan.water,4);assert.equal(a.farm.plots[0].water,1);assert.equal(a.gold,100+w.ganho);assert.equal(a.inv.arma_presilha,1);
+  for(const bonus of w.bonus)assert.equal(a.inv[bonus.id],bonus.qty);
  });
 });
