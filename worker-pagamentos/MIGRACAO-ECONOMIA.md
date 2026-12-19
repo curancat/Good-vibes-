@@ -6,7 +6,8 @@
 
 - Nas regras locais, `users/{uid}` permite ao dono atualizar o documento quando não congelado. `gold` e `inv` vivem ali. Portanto, esconder o administrador ou bloquear atalhos não impede a própria pessoa de enviar uma atualização indevida. As regras também têm exceções de mecânicas especiais que precisam de revisão individual.
 - O aplicativo executa várias alterações em `js/app.js` via `saveEconomy`, `obvSetDoc` e transações diretas. Ele frequentemente envia um valor absoluto calculado de estado local. Mesmo que um backend credite um pedido com transação, uma gravação antiga do cliente pode sobrescrever esse crédito depois. Não usar liberação administrativa de gold sobre o modelo atual.
-- `tests/firestore-emulator/economia-atual.test.mjs` documenta esses dois comportamentos com dados fictícios. Seus testes descrevem a vulnerabilidade existente, **não são critérios de segurança aceitáveis**; devem ser substituídos por testes de bloqueio ao migrar.
+- As regras locais também permitem criar presente de gold sem exigir débito do remetente na mesma transação. O destinatário pode receber esse presente no fluxo atual. Mercado e freela usam presentes para pagamentos, portanto proteger apenas a tela de transferência não resolve; a correção exige fluxos autoritativos de ponta a ponta.
+- `tests/firestore-emulator/economia-atual.test.mjs` documenta esses comportamentos com dados fictícios. Seus testes descrevem a vulnerabilidade existente, **não são critérios de segurança aceitáveis**; devem ser substituídos por testes de bloqueio ao migrar.
 
 ## Superfície a migrar e testar
 
@@ -80,3 +81,7 @@ O anúncio no aplicativo relia o inventário na transação, mas depois gravava 
 ### Regras versionadas: presente de gold do Mercado
 
 O teste de compra no emulador falhou porque as regras versionadas liam `materialId` mesmo em um presente contendo apenas gold. O código local das regras agora usa valor padrão para esse campo ao verificar Relógio e Presilha, preservando as condições específicas para esses itens. A alteração **não foi publicada no Firebase** e não comprova quais regras estão implantadas. O teste foi reativado para validar o cenário; a revisão e a publicação das regras reais exigem cuidado e ainda não foram feitas. A alteração preventiva na interface de compra permanece retirada.
+
+### Critério para troca de regras
+
+Não copiar nem publicar as regras ainda. Além de revisar a diferença frente à versão efetivamente implantada, é necessário testar presentes de gold e material, itens especiais, Mercado e freela, e fechar as escritas diretas somente depois que todas as operações legítimas tenham substitutos seguros e clientes antigos sejam bloqueados. O teste que demonstra presente sem débito é uma caracterização de falha conhecida, não um teste de segurança aprovado. Backup, implantação, monitoramento e reversão precisam estar planejados antes da troca.

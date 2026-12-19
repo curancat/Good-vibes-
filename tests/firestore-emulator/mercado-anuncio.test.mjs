@@ -39,5 +39,6 @@ test('regras versionadas aceitam presente de gold e mantêm proteção dos itens
  const {assertFails,assertSucceeds}=await import('@firebase/rules-unit-testing');const db=env.authenticatedContext('alice').firestore();
  const base={from:'alice',fromName:'Alice',to:'bob',status:'pending'};
  await assertSucceeds(setDoc(doc(db,'gifts','gold'),{...base,gold:5}));
+ await assertSucceeds(setDoc(doc(db,'gifts','material'),{...base,materialId:'quartzo',materialQty:2}));
  for(const id of ['arma_relogio_de_bolso','arma_presilha'])await assertFails(setDoc(doc(db,'gifts',id),{...base,materialId:id,materialQty:1}));
 });

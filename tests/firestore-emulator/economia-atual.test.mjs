@@ -31,3 +31,12 @@ test('situação atual: escrita antiga do cliente pode sobrescrever crédito adm
  await assertSucceeds(updateDoc(ref,{gold:stale-10}));
  assert.equal((await getDoc(ref)).data().gold,90);
 });
+
+test('situação atual: presente de gold pode ser criado sem débito do remetente',async()=>{
+ const alice=env.authenticatedContext('alice').firestore();
+ const gift=doc(alice,'gifts','presente_sem_debito');
+ await assertSucceeds(setDoc(gift,{from:'alice',fromName:'Alice',to:'bob',status:'pending',gold:100000}));
+ assert.equal((await getDoc(doc(alice,'users','alice'))).data().gold,100);
+ const bob=env.authenticatedContext('bob').firestore();
+ assert.equal((await getDoc(doc(bob,'gifts','presente_sem_debito'))).data().gold,100000);
+});
