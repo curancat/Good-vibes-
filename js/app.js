@@ -4791,28 +4791,35 @@ async function buyMarketListing(id) {
     if (!l) { showToast('Anúncio não encontrado — atualizando…', 'info'); await refreshMarket(); return; }
     if (l.seller === currentUser.uid) { showToast('Esse anúncio é seu 😄', 'info'); return; }
     const qty = Number(l.qty) || 1;
+    const quotedPrice = Number(l.price) || 0;
     const marketDiscount = Math.min(0.5, buffValue('market_buy'));
-    const total = Math.max(1, Math.floor((Number(l.price) || 0) * (1 - marketDiscount)));
+    const total = Math.max(1, Math.floor(quotedPrice * (1 - marketDiscount)));
     const m = marketItemOf(l.itemId);
+    const buyerUid = currentUser.uid;
+    const buyerName = currentUserProfile?.name || 'Alguém';
+    const buyerRef = doc(db, 'users', buyerUid);
     try {
         await obvRunTransaction(db, async (tx) => {
             const mref = doc(db, 'market', id);
             const ms = await tx.get(mref);
             const md = ms.data();
             if (!md || md.status !== 'open') throw new Error('Esse anúncio já foi vendido ou retirado.');
-            if (md.seller === currentUser.uid) throw new Error('Esse anúncio é seu 😄');
-            const buyerRef = ecoUserRef();
+            if (md.seller === buyerUid) throw new Error('Esse anúncio é seu 😄');
+            // Não concluir uma compra com os dados de uma listagem desatualizada.
+            if (md.seller !== l.seller || md.itemId !== l.itemId || !Number.isSafeInteger(md.qty) || md.qty < 1 || md.qty !== qty || !Number.isSafeInteger(md.price) || md.price < 1 || md.price !== quotedPrice) {
+                throw new Error('Esse anúncio mudou. Confira os dados atualizados antes de comprar.');
+            }
             const u = (await tx.get(buyerRef)).data() || {};
             const gold = typeof u.gold === 'number' ? u.gold : 0;
             if (gold < total) throw new Error(`Faltam ${fmtGold(total - gold)} 🪙`);
             const inv = { ...(u.inv || {}) };
             inv[md.itemId] = (inv[md.itemId] || 0) + (Number(md.qty) || 1);
             tx.set(buyerRef, { gold: gold - total, inv }, { merge: true });
-            tx.set(mref, { status: 'sold', buyerId: currentUser.uid, buyerName: currentUserProfile.name || 'Alguém', soldAt: serverTimestamp() }, { merge: true });
+            tx.set(mref, { status: 'sold', buyerId: buyerUid, buyerName, soldAt: serverTimestamp() }, { merge: true });
             // Pagamento pro vendedor via presente (ele resgata ao abrir o app)
             tx.set(doc(collection(db, 'gifts')), {
-                from: currentUser.uid,
-                fromName: currentUserProfile.name || 'Alguém',
+                from: buyerUid,
+                fromName: buyerName,
                 to: md.seller,
                 status: 'pending',
                 createdAt: serverTimestamp(),
@@ -4821,7 +4828,9 @@ async function buyMarketListing(id) {
                 marketId: id
             });
         });
-        const fresh = await getDoc(ecoUserRef());
+        if (currentUser?.uid !== buyerUid || !economyState) return;
+        const fresh = await getDoc(buyerRef);
+        if (currentUser?.uid !== buyerUid || !economyState) return;
         economyState = normalizeEconomy(fresh.data() || {});
         addLedger('mercado', `Compra: ${qty}× ${m.name} de ${l.sellerName || 'alguém'}`, -total);
         refreshEconomyUI();
@@ -7845,7 +7854,7 @@ setInterval(tickClock, 1000);
 /* ================= ATUALIZAÇÃO DO APP (NOVA VERSÃO) ================= */
 // ATENÇÃO: subir junto com version.json/sw.js em CADA release — se ficar pra
 // trás, o app acha que há atualização pra sempre e o aviso não some.
-const APP_VERSION = '12.5.4';
+const APP_VERSION = '12.5.5';
 const appVersionEl = $('#app-version');
 if (appVersionEl) appVersionEl.textContent = `Good Vibes 🌊 · O Refúgio · v${APP_VERSION}`;
 let swRegistration = null;

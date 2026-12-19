@@ -76,3 +76,7 @@ Foi acrescentado um teste que executa a função `doJob` do próprio aplicativo 
 ### Correção pontual no Mercado
 
 O anúncio no aplicativo relia o inventário na transação, mas depois gravava uma cópia anterior da memória. Isso podia apagar mudanças concorrentes. A publicação agora substitui o mapa `inv` dentro da transação (inclusive removendo a última unidade), usa o mapa retornado sem uma segunda gravação e evita atualizar a interface de outra conta se houver troca de sessão. Testes da função real cobrem inventário antigo, quantidade insuficiente, preservação de itens e troca de conta; há também teste no emulador das regras versionadas. Essa correção não impede outros caminhos ou clientes antigos de sobrescreverem saldos e não torna a economia segura para venda.
+
+### Compra de anúncio desatualizado
+
+O comprador agora compara, dentro da transação, vendedor, item, quantidade e preço lidos do anúncio com o que estava exibido; se mudarem, a compra é cancelada e a lista é atualizada. Também evita atualizar a interface de outra conta após troca de sessão. Testes cobrem dados alterados, desconto, saldo, destinatário e o fluxo no emulador. Isso protege contra dados desatualizados nesse caminho, **não** impede um cliente modificado de escrever diretamente no modelo atual e não habilita venda real.

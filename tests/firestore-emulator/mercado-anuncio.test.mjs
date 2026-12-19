@@ -20,3 +20,16 @@ test('anúncio remove a última unidade e preserva alterações do baú e outros
  const user=(await getDoc(doc(db,'users','alice'))).data(),list=(await getDocs(collection(db,'market'))).docs;
  assert.deepEqual(user.inv,{quartzo:9});assert.equal(user.gold,10);assert.equal(user.nome,'preservado');assert.equal(list.length,1);assert.equal(list[0].data().qty,2);assert.equal(list[0].data().price,8);assert.ok(messages.some(x=>x.includes('no Mercado')));
 });
+
+test('compra real da função no emulador grava saldo, anúncio e pagamento ao vendedor',async()=>{
+ await env.withSecurityRulesDisabled(async ctx=>{const db=ctx.firestore();await setDoc(doc(db,'users','alice'),{gold:100,inv:{quartzo:3}});await setDoc(doc(db,'market','oferta'),{seller:'bob',sellerName:'Bob',itemId:'quartzo',qty:2,priceEach:20,price:40,status:'open'});});
+ const source=await readFile(new URL('../../js/app.js',import.meta.url),'utf8'),start=source.indexOf('async function buyMarketListing(id) {'),end=source.indexOf('async function cancelMarketListing(',start);assert.ok(start>=0&&end>start);
+ const db=env.authenticatedContext('alice').firestore(),listing={id:'oferta',seller:'bob',sellerName:'Bob',itemId:'quartzo',qty:2,price:40,status:'open'},messages=[];
+ const ctx={db,doc,collection,currentUser:{uid:'alice'},currentUserProfile:{name:'Alice'},economyState:{gold:100,inv:{quartzo:3}},ECO:{},marketListings:[listing],buffValue:()=>0,marketItemOf:()=>({name:'Quartzo'}),fmtGold:String,serverTimestamp:()=>new Date(),
+  showToast:t=>messages.push(t),refreshMarket:async()=>{},refreshEconomyUI:()=>{},vibrate:()=>{},addLedger:()=>{},normalizeEconomy:x=>x,getDoc,
+  obvRunTransaction:(database,fn)=>runTransaction(database,tx=>fn({get:ref=>tx.get(ref),set:(ref,data,opts)=>tx.set(ref,structuredClone(data),opts?structuredClone(opts):undefined)}))};
+ vm.runInNewContext(source.slice(start,end)+'\nthis.executar=buyMarketListing;',ctx);await ctx.executar('oferta');
+ const buyer=(await getDoc(doc(db,'users','alice'))).data(),market=(await getDoc(doc(db,'market','oferta'))).data();
+ let gifts;await env.withSecurityRulesDisabled(async c=>{gifts=(await getDocs(collection(c.firestore(),'gifts'))).docs.map(d=>d.data());});
+ assert.equal(buyer.gold,60);assert.equal(buyer.inv.quartzo,5);assert.equal(market.status,'sold');assert.equal(market.buyerId,'alice');assert.equal(gifts.length,1);assert.equal(gifts[0].gold,40);assert.equal(gifts[0].to,'bob');assert.ok(messages.some(m=>m.includes('é seu')));
+});

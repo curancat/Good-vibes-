@@ -1,4 +1,4 @@
 {
-  "version": "12.5.4",
-  "notes": "v12.5.4 — Correção de concorrência ao publicar anúncio no Mercado."
+  "version": "12.5.5",
+  "notes": "v12.5.5 — Conferência de anúncios antes da compra no Mercado."
 }
