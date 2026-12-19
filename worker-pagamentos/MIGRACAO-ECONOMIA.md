@@ -117,3 +117,7 @@ O trabalho e sua reserva agora compartilham a conta fictícia dos experimentos d
 ### Cosmético e trabalho em conta fictícia compartilhada
 
 O adaptador REST de cosmético do laboratório também foi apontado para a conta fictícia comum. Um teste no emulador cruza compra e trabalho simultâneos, com reenvio de compra não confirmada e conferência de saldo, item e inventário. O teste usa credencial de emulador e identidades fictícias; não prova segurança do backend, não migra dados reais, não implementa todos os caminhos e não autoriza venda nem publicação de regras.
+
+### Entrega mista e trabalho em conta fictícia compartilhada
+
+O experimento de entrega de gold e materiais usa a mesma conta demo dos testes de trabalho e presentes. Um teste no emulador executa entrega e trabalho simultaneamente, reconsulta eventual operação não confirmada e confere saldo, inventário e Presilha. As quantidades, o operador e a referência são fictícios: não verificam Pix, não dão autorização real e não corrigem o cliente atual. Nada foi implantado ou habilitado para venda.

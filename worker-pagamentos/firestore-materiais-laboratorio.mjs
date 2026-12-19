@@ -53,7 +53,7 @@ export function criarEntregaMateriaisLaboratorio({projectId,getAccessToken,fetch
   const load=async()=>decodeOrder(await read('laboratorio_materiais_pedidos',orderId,h),orderId,planear);
   const loaded=await load(),refHash=await digest(referencia),planHash=await digest(JSON.stringify(loaded.normalized)),plan=loaded.plan;
   if(loaded.pedido.status==='confirmado')return completed(loaded,refHash,h);
-  const user=await read('laboratorio_materiais_contas',plan.uid,h);
+  const user=await read('laboratorio_presentes_contas',plan.uid,h);
   if(!user?.fields||typeof user.updateTime!=='string'||!user.updateTime||!user.fields.inv?.mapValue)throw Error('Conta indisponível');
   const oldFields=user.fields.inv.mapValue.fields??{};
   if(typeof oldFields!=='object'||Array.isArray(oldFields))throw Error('Inventário inválido');
@@ -65,7 +65,7 @@ export function criarEntregaMateriaisLaboratorio({projectId,getAccessToken,fetch
   const invFields=Object.fromEntries(Object.entries(inv).map(([id,n])=>[id,{integerValue:String(n)}]));
   const body={writes:[
    {update:{name:`${root}/laboratorio_materiais_pedidos/${orderId}`,fields:{status:{stringValue:'confirmado'}}},updateMask:{fieldPaths:['status']},currentDocument:{updateTime:loaded.version}},
-   {update:{name:`${root}/laboratorio_materiais_contas/${plan.uid}`,fields:{gold:{integerValue:String(gold)},inv:{mapValue:{fields:invFields}}}},updateMask:{fieldPaths:['gold','inv']},currentDocument:{updateTime:user.updateTime}},
+   {update:{name:`${root}/laboratorio_presentes_contas/${plan.uid}`,fields:{gold:{integerValue:String(gold)},inv:{mapValue:{fields:invFields}}}},updateMask:{fieldPaths:['gold','inv']},currentDocument:{updateTime:user.updateTime}},
    {update:{name:`${root}/laboratorio_materiais_recibos/${orderId}`,fields:{orderId:{stringValue:orderId},uid:{stringValue:plan.uid},planoHash:{stringValue:planHash},referenciaHash:{stringValue:refHash},operador:{stringValue:identity.uid}}},updateTransforms:[{fieldPath:'at',setToServerValue:'REQUEST_TIME'}],currentDocument:{exists:false}},
    {update:{name:`${root}/laboratorio_materiais_referencias/${refHash}`,fields:{orderId:{stringValue:orderId},uid:{stringValue:plan.uid}}},currentDocument:{exists:false}}
   ]};

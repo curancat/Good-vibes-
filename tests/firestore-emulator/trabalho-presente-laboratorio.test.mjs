@@ -8,6 +8,7 @@ import {doc,getDoc,setDoc,runTransaction} from 'firebase/firestore';
 import {criarTrabalhoTransacaoLaboratorio} from '../../worker-pagamentos/trabalho-transacao-laboratorio.mjs';
 import {criarReservaTrabalhoLaboratorio} from '../../worker-pagamentos/reserva-trabalho-laboratorio.mjs';
 import {criarPresenteGoldLaboratorio} from '../../worker-pagamentos/presente-gold-laboratorio.mjs';
+import {criarEntregaMateriaisLaboratorio} from '../../worker-pagamentos/firestore-materiais-laboratorio.mjs';
 import {criarCompraCosmeticoLaboratorio} from '../../worker-pagamentos/firestore-compra-cosmetico-laboratorio.mjs';
 import {criarPlanejadorCosmeticoLaboratorio} from '../../worker-pagamentos/compra-cosmetico-laboratorio.mjs';
 import {criarPresenteMaterialLaboratorio} from '../../worker-pagamentos/presente-material-laboratorio.mjs';
@@ -45,6 +46,23 @@ test('compra de cosmético e trabalho concorrentes preservam saldo e inventário
   const [w,b]=await Promise.allSettled([work({token:'alice',uid:'alice',jobId:job.id,operacaoId:workId}),buy(args)]);
   assert.equal(w.status,'fulfilled');if(b.status==='rejected')await buy(args);
   const a=(await getDoc(doc(db,'laboratorio_presentes_contas','alice'))).data();assert.equal(a.gold,1000+w.value.ganho-item.price);assert.deepEqual(a.cosmetics,[item.id]);assert.equal(a.inv.arma_presilha,1);
+  for(const bonus of w.value.bonus)assert.equal(a.inv[bonus.id],bonus.qty);
+ });
+});
+
+test('entrega de loja fictícia e trabalho concorrentes preservam as duas alterações',async()=>{
+ await env.clearFirestore();await env.withSecurityRulesDisabled(async c=>{
+  const db=c.firestore(),auth=async token=>token==='alice'?{uid:'alice'}:null,config={projectId,db,doc,runTransaction,autorizar:auth};
+  await setDoc(doc(db,'laboratorio_presentes_contas','alice'),{gold:100,inv:{madeira_ficticia:2,arma_presilha:1},jobCd:{},buffs:[],wateringCan:{water:3,max:8},congelado:false,emprestimo:null});
+  await setDoc(doc(db,'laboratorio_materiais_pedidos',goldId),{orderId:goldId,uid:'alice',catalogo:'laboratorio-1',status:'reservado',moeda:'BRL',valorCentavos:21,itens:[{produto:'gold',quantidade:100},{produto:'material',materialId:'madeira_ficticia',quantidade:10},{produto:'material',materialId:'lingote_fictício',quantidade:1}]});
+  await criarReservaTrabalhoLaboratorio({...config,now:()=>now,gerarId:()=>workId,jobs})({token:'alice',uid:'alice',jobId:job.id});
+  const work=criarTrabalhoTransacaoLaboratorio({...config,now:()=>now,segredoSorteio:new Uint8Array(32).fill(42),jobs,effectCaps:window.GV_KITCHEN.EFFECT_CAPS});
+  const fetcher=(url,opts)=>{const u=new URL(url);if(u.origin!=='https://firestore.googleapis.com'||!u.pathname.startsWith(`/v1/projects/${projectId}/databases/(default)/documents`))throw Error('Rede externa bloqueada');return fetch(`http://127.0.0.1:8080${u.pathname}${u.search}`,opts);};
+  const deliver=criarEntregaMateriaisLaboratorio({projectId,fetcher,getAccessToken:async()=> 'owner',autorizar:async token=>token==='operador-ficticio'?{uid:'operador-ficticio'}:null,catalogo:'laboratorio-1',materiais:{madeira_ficticia:8,lingote_fictício:25},goldPorCentavo:10});
+  const args={credencialOperador:'operador-ficticio',orderId:goldId,referencia:'pix-ficticio-123'};
+  const [w,d]=await Promise.allSettled([work({token:'alice',uid:'alice',jobId:job.id,operacaoId:workId}),deliver(args)]);
+  assert.equal(w.status,'fulfilled');if(d.status==='rejected')await deliver(args);assert.equal(await deliver(args),'ja_aplicado');
+  const a=(await getDoc(doc(db,'laboratorio_presentes_contas','alice'))).data();assert.equal(a.gold,200+w.value.ganho);assert.equal(a.inv.madeira_ficticia,12);assert.equal(a.inv.lingote_fictício,1);assert.equal(a.inv.arma_presilha,1);
   for(const bonus of w.value.bonus)assert.equal(a.inv[bonus.id],bonus.qty);
  });
 });
