@@ -137,3 +137,7 @@ O experimento de entrega de gold e materiais usa a mesma conta demo dos testes d
 ### Preparo de cozinha sem minijogo — laboratório
 
 `preparo-cozinha-laboratorio.mjs` une a seleção fictícia de ingredientes ao registro atômico de forno, recibo e identificador gerado pelo servidor de teste; os testes seguem até a coleta fictícia e verificam recuperação de resposta perdida mesmo se o relógio e o gerador ficarem indisponíveis após o commit. **Simula sucesso sem minijogo**, recusa efeitos de velocidade/qualidade ativos e não cria ingredientes confiáveis. Não é equivalente ao fluxo do app (inclusive falha e fornalha cheia), nem uma rota implantada. Falta implementar e proteger os minijogos, efeitos, origem dos ingredientes, política de IDs e migração dos registros reais; não publicar regras com base nesse experimento.
+
+### Entrega fictícia e conta congelada
+
+A entrega fictícia de materiais e gold agora exige `congelado: false` explícito na conta demo. Testes verificam recusa para campo ausente ou conta congelada e simulação de congelamento entre leitura e commit: a versão anterior não é gravada, e apenas uma tentativa após descongelamento entrega. Isso é uma política restritiva de laboratório, não prova que represente corretamente todas as mecânicas de congelamento ou de reembolso reais; não altera contas ou regras do Firebase publicado.

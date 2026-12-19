@@ -15,7 +15,7 @@ let env;
 before(async()=>{env=await initializeTestEnvironment({projectId,firestore:{rules:await readFile(new URL('../../firestore.rules',import.meta.url),'utf8')}});});
 after(async()=>{if(env)await env.cleanup();});
 beforeEach(async()=>{await env.clearFirestore();await env.withSecurityRulesDisabled(async ctx=>{
- const db=ctx.firestore();await setDoc(doc(db,'laboratorio_presentes_contas','alice'),{gold:50,inv:{madeira_ficticia:2,outro_item:4},perfil:'preservado'});
+ const db=ctx.firestore();await setDoc(doc(db,'laboratorio_presentes_contas','alice'),{gold:50,inv:{madeira_ficticia:2,outro_item:4},perfil:'preservado',congelado:false});
  for(const id of ids)await setDoc(doc(db,'laboratorio_materiais_pedidos',id),order(id));
 });});
 async function get(col,id){let data;await env.withSecurityRulesDisabled(async ctx=>{data=(await getDoc(doc(ctx.firestore(),col,id))).data();});return data;}
@@ -121,4 +121,18 @@ test('pedido alterado antes do commit, mesmo com total igual, não entrega plano
  assert.equal((await get('laboratorio_materiais_pedidos',ids[0])).status,'reservado');assert.equal(await get('laboratorio_materiais_recibos',ids[0]),undefined);
  assert.equal(await entregar(args()),'aplicado');
  const after=await get('laboratorio_presentes_contas','alice');assert.equal(after.gold,142);assert.equal(after.inv.madeira_ficticia,13);
+});
+
+test('conta congelada ou sem confirmação explícita de descongelamento não recebe entrega',async()=>{
+ const entregar=criarEntregaMateriaisLaboratorio(config);
+ await env.withSecurityRulesDisabled(ctx=>updateDoc(doc(ctx.firestore(),'laboratorio_presentes_contas','alice'),{congelado:true}));await assert.rejects(entregar(args()),/Conta indisponível/);
+ await env.withSecurityRulesDisabled(ctx=>setDoc(doc(ctx.firestore(),'laboratorio_presentes_contas','alice'),{gold:50,inv:{madeira_ficticia:2}}));await assert.rejects(entregar(args()),/Conta indisponível/);
+ assert.equal((await get('laboratorio_presentes_contas','alice')).gold,50);assert.equal((await get('laboratorio_materiais_pedidos',ids[0])).status,'reservado');assert.equal(await get('laboratorio_materiais_recibos',ids[0]),undefined);
+});
+test('congelamento após leitura impede commit; só entrega após descongelar',async()=>{
+ let raced=false;const entregar=criarEntregaMateriaisLaboratorio({...config,fetcher:async(url,opts)=>{
+  if(url.endsWith('/documents:commit')&&!raced){raced=true;await env.withSecurityRulesDisabled(ctx=>updateDoc(doc(ctx.firestore(),'laboratorio_presentes_contas','alice'),{congelado:true}));}return fetcher(url,opts);
+ }});
+ await assert.rejects(entregar(args()));assert.equal((await get('laboratorio_presentes_contas','alice')).gold,50);assert.equal((await get('laboratorio_materiais_pedidos',ids[0])).status,'reservado');assert.equal(await get('laboratorio_materiais_recibos',ids[0]),undefined);
+ await assert.rejects(entregar(args()),/Conta indisponível/);await env.withSecurityRulesDisabled(ctx=>updateDoc(doc(ctx.firestore(),'laboratorio_presentes_contas','alice'),{congelado:false}));assert.equal(await entregar(args()),'aplicado');assert.equal((await get('laboratorio_presentes_contas','alice')).gold,150);
 });

@@ -54,7 +54,7 @@ export function criarEntregaMateriaisLaboratorio({projectId,getAccessToken,fetch
   const loaded=await load(),refHash=await digest(referencia),planHash=await digest(JSON.stringify(loaded.normalized)),plan=loaded.plan;
   if(loaded.pedido.status==='confirmado')return completed(loaded,refHash,h);
   const user=await read('laboratorio_presentes_contas',plan.uid,h);
-  if(!user?.fields||typeof user.updateTime!=='string'||!user.updateTime||!user.fields.inv?.mapValue)throw Error('Conta indisponível');
+  if(!user?.fields||typeof user.updateTime!=='string'||!user.updateTime||!user.fields.inv?.mapValue||user.fields.congelado?.booleanValue!==false)throw Error('Conta indisponível');
   const oldFields=user.fields.inv.mapValue.fields??{};
   if(typeof oldFields!=='object'||Array.isArray(oldFields))throw Error('Inventário inválido');
   const inv=Object.create(null);
