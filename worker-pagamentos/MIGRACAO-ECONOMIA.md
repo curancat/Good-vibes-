@@ -133,3 +133,7 @@ O experimento de entrega de gold e materiais usa a mesma conta demo dos testes d
 ### Coleta da fornalha — laboratório restrito
 
 `fornalha-coleta-laboratorio.mjs` retira pratos prontos fictícios com recibo idempotente, mantém os que ainda não estão prontos e foi ligado ao consumo fictício de bônus. A dose dupla agora usa sorteio HMAC fictício estável por identificador de cozimento e registra o resultado no recibo. Ainda não existe criação confiável desses identificadores, política contra reuso ou gestão de chave, e dados de forno antigos sem identificador são recusados. O servidor de produção ainda não prepara nem valida os pratos, o tempo ou seus ingredientes; o app atual não usa este código. Não altera regras e não habilita vendas.
+
+### Preparo de cozinha sem minijogo — laboratório
+
+`preparo-cozinha-laboratorio.mjs` une a seleção fictícia de ingredientes ao registro atômico de forno, recibo e identificador gerado pelo servidor de teste; o teste segue até a coleta fictícia. **Simula sucesso sem minijogo**, recusa efeitos de velocidade/qualidade ativos e não cria ingredientes confiáveis. Não é equivalente ao fluxo do app (inclusive falha e fornalha cheia), nem uma rota implantada. Falta implementar e proteger os minijogos, efeitos, origem dos ingredientes, política de IDs e migração dos registros reais; não publicar regras com base nesse experimento.
