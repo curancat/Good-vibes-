@@ -97,3 +97,7 @@ Não copiar nem publicar as regras ainda. Além de revisar a diferença frente �
 ### Presente pendente de gold em laboratório
 
 `presente-gold-laboratorio.mjs` demonstra, somente em projeto `demo-`, o débito na criação do presente e o resgate idempotente em transações distintas. Os testes usam identidades fictícias e coleções inacessíveis a clientes comuns. É uma simplificação sem bônus nem materiais; não se conecta ao app, à economia real, a Mercado/freela, nem trata regras especiais, cancelamento, expiração, histórico e recuperação operacional completos. IDs, autenticação, congelamento, saldos, efeitos e suas origens ainda exigem um serviço real confiável antes de qualquer integração. Não publicar regras com base nesse experimento.
+
+### Cálculo de bônus de presente isolado
+
+`bonus-presente-laboratorio.mjs` calcula bônus para valores inteiros, com teto de 50% por efeito e arredondamento da fórmula atual; testes comparam os tetos com `js/kitchen-data.js` e exercitam presente, freela e Mercado, efeitos expirados e limites. **Não está ligado ao experimento de resgate nem ao jogo.** O app atual pode conter efeitos ou saldos históricos fora do domínio aceito pelo experimento. A fonte, integridade, instante de expiração, efeitos reais, compatibilidade e proteção contra repetição ainda precisam ser definidos e validados no servidor antes de integrar. Não publicar regras baseado nesse cálculo.
