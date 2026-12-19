@@ -25,7 +25,7 @@ test('compra no emulador grava saldo, anúncio e pagamento ao vendedor',async()=
  await env.withSecurityRulesDisabled(async ctx=>{const db=ctx.firestore();await setDoc(doc(db,'users','alice'),{gold:100,inv:{quartzo:3}});await setDoc(doc(db,'market','oferta'),{seller:'bob',sellerName:'Bob',itemId:'quartzo',qty:2,priceEach:20,price:40,status:'open'});});
  const source=await readFile(new URL('../../js/app.js',import.meta.url),'utf8'),start=source.indexOf('async function buyMarketListing(id) {'),end=source.indexOf('async function cancelMarketListing(',start);assert.ok(start>=0&&end>start);
  const db=env.authenticatedContext('alice').firestore(),listing={id:'oferta',seller:'bob',sellerName:'Bob',itemId:'quartzo',qty:2,price:40,status:'open'},messages=[];
- const ctx={db,doc,collection,currentUser:{uid:'alice'},currentUserProfile:{name:'Alice'},economyState:{gold:100,inv:{quartzo:3}},ECO:{},marketListings:[listing],buffValue:()=>0,marketItemOf:()=>({name:'Quartzo'}),fmtGold:String,serverTimestamp:()=>new Date(),
+ const ctx={db,doc,collection,ecoUserRef:()=>doc(db,'users','alice'),currentUser:{uid:'alice'},currentUserProfile:{name:'Alice'},economyState:{gold:100,inv:{quartzo:3}},ECO:{},marketListings:[listing],buffValue:()=>0,marketItemOf:()=>({name:'Quartzo'}),fmtGold:String,serverTimestamp:()=>new Date(),
   showToast:t=>messages.push(t),refreshMarket:async()=>{},refreshEconomyUI:()=>{},vibrate:()=>{},addLedger:()=>{},normalizeEconomy:x=>x,getDoc,
   obvRunTransaction:(database,fn)=>runTransaction(database,tx=>fn({get:ref=>tx.get(ref),set:(ref,data,opts)=>tx.set(ref,structuredClone(data),opts?structuredClone(opts):undefined)}))};
  vm.runInNewContext(source.slice(start,end)+'\nthis.executar=buyMarketListing;',ctx);await ctx.executar('oferta');
