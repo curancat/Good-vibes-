@@ -36,6 +36,7 @@
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@200;300;400;500;600;700;800;900&family=Cinzel:wght@500;700;800;900&family=Alegreya:ital,wght@0,500;0,600;0,700;1,500&display=swap" rel="stylesheet">
     <script src="https://cdnjs.cloudflare.com/ajax/libs/crypto-js/4.1.1/crypto-js.min.js"></script>
     <link rel="stylesheet" href="css/style.css">
+    <link rel="stylesheet" href="css/admin-loja-laboratorio.css">
 </head>
 <body>
 
@@ -160,8 +161,12 @@
                 <!-- Grade de aplicativos -->
                 <div class="app-grid" id="app-grid"></div>
 
-                <!-- Marcador de página -->
-                <div class="page-dots" aria-hidden="true"><span class="page-dot active"></span></div>
+                <!-- Navegação acessível entre páginas da grade -->
+                <nav class="home-pages" aria-label="Páginas de aplicativos">
+                    <button type="button" id="home-page-prev" aria-label="Página anterior de aplicativos">‹</button>
+                    <span id="home-page-label" aria-live="polite">Página 1 de 1</span>
+                    <button type="button" id="home-page-next" aria-label="Próxima página de aplicativos">›</button>
+                </nav>
 
                 <!-- Dock -->
                 <div class="dock" id="dock"></div>
@@ -351,6 +356,8 @@
                 </header>
                 <div class="app-body">
                     <div class="profile-card card">
+                        <!-- Decoração local da prévia: não altera a capa salva do perfil. -->
+                        <div class="zodiac-profile-banner" aria-hidden="true"><span>PRÉVIA DO ZODÍACO</span></div>
                         <div class="profile-cover" id="profile-cover" hidden></div>
                         <div class="profile-avatar-wrap">
                             <div id="my-avatar-display" class="profile-avatar">GV</div>
@@ -368,6 +375,143 @@
                         <button class="primary-btn wide" data-open-app="settings">✏️ Editar Perfil</button>
                     </div>
                 </div>
+            </section>
+
+            <!-- ============ APP: ZODÍACO (PRÉVIA, SEM COBRANÇA) ============ -->
+            <section class="app-window" id="app-zodiac" data-app="zodiac" aria-label="Zodíaco">
+                <header class="app-header">
+                    <button class="app-back" data-close-app aria-label="Voltar para a tela inicial"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg><span>Início</span></button>
+                    <h2 class="app-title">✨ Zodíaco</h2><span class="app-header-spacer"></span>
+                </header>
+                <div class="app-body zodiac-body">
+                    <div class="zodiac-hero card">
+                        <div class="zodiac-hero-top"><p class="zodiac-eyebrow">✦ UMA CONSTELAÇÃO SÓ SUA</p><span class="zodiac-preview-pill">PRÉVIA GRATUITA</span></div>
+                        <div class="zodiac-hero-copy"><h3>Seu signo.<br><em>Seu universo.</em></h3>
+                        <p>Explore os 12 signos e experimente uma decoração feita para combinar com a sua energia.</p></div>
+                        <div class="zodiac-orbit" aria-hidden="true"><span>✧</span><b>☾</b><i>✦</i></div>
+                        <p class="zodiac-notice"><strong>Loja em preparação.</strong> Nenhum pagamento é cobrado e nenhuma compra é realizada.</p>
+                    </div>
+                    <div class="zodiac-prices card">
+                        <div class="zodiac-section-heading"><div><span class="zodiac-overline">SEU CÉU, SUA ESCOLHA</span><strong>Preços planejados</strong></div><span aria-hidden="true">✧</span></div>
+                        <div class="zodiac-price-list">
+                            <div><span>Tema</span><strong>R$ 3</strong><small>1 signo</small></div>
+                            <div><span>Tema + trilha</span><strong>R$ 4</strong><small>1 signo</small></div>
+                            <div><span>Pacote + trilhas</span><strong>R$ 10</strong><small>3 a 7 signos</small></div>
+                        </div>
+                        <small>Os valores e produtos ainda não estão disponíveis para compra.</small>
+                    </div>
+                    <section class="zodiac-shop card" aria-labelledby="zodiac-shop-title">
+                        <div class="zodiac-shop-heading"><div><span class="zodiac-overline">EXPLORE A COLEÇÃO</span><h3 id="zodiac-shop-title">Monte sua seleção</h3></div><span class="zodiac-shop-badge">SIMULAÇÃO</span></div>
+                        <div class="zodiac-tabs" role="tablist" aria-label="Seções da simulação">
+                            <button type="button" role="tab" id="zodiac-tab-signos" aria-controls="zodiac-panel-signos" aria-selected="true">✨ Signos</button>
+                            <button type="button" role="tab" id="zodiac-tab-gold" aria-controls="zodiac-panel-gold" aria-selected="false" tabindex="-1">🪙 Gold</button>
+                            <button type="button" role="tab" id="zodiac-tab-materiais" aria-controls="zodiac-panel-materiais" aria-selected="false" tabindex="-1">🧱 Materiais</button>
+                            <button type="button" role="tab" id="zodiac-tab-cart" aria-controls="zodiac-panel-cart" aria-selected="false" tabindex="-1">🛒 Carrinho</button>
+                        </div>
+                        <p id="zodiac-cart-status" role="status" aria-live="polite"></p>
+                        <div id="zodiac-panel-signos" role="tabpanel" aria-labelledby="zodiac-tab-signos" tabindex="0">
+                        <h4>Seleção de signos</h4>
+                        <p>Escolha um produto e os signos. Esta simulação não cria pedido, não salva a seleção e não cobra.</p>
+                        <label for="zodiac-product">Produto</label>
+                        <select id="zodiac-product">
+                            <option value="tema">Tema — R$ 3</option>
+                            <option value="tema_trilha">Tema + trilha — R$ 4</option>
+                            <option value="pacote">3 a 7 temas + trilhas — R$ 10</option>
+                        </select>
+                        <fieldset><legend>Selecione os signos</legend><div id="zodiac-grid" class="zodiac-grid" aria-label="Seleção e prévia dos signos"></div></fieldset>
+                        <p id="zodiac-shop-summary" role="status" aria-live="polite"></p>
+                        <p id="zodiac-shop-credits" class="zodiac-note"></p>
+                        <p class="zodiac-note">As faixas são de HoliznaCC0, disponibilizadas no Free Music Archive sob CC0 1.0. Os links dos álbuns estão abaixo.</p>
+                        <button type="button" id="zodiac-cart-add" class="secondary-btn">＋ Adicionar à simulação</button>
+                        <div class="zodiac-controls card">
+                            <p id="zodiac-status" role="status" aria-live="polite">Escolha um signo para experimentar.</p>
+                            <button type="button" id="zodiac-music" class="secondary-btn" disabled>▶ Ouvir trilha</button>
+                            <button type="button" id="zodiac-reset" class="secondary-btn">✕ Encerrar prévia</button>
+                            <p class="zodiac-note">Cada audição da trilha é uma amostra de até 30 segundos e pode ser repetida. O tema é temporário e aparece só neste aparelho; não é salvo no perfil.</p>
+                            <p id="zodiac-track-credit" class="zodiac-note" aria-live="polite">Trilhas de HoliznaCC0; selecione um signo para ver a faixa.</p>
+                            <p class="zodiac-note">Álbuns: <a href="https://freemusicarchive.org/music/holiznacc0/gamer-soundtrack-beginnings/" target="_blank" rel="noopener noreferrer">Beginnings</a> e <a href="https://freemusicarchive.org/music/holiznacc0/gamer-soundtrack-caves/" target="_blank" rel="noopener noreferrer">Caves</a>, no Free Music Archive. As páginas das faixas informam <a href="https://creativecommons.org/publicdomain/zero/1.0/" target="_blank" rel="noopener noreferrer">CC0 1.0</a>.</p>
+                        </div>
+                        </div>
+                        <div class="zodiac-gold-simulation" id="zodiac-panel-gold" role="tabpanel" aria-labelledby="zodiac-tab-gold" tabindex="0">
+                            <h4>Gold <small>— simulação</small></h4>
+                            <p class="zodiac-note">Referência planejada: 100 gold por R$ 0,10. Escolha de 1 a 1.000.000 gold; frações de centavo são somadas e arredondadas no total.</p>
+                            <label for="zodiac-gold-quantity">Quantidade de gold</label>
+                            <input id="zodiac-gold-quantity" type="number" min="1" max="1000000" step="1" inputmode="numeric" placeholder="Ex.: 1000">
+                            <button type="button" id="zodiac-cart-gold" class="secondary-btn">Adicionar ou atualizar gold simulado</button>
+                            <p class="zodiac-note">Materiais têm preços de referência na aba Materiais; a venda ainda está desativada.</p>
+                        </div>
+                        <div id="zodiac-panel-materiais" role="tabpanel" aria-labelledby="zodiac-tab-materiais" tabindex="0">
+                            <h4>Materiais <small>— preços de referência</small></h4>
+                            <p>Valores por unidade para simulação, definidos pelo valor de referência em gold no jogo. Não indicam disponibilidade para compra; podem mudar antes do lançamento.</p>
+                            <div style="overflow-x:auto"><table><caption>Faixas de preços por material</caption><thead><tr><th scope="col">Valor de referência no jogo</th><th scope="col">Preço por unidade</th></tr></thead><tbody><tr><td>Até 20 gold</td><td>R$ 0,05</td></tr><tr><td>21 a 75 gold</td><td>R$ 0,10</td></tr><tr><td>76 a 200 gold</td><td>R$ 0,15</td></tr><tr><td>Acima de 200 gold</td><td>R$ 0,20</td></tr></tbody></table></div>
+                            <details><summary>Ver preços de todos os materiais</summary><div style="max-height:18rem;overflow:auto"><table><caption>Preços de referência por unidade</caption><thead><tr><th scope="col">Material</th><th scope="col">Gold de referência</th><th scope="col">Preço</th></tr></thead><tbody id="zodiac-material-prices"></tbody></table></div></details>
+                            <label for="zodiac-material">Material do jogo</label>
+                            <select id="zodiac-material" disabled><option value="">Carregando materiais…</option></select>
+                            <label for="zodiac-material-quantity">Quantidade</label>
+                            <input id="zodiac-material-quantity" type="number" min="1" max="1000000" step="1" inputmode="numeric" placeholder="Ex.: 10">
+                            <button type="button" id="zodiac-cart-material" class="secondary-btn" disabled>Adicionar ou atualizar material simulado</button>
+                            <p class="zodiac-note">Sem pagamento, pedido ou entrega. Itens especiais não são oferecidos nesta lista.</p>
+                        </div>
+                        <div class="zodiac-cart" id="zodiac-panel-cart" role="tabpanel" aria-labelledby="zodiac-tab-cart" tabindex="0">
+                            <h4 id="zodiac-cart-title">Carrinho simulado</h4>
+                            <p class="zodiac-note">Somente para testar: não é uma compra e será apagado ao fechar ou atualizar a página.</p>
+                            <ul id="zodiac-cart-items" aria-label="Itens da simulação"></ul>
+                            <p id="zodiac-cart-total" aria-live="polite">Total simulado: R$ 0,00</p>
+                            <button type="button" id="zodiac-cart-clear" class="secondary-btn">Limpar carrinho</button>
+                            <button type="button" id="zodiac-buy-disabled" class="secondary-btn" disabled>Compra indisponível</button>
+                        </div>
+                    </section>
+                </div>
+            </section>
+
+            <!-- ============ APP: ADMINISTRAÇÃO (DEMONSTRAÇÃO SEM DADOS REAIS) ============ -->
+            <section class="app-window" id="app-admin-preview" data-app="admin-preview" aria-label="Prévia da administração">
+                <header class="app-header">
+                    <button class="app-back" data-close-app aria-label="Voltar para a tela inicial"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg><span>Início</span></button>
+                    <h2 class="app-title">🛡️ Admin · prévia</h2><span class="app-header-spacer"></span>
+                </header>
+                <div class="app-body"><div class="admin-shell admin-in-app">
+    <header class="admin-hero">
+      <div class="admin-brand"><span class="admin-brand-mark" aria-hidden="true">✦</span><span><strong>good vibes</strong><small>PAINEL DE GESTÃO</small></span><span class="admin-env">PRÉVIA</span></div>
+      <div class="admin-hero-copy"><span class="admin-eyebrow">SEU ESPAÇO DE ADMINISTRAÇÃO</span>
+      <h3>Bem-vindo ao<br><em>seu painel.</em></h3>
+      <p>Confira os detalhes e acompanhe cada etapa da entrega em um só lugar.</p></div>
+      <div class="admin-hero-art" aria-hidden="true"><span>✦</span><span>◎</span><span>✧</span></div>
+    </header>
+    <aside class="admin-warning" role="note"><strong>Somente demonstração.</strong> Este painel não faz login, não consulta pagamentos nem acessa contas reais. Tudo abaixo é fictício e desaparece ao atualizar a página. Não insira dados reais.</aside>
+    <div class="admin-workspace-title"><div><span class="admin-overline">ÁREA DE TRABALHO</span><h3>Acompanhar pedido</h3></div><span class="admin-workspace-mark" aria-hidden="true">↗</span></div>
+    <nav class="admin-tabs" role="tablist" aria-label="Áreas da prévia administrativa">
+      <button id="admin-tab-pedido" type="button" role="tab" aria-controls="admin-panel-pedido" aria-selected="true">📋 Pedido</button>
+      <button id="admin-tab-conferencia" type="button" role="tab" aria-controls="admin-panel-conferencia" aria-selected="false" tabindex="-1">🔎 Conferência</button>
+      <button id="admin-tab-historico" type="button" role="tab" aria-controls="admin-panel-historico" aria-selected="false" tabindex="-1">🕒 Histórico</button>
+    </nav>
+    <p id="admin-status" role="status" aria-live="polite" class="admin-status">Carregando demonstração…</p>
+    <section id="admin-panel-pedido" class="admin-card" role="tabpanel" aria-labelledby="admin-tab-pedido" tabindex="0">
+      <div class="admin-card-head"><div><span class="admin-overline">DETALHES DO PEDIDO · EXEMPLO</span><h2>Pedido fictício</h2></div><span id="admin-order-state" class="admin-badge">—</span></div>
+      <p>Confira a conta e os itens de exemplo. Nenhuma informação veio de um comprador.</p>
+      <dl class="admin-details"><div><dt>Conta fictícia</dt><dd id="admin-uid">—</dd></div><div><dt>Identificador fictício</dt><dd id="admin-order-id">—</dd></div></dl>
+      <h3>Itens do pedido</h3><ul id="admin-items" class="admin-items"></ul>
+      <div class="admin-total"><span>Total fictício</span><strong id="admin-total">—</strong></div>
+      <button type="button" id="admin-go-conference" class="admin-primary">Ir para conferência →</button>
+    </section>
+    <section id="admin-panel-conferencia" class="admin-card" role="tabpanel" aria-labelledby="admin-tab-conferencia" tabindex="0">
+      <span class="admin-overline">ANTES DA ENTREGA</span><h2>Conferência simulada</h2>
+      <p>Em uma compra real, confirme a conta e verifique a transferência diretamente no seu banco. Uma mensagem ou comprovante, por si só, não confirma pagamento.</p>
+      <div class="admin-checks"><label><input type="checkbox" id="admin-check-account"> Conferi a conta do exemplo</label><label><input type="checkbox" id="admin-check-pix"> Simulei a conferência do Pix</label></div>
+      <label for="admin-reference">Referência fictícia da transferência</label>
+      <input type="text" id="admin-reference" value="pix-ficticio-123" readonly>
+      <p class="admin-hint">Este valor é fixo para a demonstração. Não digite dados de pagamentos reais.</p>
+      <button type="button" id="admin-confirm" class="admin-primary" disabled>Simular entrega</button>
+      <p class="admin-hint">O botão apenas atualiza o exemplo nesta página; não entrega itens.</p>
+    </section>
+    <section id="admin-panel-historico" class="admin-card" role="tabpanel" aria-labelledby="admin-tab-historico" tabindex="0">
+      <span class="admin-overline">SOMENTE NESTA SESSÃO</span><h2>Histórico fictício</h2>
+      <p>Este registro de demonstração não é auditoria e não fica salvo.</p>
+      <ul id="admin-history" class="admin-history"><li>Nenhuma entrega simulada ainda.</li></ul>
+      <button type="button" id="admin-reset" class="admin-secondary">Reiniciar demonstração</button>
+    </section>
+    <footer>Esta é apenas uma prévia. A administração real exigirá autorização no servidor.</footer>
+                </div></div>
             </section>
 
             <!-- ============ APP: AJUSTES ============ -->
@@ -1224,7 +1368,7 @@
                     <span class="app-header-spacer"></span>
                 </header>
                 <div class="app-body">
-                    <p class="card-sub">Existe uma só Presilha. Ela não tem energia nem idade: <strong>cada hora usada no app deixa um rastro</strong>, e cada rastro coletado vale <strong>1 uso</strong> da hora. Usar a hora (ou desfazer a magia) gasta o uso — e a hora volta a ficar bloqueada até você coletar outro rastro.</p>
+                    <p class="card-sub">Existe uma só Presilha. Ela não tem energia nem idade: <strong>cada hora usada no app deixa um rastro</strong>, e cada rastro coletado vale <strong>1 joia</strong> da hora. Encaixe as joias na grade: quantas do mesmo tipo estão encaixadas é o <strong>nível da skill</strong> (1 a 3). Usar a skill (ou desfazer a magia) gasta as joias encaixadas; as da caixa são reserva. Duas joias diferentes lado a lado formam uma <strong>skill combinada</strong>.</p>
                     <div id="clip-root"></div>
                 </div>
             </section>
@@ -1317,6 +1461,7 @@
                     <div id="obv-pop-options"></div>
                     <p class="obv-pop-cost" id="obv-pop-cost"></p>
                     <div class="obv-pop-actions">
+                        <button class="secondary-btn" id="obv-pop-back" hidden>← Voltar</button>
                         <button class="secondary-btn" data-close-modal="oblivion-popup">Fechar</button>
                         <button class="primary-btn" id="obv-pop-ok">Confirmar</button>
                     </div>
@@ -1517,7 +1662,9 @@
 <script src="js/economy-data.js"></script>
 <script src="js/kitchen-data.js"></script>
 <script src="js/oblivion-data.js"></script>
+<script defer src="js/zodiac.js"></script>
 <script type="module" src="js/app.js"></script>
+<script type="module" src="js/admin-loja-laboratorio.mjs"></script>
     <!-- ============ ÍCONES DA ARENA (SVG vetorial inline — sem emojis) ============ -->
     <svg width="0" height="0" style="position:absolute" aria-hidden="true">
         <defs>

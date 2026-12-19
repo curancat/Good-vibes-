@@ -228,7 +228,7 @@ const RECIPES = [
     { id: 'r_relic_sifao', out: 'relic_sifao', qty: 1, inputs: { barra_ouro: 1, gema_lapidada: 1, perola_polida: 1 }, shape: ["O","G","P"], key: {"O":"barra_ouro","G":"gema_lapidada","P":"perola_polida"} },
     { id: 'r_relic_eco', out: 'relic_eco', qty: 1, inputs: { lingote_enfeitiçado: 1, cristal_lapidado: 1, gema_lapidada: 1 }, shape: ["L","C","G"], key: {"L":"lingote_enfeitiçado","C":"cristal_lapidado","G":"gema_lapidada"} },
     // Presilha: a segunda arma do Oblívio. Existe uma só no mundo; quem tem o Relógio não pode criar.
-    { id: 'r_presilha', out: 'arma_presilha', qty: 1, inputs: { barra_prata: 2, cristal_lapidado: 1 }, shape: ["PP", ".C"], key: { "P": "barra_prata", "C": "cristal_lapidado" } }
+    { id: 'r_presilha', out: 'arma_presilha', qty: 1, inputs: { barra_cobre: 1, quartzo: 1 }, shape: ["C", "Q"], key: { "C": "barra_cobre", "Q": "quartzo" } }
 ];
 
 /* ---------- 12 CONSTRUÇÕES ---------- */
@@ -420,7 +420,7 @@ const ARENA_MATERIALS = [
 /* ---------- ARMAS DO OBLÍVIO (itens únicos: existe um só de cada no mundo) ---------- */
 const OBLIVION_MATERIALS = [
     { id: 'arma_relogio_de_bolso', name: 'Relógio de Bolso', emoji: '⏱️', price: 0, weapon: true, unique: true },
-    { id: 'arma_presilha', name: 'Presilha', emoji: '🧷', price: 0, weapon: true, unique: true, hint: 'Duas barras de prata lado a lado; o cristal lapidado embaixo, à direita…' }
+    { id: 'arma_presilha', name: 'Presilha', emoji: '🧷', price: 0, weapon: true, unique: true, hint: 'A barra de cobre em cima; o quartzo embaixo…' }
 ];
 const ALL_MATERIALS = [...RAW_MATERIALS, ...REFINED_MATERIALS, ...ARENA_MATERIALS, ...OBLIVION_MATERIALS];
 const MATERIAL_BY_ID = Object.fromEntries(ALL_MATERIALS.map((m) => [m.id, m]));

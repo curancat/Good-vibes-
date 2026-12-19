@@ -1,0 +1,55 @@
+name: Testes da loja experimental
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'worker-pagamentos/**'
+      - 'js/zodiac.js'
+      - 'index.html'
+      - 'sw.js'
+      - 'version.json'
+      - 'tests/zodiac-preview.test.mjs'
+      - 'js/loja-*-experimental.mjs'
+      - 'js/loja-admin-*.mjs'
+      - 'tests/worker-*.test.mjs'
+      - 'tests/loja-*.test.mjs'
+      - 'tests/*-ferramenta.test.mjs'
+      - 'tests/consultar-order-teste.test.mjs'
+      - 'tests/criar-order-teste.test.mjs'
+      - 'tests/diagnostico-firebase.test.mjs'
+      - 'tools/**'
+      - '.github/workflows/loja-experimental.yml'
+  pull_request:
+    paths:
+      - 'worker-pagamentos/**'
+      - 'js/zodiac.js'
+      - 'index.html'
+      - 'sw.js'
+      - 'version.json'
+      - 'tests/zodiac-preview.test.mjs'
+      - 'js/loja-*-experimental.mjs'
+      - 'js/loja-admin-*.mjs'
+      - 'tests/worker-*.test.mjs'
+      - 'tests/loja-*.test.mjs'
+      - 'tests/*-ferramenta.test.mjs'
+      - 'tests/consultar-order-teste.test.mjs'
+      - 'tests/criar-order-teste.test.mjs'
+      - 'tests/diagnostico-firebase.test.mjs'
+      - 'tools/**'
+      - '.github/workflows/loja-experimental.yml'
+permissions:
+  contents: read
+jobs:
+  node:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: >-
+          node --test tests/worker-*.test.mjs tests/loja-*.test.mjs
+          tests/*-ferramenta.test.mjs tests/consultar-order-teste.test.mjs
+          tests/criar-order-teste.test.mjs tests/diagnostico-firebase.test.mjs
+          tests/zodiac-preview.test.mjs

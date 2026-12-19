@@ -1,0 +1,48 @@
+name: Testes de regras Firestore (emulador)
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'firestore.rules'
+      - 'worker-pagamentos/**'
+      - 'js/loja-*-experimental.mjs'
+      - 'tests/firestore-emulator/**'
+      - '.github/workflows/firestore-emulator.yml'
+  pull_request:
+    paths:
+      - 'firestore.rules'
+      - 'worker-pagamentos/**'
+      - 'js/loja-*-experimental.mjs'
+      - 'tests/firestore-emulator/**'
+      - '.github/workflows/firestore-emulator.yml'
+permissions:
+  contents: read
+jobs:
+  rules:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: tests/firestore-emulator
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: tests/firestore-emulator/package-lock.json
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - run: npm ci --no-audit --no-fund
+      - name: Executar emulador oficial e testes
+        run: |
+          set -o pipefail
+          cp ../../firestore.rules firestore.test.rules
+          npx firebase emulators:exec --project demo-good-vibes-rules --only firestore --config firebase.json 'npm test' 2>&1 | tee /tmp/firestore-run.log || {
+            echo "Falhas de teste (dados fictícios):"
+            grep -A 18 -B 2 -E '^not ok |^  failureType:|^  error:' /tmp/firestore-run.log | head -160 | while IFS= read -r line; do echo "::error::$line"; done || true
+            tail -15 /tmp/firestore-run.log | while IFS= read -r line; do echo "::error::$line"; done
+            exit 1
+          }
