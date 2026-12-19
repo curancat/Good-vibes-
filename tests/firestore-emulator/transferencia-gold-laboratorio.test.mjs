@@ -30,3 +30,29 @@ test('rejeita identidade, quantidade inválida e conta congelada',async()=>{
  assert.equal((await read('laboratorio_transferencia_contas','alice')).gold,100);assert.equal(await read('laboratorio_transferencia_recibos',op),undefined);
 });
 test('clientes não escrevem contas nem recibos fictícios',async()=>{const db=env.authenticatedContext('alice').firestore();await assertFails(setDoc(doc(db,'laboratorio_transferencia_contas','alice'),{gold:999}));await assertFails(setDoc(doc(db,'laboratorio_transferencia_recibos',op),args()));});
+test('mesma operação simultânea produz apenas uma transferência',async()=>{
+ await env.withSecurityRulesDisabled(async ctx=>{const send=executar(ctx.firestore());const [a,b]=await Promise.all([send(args()),send(args())]);assert.deepEqual(a,b);});
+ assert.equal((await read('laboratorio_transferencia_contas','alice')).gold,40);assert.equal((await read('laboratorio_transferencia_contas','bob')).gold,70);
+});
+test('falha antes do commit não altera contas ou recibo e permite reenvio',async()=>{
+ await env.withSecurityRulesDisabled(async ctx=>{let first=true;const send=executar(ctx.firestore(),(db,fn)=>runTransaction(db,async tx=>{const result=await fn(tx);if(first){first=false;throw Error('falha antes do commit');}return result;}));
+  await assert.rejects(send(args()),/falha antes do commit/);
+  assert.equal((await getDoc(doc(ctx.firestore(),'laboratorio_transferencia_contas','alice'))).data().gold,100);
+  assert.equal((await getDoc(doc(ctx.firestore(),'laboratorio_transferencia_contas','bob'))).data().gold,10);
+  assert.equal((await getDoc(doc(ctx.firestore(),'laboratorio_transferencia_recibos',op))).exists(),false);
+  await send(args());
+ });
+ assert.equal((await read('laboratorio_transferencia_contas','alice')).gold,40);assert.equal((await read('laboratorio_transferencia_contas','bob')).gold,70);
+});
+test('não permite extrapolar inteiros seguros ou usar saldo inválido',async()=>{
+ await env.withSecurityRulesDisabled(async ctx=>{const db=ctx.firestore(),send=executar(db),a=doc(db,'laboratorio_transferencia_contas','alice'),b=doc(db,'laboratorio_transferencia_contas','bob');
+  await updateDoc(b,{gold:Number.MAX_SAFE_INTEGER});await assert.rejects(send(args()),/Saldo inválido/);
+  await updateDoc(b,{gold:10});await updateDoc(a,{gold:-1});await assert.rejects(send(args()),/Saldo inválido/);
+  await updateDoc(a,{gold:100.5});await assert.rejects(send(args()),/Saldo inválido/);
+ });
+ assert.equal(await read('laboratorio_transferencia_recibos',op),undefined);
+});
+test('operação finalizada não pode ser reutilizada para outro destinatário ou remetente',async()=>{
+ await env.withSecurityRulesDisabled(async ctx=>{const db=ctx.firestore(),send=executar(db);await send(args());await assert.rejects(send({...args(),destino:'carol'}),/inconsistente/);await assert.rejects(send({...args(),origem:'bob',destino:'alice'}),/Não autorizado/);});
+ assert.equal((await read('laboratorio_transferencia_contas','alice')).gold,40);assert.equal((await read('laboratorio_transferencia_contas','bob')).gold,70);
+});
