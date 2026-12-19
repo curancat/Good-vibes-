@@ -31,5 +31,6 @@ test('compra real da função no emulador grava saldo, anúncio e pagamento ao v
  vm.runInNewContext(source.slice(start,end)+'\nthis.executar=buyMarketListing;',ctx);await ctx.executar('oferta');
  const buyer=(await getDoc(doc(db,'users','alice'))).data(),market=(await getDoc(doc(db,'market','oferta'))).data();
  let gifts;await env.withSecurityRulesDisabled(async c=>{gifts=(await getDocs(collection(c.firestore(),'gifts'))).docs.map(d=>d.data());});
+ if(buyer.gold!==60)throw Error(`Compra não concluída: ${JSON.stringify(messages)}`);
  assert.equal(buyer.gold,60);assert.equal(buyer.inv.quartzo,5);assert.equal(market.status,'sold');assert.equal(market.buyerId,'alice');assert.equal(gifts.length,1);assert.equal(gifts[0].gold,40);assert.equal(gifts[0].to,'bob');assert.ok(messages.some(m=>m.includes('é seu')));
 });
