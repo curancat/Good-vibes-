@@ -85,3 +85,7 @@ O teste de compra no emulador falhou porque as regras versionadas liam `material
 ### Critério para troca de regras
 
 Não copiar nem publicar as regras ainda. Além de revisar a diferença frente à versão efetivamente implantada, é necessário testar presentes de gold e material, itens especiais, Mercado e freela, e fechar as escritas diretas somente depois que todas as operações legítimas tenham substitutos seguros e clientes antigos sejam bloqueados. O teste que demonstra presente sem débito é uma caracterização de falha conhecida, não um teste de segurança aprovado. Backup, implantação, monitoramento e reversão precisam estar planejados antes da troca.
+
+### Transferência de gold em laboratório
+
+`transferencia-gold-laboratorio.mjs` testa débito, crédito e recibo idempotente na mesma transação em coleções `laboratorio_` de projeto `demo-`. Os testes cobrem corrida por saldo, repetição, resposta perdida, autenticação fictícia e bloqueio de escrita por clientes nas coleções demo. **Não está integrado ao jogo nem pode ser usado para contas reais.** É transferência direta simplificada: não reproduz presente pendente, bônus, Mercado, freela, congelamento real, Relógio/Presilha ou histórico completo. Precisa de sessão real, estado confiável, política de operação e recuperação, auditoria, limites, migração de clientes e revisão das regras antes de qualquer uso. Clientes atuais ainda podem alterar saldos e criar presentes; este experimento não corrige a produção.
