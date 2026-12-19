@@ -2,16 +2,11 @@
 
 ## Situação atual
 
-A vitrine zodiacal, os preços de referência e o carrinho estão em **simulação**. O painel de administração no próprio GV também é uma demonstração: não confirma Pix nem entrega gold, materiais, temas ou músicas. Não anuncie a simulação como compra e não solicite pagamentos por ela.
+A pedido do responsável, a partir da versão **12.5.7** foram removidas da interface as prévias de Zodíaco, carrinho, preços de gold e materiais e administração. A economia fictícia e os aplicativos normais continuam no jogo. Não há cobrança nem entrega de itens pela interface removida.
 
-O catálogo, a cotação e partes da entrega existem como código preparado ou laboratório; não há integração e implantação oficial completas. O aplicativo atual ainda pode escrever saldos e inventário diretamente, e versões antigas podem sobrescrever créditos. Por isso, testes locais e no emulador não significam que as contas reais estejam protegidas. A correção de concorrência do anúncio no Mercado melhora um caminho específico, mas não resolve o restante da economia.
+A remoção está no código desta versão; a disponibilização depende da publicação do site e da atualização dos clientes. Versões antigas e caches podem continuar exibindo as prévias. O Worker publicado anteriormente não é alterado por esta mudança no repositório; sua rota de cotação era apenas simulada, sem cobrança. Código experimental e histórico permanecem no repositório, sem conexão ao aplicativo. Não anunciar nem solicitar pagamentos por esses experimentos.
 
-## Como conferir a simulação agora
-
-1. Abra o Good Vibes normalmente. Aguarde a atualização para a versão **12.5.6**; se estiver em uma versão anterior, feche e abra novamente com internet.
-2. Abra **Zodíaco**. Confira os signos, a prévia de áudio, as faixas de preço de materiais e o carrinho. Cada material diferente soma seu preço multiplicado pela quantidade. O carrinho é apagado ao atualizar ou fechar a página.
-3. Na conta com o ícone de administração habilitado, abra o painel dentro do GV e confira as abas. Todas as ações são fictícias e não confirmam pagamento ou entrega.
-4. **Não pague nem peça Pix para testar.** Se encontrar algo diferente do esperado, anote a tela, a versão exibida e o aparelho; não compartilhe senhas, tokens, códigos de autenticação ou comprovantes com dados pessoais.
+As regras versionadas permitem ao cliente escrever saldos e inventário; isso não é corrigido pela retirada das telas. Não trocar regras do Firebase sem um plano de migração e testes apropriados.
 
 ## Antes da venda oficial
 

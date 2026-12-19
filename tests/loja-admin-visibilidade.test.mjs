@@ -16,9 +16,3 @@ test('falha, troca de usuário e respostas atrasadas fecham o acesso visual',asy
  current=a;const pending=controle.atualizar(a);current=b;await controle.atualizar(b);resolve({claims:{gv_store_operator:true}});await pending;assert.equal(seen.at(-1),false);
  current=a;const pending2=controle.atualizar(a);current=null;await controle.atualizar(null);resolve({claims:{gv_store_operator:true}});await pending2;assert.equal(seen.at(-1),false);
 });
-test('filtro e navegação exigem a permissão e usuário atual; apenas exibição',()=>{
- const app=readFileSync('js/app.js','utf8'),sw=readFileSync('sw.js','utf8');
- assert.match(app,/a\.id !== 'admin-preview' \|\| \(adminPreviewPermitido && currentUser && auth\.currentUser === currentUser\)/);
- assert.match(app,/appId === 'admin-preview' && \(!adminPreviewPermitido \|\| !currentUser \|\| auth\.currentUser !== currentUser\)/);
- assert.match(app,/onIdTokenChanged\(auth/);assert.ok(sw.includes("'./js/loja-admin-visibilidade.mjs'"));
-});
