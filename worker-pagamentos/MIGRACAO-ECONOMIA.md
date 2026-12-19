@@ -89,3 +89,7 @@ Não copiar nem publicar as regras ainda. Além de revisar a diferença frente �
 ### Transferência de gold em laboratório
 
 `transferencia-gold-laboratorio.mjs` testa débito, crédito e recibo idempotente na mesma transação em coleções `laboratorio_` de projeto `demo-`. Os testes cobrem corrida por saldo e pela mesma operação, repetição com parâmetros alterados, falha antes do commit, resposta perdida, limite de inteiros, autenticação fictícia e bloqueio de escrita por clientes nas coleções demo. **Não está integrado ao jogo nem pode ser usado para contas reais.** É transferência direta simplificada: não reproduz presente pendente, bônus, Mercado, freela, congelamento real, Relógio/Presilha ou histórico completo. Precisa de sessão real, estado confiável, política de operação e recuperação, auditoria, limites, migração de clientes e revisão das regras antes de qualquer uso. Clientes atuais ainda podem alterar saldos e criar presentes; este experimento não corrige a produção.
+
+### Caracterização do fluxo atual de presentes
+
+`tests/firestore-emulator/presentes-app.test.mjs` executa as funções de envio e resgate do aplicativo com dados fictícios e regras versionadas no emulador: gold, material comum, resgate repetido e saldo insuficiente. Estes testes buscam evitar regressão funcional na futura migração, mas não tornam o fluxo seguro: o teste separado de escrita direta demonstra que um cliente adulterado pode ignorar a verificação feita pela interface. Não cobrem efeitos, itens únicos, múltiplas sessões, Firebase publicado ou todas as condições de falha.
