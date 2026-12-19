@@ -105,3 +105,7 @@ Não copiar nem publicar as regras ainda. Além de revisar a diferença frente �
 ### Presente de material em laboratório
 
 `presente-material-laboratorio.mjs` demonstra envio com débito e resgate idempotente de materiais fictícios em `demo-`; inclui testes de concorrência e exclusão da última unidade. Uma lista de itens fictícios é injetada pelo servidor de teste e itens únicos conhecidos são recusados para envio. O teste preserva Relógio e Presilha já existentes ao mover material comum, sem transferi-los. Não é um catálogo real nem uma lista completa de itens únicos: inventários históricos, efeitos, Relógio, Presilha e demais mecanismos não estão migrados. O experimento não está ligado ao jogo, não bloqueia escritas atuais e não autoriza publicação de regras.
+
+### Conta compartilhada entre presentes fictícios
+
+Os experimentos de presentes de gold e de materiais usam agora a mesma coleção fictícia de contas. Um teste no emulador executa envios e resgates em paralelo, verificando saldo, inventário, bônus fictício e preservação da Presilha. Isso não equivale a migrar a conta real: os demais módulos de laboratório e o app continuam separados, e faltam autenticação real, estado confiável e migração de todas as operações antes de alterar regras.

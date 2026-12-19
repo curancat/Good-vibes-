@@ -9,7 +9,7 @@ const BAD_KEYS=new Set(['__proto__','prototype','constructor']);
 const SPECIAL=new Set(['arma_relogio_de_bolso','arma_presilha']);
 export function criarPresenteMaterialLaboratorio({projectId,db,doc,runTransaction,autorizar,materiais}){
  if(typeof projectId!=='string'||!PROJECT.test(projectId)||db?.app?.options?.projectId!==projectId||typeof doc!=='function'||typeof runTransaction!=='function'||typeof autorizar!=='function'||!Array.isArray(materiais)||materiais.length===0||materiais.some(m=>typeof m!=='string'||!MAT.test(m)||(BAD_KEYS.has(m)||SPECIAL.has(m))))throw Error('Configuração inválida');
- const allowed=new Set(materiais),conta=uid=>doc(db,'laboratorio_presente_material_contas',uid),gift=id=>doc(db,'laboratorio_presentes_materiais',id);
+ const allowed=new Set(materiais),conta=uid=>doc(db,'laboratorio_presentes_contas',uid),gift=id=>doc(db,'laboratorio_presentes_materiais',id);
  function validInventory(inv){return inv!==null&&typeof inv==='object'&&!Array.isArray(inv)&&Object.entries(inv).every(([k,v])=>MAT.test(k)&&!BAD_KEYS.has(k)&&Number.isSafeInteger(v)&&v>=0);}
  async function enviar({token,origem,destino,materialId,quantidade,id}){
   if(typeof origem!=='string'||!UID.test(origem)||typeof destino!=='string'||!UID.test(destino)||origem===destino||!allowed.has(materialId)||!Number.isSafeInteger(quantidade)||quantidade<1||typeof id!=='string'||!ID.test(id))throw Error('Solicitação inválida');

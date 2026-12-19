@@ -8,7 +8,7 @@ const UID=/^[A-Za-z0-9_-]{1,128}$/;
 const ID=/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 export function criarPresenteGoldLaboratorio({projectId,db,doc,runTransaction,autorizar,now}){
  if(typeof projectId!=='string'||!PROJECT.test(projectId)||db?.app?.options?.projectId!==projectId||typeof doc!=='function'||typeof runTransaction!=='function'||typeof autorizar!=='function'||typeof now!=='function')throw Error('Configuração inválida');
- const conta=uid=>doc(db,'laboratorio_presente_contas',uid),presente=id=>doc(db,'laboratorio_presentes',id);
+ const conta=uid=>doc(db,'laboratorio_presentes_contas',uid),presente=id=>doc(db,'laboratorio_presentes',id);
  async function enviar({token,origem,destino,quantidade,id}){
   if(typeof origem!=='string'||!UID.test(origem)||typeof destino!=='string'||!UID.test(destino)||origem===destino||!Number.isSafeInteger(quantidade)||quantidade<1||typeof id!=='string'||!ID.test(id))throw Error('Solicitação inválida');
   if((await autorizar(token))?.uid!==origem)throw Error('Não autorizado');
