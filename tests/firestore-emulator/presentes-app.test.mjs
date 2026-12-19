@@ -13,11 +13,11 @@ before(async()=>{
 });
 after(async()=>{if(env)await env.cleanup();});
 beforeEach(async()=>{await env.clearFirestore();await env.withSecurityRulesDisabled(async c=>{const db=c.firestore();await setDoc(doc(db,'users','alice'),{gold:100,inv:{quartzo:3},nome:'Alice'});await setDoc(doc(db,'users','bob'),{gold:10,inv:{quartzo:1},nome:'Bob'});});});
-function app(uid,mode='gold',values={}){
+function app(uid,mode='gold',values={},buffs={}){
  const db=env.authenticatedContext(uid).firestore(),messages=[],errors=[];
  const ctx={db,doc,collection,getDoc,getDocs,query,where,limit,currentUser:{uid},currentUserProfile:{name:uid},economyState:{gold:100,inv:{quartzo:3}},giftState:{mode},
   $:selector=>({value:values[selector]??''}),OBV:{WEAPON_ID:'arma_relogio_de_bolso',CLIP_ID:'arma_presilha',isUnique:()=>false},ECO:{MATERIAL_BY_ID:{quartzo:{name:'Quartzo'}}},
-  ecoUserRef:()=>doc(db,'users',uid),serverTimestamp:()=>new Date(),normalizeEconomy:x=>x,fmtGold:String,buffValue:()=>0,
+  ecoUserRef:()=>doc(db,'users',uid),serverTimestamp:()=>new Date(),normalizeEconomy:x=>x,fmtGold:String,buffValue:id=>buffs[id]||0,
   addLedger:()=>{},refreshEconomyUI:()=>{},closeModal:()=>{},vibrate:()=>{},showToast:t=>messages.push(t),console:{warn:(...e)=>errors.push(e)},
   obvRunTransaction:(database,fn)=>runTransaction(database,tx=>fn({get:ref=>tx.get(ref),set:(ref,data,opts)=>tx.set(ref,structuredClone(data),opts?structuredClone(opts):undefined)}))};
  vm.runInNewContext(code,ctx);return {ctx,db,messages,errors};
@@ -35,4 +35,15 @@ test('funções do app enviam e resgatam material comum',async()=>{
 });
 test('função do app recusa envio sem saldo e não cria presente',async()=>{
  const a=app('alice','gold',{'#gift-gold-amount':'101'});await a.ctx.send('bob','Bob');assert.equal((await getDoc(doc(a.db,'users','alice'))).data().gold,100);assert.equal((await gifts()).length,0);assert.ok(a.messages.some(x=>x.includes('só tem')));
+});
+
+test('bônus de presente e de Mercado seguem a fórmula atual em cada tipo',async()=>{
+ await env.withSecurityRulesDisabled(async c=>{const db=c.firestore();for(const [id,type] of [['presente','normal'],['freela','job'],['mercado','market']])await setDoc(doc(db,'gifts',id),{from:'alice',fromName:'Alice',to:'bob',status:'pending',type,gold:31});});
+ const b=app('bob','gold',{}, {gift_gold:0.25,market_luck:0.35});await b.ctx.claim();assert.deepEqual(b.errors,[]);
+ // Presente e freela: 31 + floor(31*0,25); mercado: 31 + floor(31*(0,25+0,35)).
+ assert.equal((await getDoc(doc(b.db,'users','bob'))).data().gold,10+38+38+49);assert.ok((await gifts()).every(g=>g.status==='claimed'));
+});
+test('dois resgates simultâneos do mesmo presente não duplicam saldo',async()=>{
+ await env.withSecurityRulesDisabled(c=>setDoc(doc(c.firestore(),'gifts','um'),{from:'alice',fromName:'Alice',to:'bob',status:'pending',gold:30}));
+ const b=app('bob'),other=app('bob');await Promise.all([b.ctx.claim(),other.ctx.claim()]);assert.deepEqual(b.errors,[]);assert.deepEqual(other.errors,[]);assert.equal((await getDoc(doc(b.db,'users','bob'))).data().gold,40);assert.equal((await gifts())[0].status,'claimed');
 });
