@@ -143,3 +143,7 @@ O experimento de entrega de gold e materiais usa a mesma conta demo dos testes d
 A entrega fictícia de materiais e gold agora exige `congelado: false` explícito na conta demo. Testes verificam recusa para campo ausente ou conta congelada e simulação de congelamento entre leitura e commit: a versão anterior não é gravada, e apenas uma tentativa após descongelamento entrega. Isso é uma política restritiva de laboratório, não prova que represente corretamente todas as mecânicas de congelamento ou de reembolso reais; não altera contas ou regras do Firebase publicado.
 
 O teste de integração fictício da cozinha agora percorre preparo, fornalha, consumo e resgate de presente com bônus, verificando saldos e repetição do resgate. Ele ainda parte de ingredientes preparados pelo teste, simula sucesso sem minijogo e usa autenticação fictícia: não prova a origem dos ingredientes nem a segurança da economia real.
+
+### Plantio e rega — laboratório isolado
+
+`fazenda-plantio-laboratorio.mjs` prepara plantio e rega idempotentes na conta fictícia compartilhada, com limites de canteiros, água e tempo e bloqueio para contas congeladas. Testes cobrem repetição e concorrência pela mesma água. É restrito: recusa aceleração ativa, não faz colheita nem expansão, usa catálogo e relógio injetados e não cobre Relógio, Presilha, dados históricos, contas reais ou integração do app. Não comprova segurança da fazenda atual e não autoriza publicação de regras.
