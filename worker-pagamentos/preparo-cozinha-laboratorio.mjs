@@ -11,10 +11,10 @@ export function criarPreparoCozinhaLaboratorio({projectId,db,doc,runTransaction,
  return async function preparar({token,uid,pratoId,operacaoId}){
   if(typeof uid!=='string'||!UID.test(uid)||typeof pratoId!=='string'||!catalog.has(pratoId)||typeof operacaoId!=='string'||!ID.test(operacaoId))throw Error('Solicitação inválida');
   if((await autorizar(token))?.uid!==uid)throw Error('Não autorizado');
-  const agora=now(),cozimentoId=gerarId();if(!Number.isSafeInteger(agora)||agora<0||typeof cozimentoId!=='string'||!ID.test(cozimentoId))throw Error('Configuração inválida');
   const ref=doc(db,'laboratorio_presentes_contas',uid),receipt=doc(db,'laboratorio_preparo_recibos',operacaoId);
   return runTransaction(db,async tx=>{
    const saved=await tx.get(receipt);if(saved.exists()){const r=saved.data();if(r.uid!==uid||r.pratoId!==pratoId||r.operacaoId!==operacaoId||typeof r.cozimentoId!=='string'||!ID.test(r.cozimentoId))throw Error('Operação inconsistente');return r;}
+   const agora=now(),cozimentoId=gerarId();if(!Number.isSafeInteger(agora)||agora<0||typeof cozimentoId!=='string'||!ID.test(cozimentoId))throw Error('Configuração inválida');
    const account=await tx.get(ref),index=doc(db,'laboratorio_cozimentos_ids',cozimentoId),used=await tx.get(index);
    if(used.exists())throw Error('Identificador indisponível');if(!account.exists()||account.data().congelado!==false)throw Error('Conta indisponível');
    const {food,oven,buffs}=account.data();if(!Array.isArray(oven)||oven.length>=6||!Array.isArray(buffs))throw Error('Fornalha indisponível');
