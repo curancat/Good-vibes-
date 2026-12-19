@@ -786,11 +786,11 @@ service cloud.firestore {
         && (!request.resource.data.keys().hasAny(['gold']) || request.resource.data.gold > 0)
         && (!request.resource.data.keys().hasAny(['materialQty']) || request.resource.data.materialQty > 0)
         // O Relógio de Bolso só pode ser presenteado por quem está no registro como portador.
-        && (request.resource.data.materialId != 'arma_relogio_de_bolso'
+        && (request.resource.data.get('materialId', '') != 'arma_relogio_de_bolso'
             || (exists(/databases/$(database)/documents/oblivion_weapons/arma_relogio_de_bolso)
                 && get(/databases/$(database)/documents/oblivion_weapons/arma_relogio_de_bolso).data.holder == request.auth.uid))
         // A Presilha também: só quem está com ela no registro.
-        && (request.resource.data.materialId != 'arma_presilha' || isClipHolder());
+        && (request.resource.data.get('materialId', '') != 'arma_presilha' || isClipHolder());
       allow read: if signedIn() && (resource.data.to == request.auth.uid || resource.data.from == request.auth.uid);
       allow update: if signedIn() && !frozen() && resource.data.to == request.auth.uid
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'claimedAt'])

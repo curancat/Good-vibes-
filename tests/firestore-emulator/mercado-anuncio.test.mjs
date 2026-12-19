@@ -21,7 +21,7 @@ test('anúncio remove a última unidade e preserva alterações do baú e outros
  assert.deepEqual(user.inv,{quartzo:9});assert.equal(user.gold,10);assert.equal(user.nome,'preservado');assert.equal(list.length,1);assert.equal(list[0].data().qty,2);assert.equal(list[0].data().price,8);assert.ok(messages.some(x=>x.includes('no Mercado')));
 });
 
-test.skip('INVESTIGAR: compra no emulador foi recusada; não comprova regras reais',async()=>{
+test('compra no emulador grava saldo, anúncio e pagamento ao vendedor',async()=>{
  await env.withSecurityRulesDisabled(async ctx=>{const db=ctx.firestore();await setDoc(doc(db,'users','alice'),{gold:100,inv:{quartzo:3}});await setDoc(doc(db,'market','oferta'),{seller:'bob',sellerName:'Bob',itemId:'quartzo',qty:2,priceEach:20,price:40,status:'open'});});
  const source=await readFile(new URL('../../js/app.js',import.meta.url),'utf8'),start=source.indexOf('async function buyMarketListing(id) {'),end=source.indexOf('async function cancelMarketListing(',start);assert.ok(start>=0&&end>start);
  const db=env.authenticatedContext('alice').firestore(),listing={id:'oferta',seller:'bob',sellerName:'Bob',itemId:'quartzo',qty:2,price:40,status:'open'},messages=[];
@@ -33,4 +33,11 @@ test.skip('INVESTIGAR: compra no emulador foi recusada; não comprova regras rea
  let gifts;await env.withSecurityRulesDisabled(async c=>{gifts=(await getDocs(collection(c.firestore(),'gifts'))).docs.map(d=>d.data());});
  if(buyer.gold!==60)throw Error(`Compra não concluída: ${JSON.stringify(messages)}`);
  assert.equal(buyer.gold,60);assert.equal(buyer.inv.quartzo,5);assert.equal(market.status,'sold');assert.equal(market.buyerId,'alice');assert.equal(gifts.length,1);assert.equal(gifts[0].gold,40);assert.equal(gifts[0].to,'bob');assert.ok(messages.some(m=>m.includes('é seu')));
+});
+
+test('regras versionadas aceitam presente de gold e mantêm proteção dos itens especiais',async()=>{
+ const {assertFails,assertSucceeds}=await import('@firebase/rules-unit-testing');const db=env.authenticatedContext('alice').firestore();
+ const base={from:'alice',fromName:'Alice',to:'bob',status:'pending'};
+ await assertSucceeds(setDoc(doc(db,'gifts','gold'),{...base,gold:5}));
+ for(const id of ['arma_relogio_de_bolso','arma_presilha'])await assertFails(setDoc(doc(db,'gifts',id),{...base,materialId:id,materialQty:1}));
 });
