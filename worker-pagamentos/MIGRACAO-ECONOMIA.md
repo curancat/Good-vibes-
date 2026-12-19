@@ -101,3 +101,7 @@ Não copiar nem publicar as regras ainda. Além de revisar a diferença frente �
 ### Cálculo de bônus de presente isolado
 
 `bonus-presente-laboratorio.mjs` calcula bônus para valores inteiros, com teto de 50% por efeito e arredondamento da fórmula atual; testes comparam os tetos com `js/kitchen-data.js` e exercitam presente, freela e Mercado, efeitos expirados e limites. **Foi ligado somente ao resgate de presente normal em coleções fictícias, não ao jogo.** O app atual pode conter efeitos ou saldos históricos fora do domínio aceito pelo experimento. A fonte, integridade, instante de expiração, efeitos reais, compatibilidade e proteção contra repetição ainda precisam ser definidos e validados no servidor antes de integrar. O bônus é gravado junto com o resgate e devolvido igual em repetições, mesmo se os efeitos mudarem. O relógio e efeitos usados são fictícios, sem comprovação da origem; não publicar regras baseado nesse cálculo.
+
+### Presente de material em laboratório
+
+`presente-material-laboratorio.mjs` demonstra envio com débito e resgate idempotente de materiais fictícios em `demo-`; inclui testes de concorrência e exclusão da última unidade. Uma lista de itens fictícios é injetada pelo servidor de teste e itens únicos conhecidos são recusados. Não é um catálogo real nem uma lista completa de itens únicos: inventários históricos, efeitos, Relógio, Presilha e demais mecanismos não estão migrados. O experimento não está ligado ao jogo, não bloqueia escritas atuais e não autoriza publicação de regras.
