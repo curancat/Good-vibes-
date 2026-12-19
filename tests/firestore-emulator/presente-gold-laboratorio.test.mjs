@@ -9,8 +9,8 @@ if(process.env.FIRESTORE_EMULATOR_HOST!=='127.0.0.1:8080')throw Error('Somente e
 const projectId='demo-good-vibes-rules',id='93d092db-33bd-4cd9-92f8-9da1b9b10f7d',id2='70d092db-33bd-4cd9-92f8-9da1b9b10f7d';let env;
 before(async()=>{env=await initializeTestEnvironment({projectId,firestore:{rules:await readFile(new URL('../../firestore.rules',import.meta.url),'utf8')}});});
 after(async()=>{if(env)await env.cleanup();});
-beforeEach(async()=>{await env.clearFirestore();await env.withSecurityRulesDisabled(async c=>{const db=c.firestore();await setDoc(doc(db,'laboratorio_presente_contas','alice'),{gold:100,congelado:false});await setDoc(doc(db,'laboratorio_presente_contas','bob'),{gold:10,congelado:false});});});
-const criar=(db,transaction=runTransaction)=>criarPresenteGoldLaboratorio({projectId,db,doc,runTransaction:transaction,autorizar:async token=>['alice','bob'].includes(token)?{uid:token}:null});
+beforeEach(async()=>{await env.clearFirestore();await env.withSecurityRulesDisabled(async c=>{const db=c.firestore();await setDoc(doc(db,'laboratorio_presente_contas','alice'),{gold:100,congelado:false});await setDoc(doc(db,'laboratorio_presente_contas','bob'),{gold:10,congelado:false,buffs:[]});});});
+const criar=(db,transaction=runTransaction)=>criarPresenteGoldLaboratorio({projectId,db,doc,runTransaction:transaction,now:()=>1700000000000,autorizar:async token=>['alice','bob'].includes(token)?{uid:token}:null});
 const send=(gift=id)=>({token:'alice',origem:'alice',destino:'bob',quantidade:60,id:gift});const claim={token:'bob',uid:'bob',id};
 async function read(col,key){let value;await env.withSecurityRulesDisabled(async c=>{value=(await getDoc(doc(c.firestore(),col,key))).data();});return value;}
 test('envio retira saldo e resgate repetido credita uma vez',async()=>{
@@ -34,3 +34,12 @@ test('outra pessoa não resgata e conta congelada não recebe',async()=>{
  assert.equal((await read('laboratorio_presente_contas','bob')).gold,10);assert.equal((await read('laboratorio_presentes',id)).status,'pendente');
 });
 test('clientes não criam presentes nem alteram contas fictícias',async()=>{const db=env.authenticatedContext('alice').firestore();await assertFails(setDoc(doc(db,'laboratorio_presentes',id),send()));await assertFails(updateDoc(doc(db,'laboratorio_presente_contas','alice'),{gold:999}));});
+
+test('bônus é registrado no resgate e não muda se efeitos mudarem depois',async()=>{
+ await env.withSecurityRulesDisabled(async c=>{const db=c.firestore(),api=criar(db);await updateDoc(doc(db,'laboratorio_presente_contas','bob'),{buffs:[{effectId:'gift_gold',value:0.25,expiresAt:1700000000001}]});await api.enviar(send());const first=await api.resgatar(claim);assert.equal(first.bonus,15);await updateDoc(doc(db,'laboratorio_presente_contas','bob'),{buffs:[]});assert.deepEqual(await api.resgatar(claim),first);});
+ assert.equal((await read('laboratorio_presente_contas','bob')).gold,85);assert.equal((await read('laboratorio_presentes',id)).bonus,15);
+});
+test('efeito inválido não altera saldo nem marca presente como resgatado',async()=>{
+ await env.withSecurityRulesDisabled(async c=>{const db=c.firestore(),api=criar(db);await api.enviar(send());await updateDoc(doc(db,'laboratorio_presente_contas','bob'),{buffs:[{effectId:'gift_gold',value:-1,expiresAt:1700000000001}]});await assert.rejects(api.resgatar(claim),/Efeito inválido/);});
+ assert.equal((await read('laboratorio_presente_contas','bob')).gold,10);assert.equal((await read('laboratorio_presentes',id)).status,'pendente');
+});
