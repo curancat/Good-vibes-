@@ -5,11 +5,12 @@ const PROJECT=/^demo-[a-z0-9][a-z0-9-]{0,22}[a-z0-9]$/;
 const UID=/^[A-Za-z0-9_-]{1,128}$/;
 const ID=/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 const MAT=/^[\p{L}\p{N}_-]{1,100}$/u;
-const FORBIDDEN=new Set(['__proto__','prototype','constructor','arma_relogio_de_bolso','arma_presilha']);
+const BAD_KEYS=new Set(['__proto__','prototype','constructor']);
+const SPECIAL=new Set(['arma_relogio_de_bolso','arma_presilha']);
 export function criarPresenteMaterialLaboratorio({projectId,db,doc,runTransaction,autorizar,materiais}){
- if(typeof projectId!=='string'||!PROJECT.test(projectId)||db?.app?.options?.projectId!==projectId||typeof doc!=='function'||typeof runTransaction!=='function'||typeof autorizar!=='function'||!Array.isArray(materiais)||materiais.length===0||materiais.some(m=>typeof m!=='string'||!MAT.test(m)||FORBIDDEN.has(m)))throw Error('Configuração inválida');
+ if(typeof projectId!=='string'||!PROJECT.test(projectId)||db?.app?.options?.projectId!==projectId||typeof doc!=='function'||typeof runTransaction!=='function'||typeof autorizar!=='function'||!Array.isArray(materiais)||materiais.length===0||materiais.some(m=>typeof m!=='string'||!MAT.test(m)||(BAD_KEYS.has(m)||SPECIAL.has(m))))throw Error('Configuração inválida');
  const allowed=new Set(materiais),conta=uid=>doc(db,'laboratorio_presente_material_contas',uid),gift=id=>doc(db,'laboratorio_presentes_materiais',id);
- function validInventory(inv){return inv!==null&&typeof inv==='object'&&!Array.isArray(inv)&&Object.entries(inv).every(([k,v])=>MAT.test(k)&&!FORBIDDEN.has(k)&&Number.isSafeInteger(v)&&v>=0);}
+ function validInventory(inv){return inv!==null&&typeof inv==='object'&&!Array.isArray(inv)&&Object.entries(inv).every(([k,v])=>MAT.test(k)&&!BAD_KEYS.has(k)&&Number.isSafeInteger(v)&&v>=0);}
  async function enviar({token,origem,destino,materialId,quantidade,id}){
   if(typeof origem!=='string'||!UID.test(origem)||typeof destino!=='string'||!UID.test(destino)||origem===destino||!allowed.has(materialId)||!Number.isSafeInteger(quantidade)||quantidade<1||typeof id!=='string'||!ID.test(id))throw Error('Solicitação inválida');
   if((await autorizar(token))?.uid!==origem)throw Error('Não autorizado');

@@ -3,7 +3,7 @@ import {test,before,after,beforeEach} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {initializeTestEnvironment,assertFails} from '@firebase/rules-unit-testing';
-import {doc,getDoc,setDoc,runTransaction} from 'firebase/firestore';
+import {doc,getDoc,setDoc,updateDoc,runTransaction} from 'firebase/firestore';
 import {criarPresenteMaterialLaboratorio} from '../../worker-pagamentos/presente-material-laboratorio.mjs';
 if(process.env.FIRESTORE_EMULATOR_HOST!=='127.0.0.1:8080')throw Error('Somente emulador');
 const projectId='demo-good-vibes-rules',id='93d092db-33bd-4cd9-92f8-9da1b9b10f7d',id2='70d092db-33bd-4cd9-92f8-9da1b9b10f7d';let env;
@@ -26,3 +26,8 @@ test('rejeita item não permitido, conta errada e item especial',async()=>{
  assert.equal(await read('laboratorio_presentes_materiais',id),undefined);
 });
 test('cliente comum não grava presente nem inventário fictício',async()=>{const db=env.authenticatedContext('alice').firestore();await assertFails(setDoc(doc(db,'laboratorio_presentes_materiais',id),send()));await assertFails(setDoc(doc(db,'laboratorio_presente_material_contas','alice'),{inv:{material_fictício:999}}));});
+
+test('preserva itens especiais existentes ao enviar e resgatar material comum',async()=>{
+ await env.withSecurityRulesDisabled(async c=>{const db=c.firestore();await updateDoc(doc(db,'laboratorio_presente_material_contas','alice'),{inv:{material_fictício:3,arma_presilha:1}});await updateDoc(doc(db,'laboratorio_presente_material_contas','bob'),{inv:{material_fictício:1,arma_relogio_de_bolso:1}});const api=criar(db);await api.enviar(send());await api.resgatar(claim);});
+ assert.deepEqual((await read('laboratorio_presente_material_contas','alice')).inv,{arma_presilha:1});assert.deepEqual((await read('laboratorio_presente_material_contas','bob')).inv,{material_fictício:4,arma_relogio_de_bolso:1});
+});
