@@ -15,7 +15,7 @@ export function criarReservaTrabalhoLaboratorio({projectId,db,doc,runTransaction
   if(typeof uid!=='string'||!UID.test(uid)||typeof jobId!=='string'||!ids.has(jobId))throw Error('Solicitação inválida');
   const identity=await autorizar(token);if(identity?.uid!==uid)throw Error('Não autorizado');
   const agora=now(),operacaoId=gerarId();if(!inteiro(agora)||typeof operacaoId!=='string'||!OP.test(operacaoId))throw Error('Configuração inválida');
-  const conta=doc(db,'laboratorio_trabalho_contas',uid),reserva=doc(db,'laboratorio_trabalho_reservas',uid);
+  const conta=doc(db,'laboratorio_presentes_contas',uid),reserva=doc(db,'laboratorio_trabalho_reservas',uid);
   return runTransaction(db,async tx=>{
    const contaSnap=await tx.get(conta),reservaSnap=await tx.get(reserva);
    if(!contaSnap.exists())throw Error('Conta indisponível');

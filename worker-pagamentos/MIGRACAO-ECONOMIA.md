@@ -109,3 +109,7 @@ Não copiar nem publicar as regras ainda. Além de revisar a diferença frente �
 ### Conta compartilhada entre presentes fictícios
 
 Os experimentos de presentes de gold e de materiais usam agora a mesma coleção fictícia de contas. Um teste no emulador executa envios e resgates em paralelo, verificando saldo, inventário, bônus fictício e preservação da Presilha. Isso não equivale a migrar a conta real: os demais módulos de laboratório e o app continuam separados, e faltam autenticação real, estado confiável e migração de todas as operações antes de alterar regras.
+
+### Trabalho e presentes na mesma conta fictícia
+
+O trabalho e sua reserva agora compartilham a conta fictícia dos experimentos de presente. O teste de integração executa trabalho, envio de gold e envio de material simultaneamente, com recibo e preservação de inventário, inclusive uma Presilha fictícia. Ainda não há estado confiável de trabalho, efeitos, congelamento ou armas, nem serviço real ou migração de clientes; isso não habilita a troca de regras.

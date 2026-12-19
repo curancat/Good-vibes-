@@ -10,7 +10,7 @@ const projectId='demo-good-vibes-rules',now=1700000000000,id1='93d092db-33bd-4cd
 let env;
 before(async()=>{env=await initializeTestEnvironment({projectId,firestore:{rules:await readFile(new URL('../../firestore.rules',import.meta.url),'utf8')}});});
 after(async()=>{if(env)await env.cleanup();});
-beforeEach(async()=>{await env.clearFirestore();await env.withSecurityRulesDisabled(async ctx=>{for(const uid of ['alice','bob'])await setDoc(doc(ctx.firestore(),'laboratorio_trabalho_contas',uid),{congelado:false,jobCd:{}});});});
+beforeEach(async()=>{await env.clearFirestore();await env.withSecurityRulesDisabled(async ctx=>{for(const uid of ['alice','bob'])await setDoc(doc(ctx.firestore(),'laboratorio_presentes_contas',uid),{congelado:false,jobCd:{}});});});
 const create=(db,ids,uid='alice')=>criarReservaTrabalhoLaboratorio({projectId,db,doc,runTransaction,autorizar:async token=>{if(token!=='ficticio')throw Error('Não autorizado');return {uid};},now:()=>now,gerarId:()=>ids.shift(),jobs:[{id:'freelancer'},{id:'minerador'}]});
 const args=(uid='alice')=>({token:'ficticio',uid,jobId:'freelancer'});
 async function read(col,id){let data;await env.withSecurityRulesDisabled(async ctx=>{data=(await getDoc(doc(ctx.firestore(),col,id))).data();});return data;}
@@ -31,7 +31,7 @@ test('colisão de identificador não pode vincular duas contas',async()=>{
 });
 test('congelamento, cooldown e índice adulterado falham sem substituir reserva',async()=>{
  await env.withSecurityRulesDisabled(async ctx=>{
-  const db=ctx.firestore(),ref=doc(db,'laboratorio_trabalho_contas','alice');
+  const db=ctx.firestore(),ref=doc(db,'laboratorio_presentes_contas','alice');
   await updateDoc(ref,{congelado:true});await assert.rejects(create(db,[id1])(args()));
   await updateDoc(ref,{congelado:false,jobCd:{freelancer:now+1}});await assert.rejects(create(db,[id1])(args()));
   await updateDoc(ref,{jobCd:{}});const reservar=create(db,[id1,id2]);await reservar(args());

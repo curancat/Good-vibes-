@@ -18,7 +18,7 @@ export function criarTrabalhoTransacaoLaboratorio({projectId,db,doc,runTransacti
   const agora=now();if(!Number.isSafeInteger(agora)||agora<0)throw Error('Tempo inválido');
   // A mesma operação mantém os sorteios em retentativas internas e externas.
   const sorteios=await sorteiosDaOperacao({uid,jobId,operacaoId});
-  const accountRef=doc(db,'laboratorio_trabalho_contas',uid),receiptRef=doc(db,'laboratorio_trabalho_recibos',operacaoId),reservationRef=doc(db,'laboratorio_trabalho_reservas',uid),indexRef=doc(db,'laboratorio_trabalho_ids',operacaoId);
+  const accountRef=doc(db,'laboratorio_presentes_contas',uid),receiptRef=doc(db,'laboratorio_trabalho_recibos',operacaoId),reservationRef=doc(db,'laboratorio_trabalho_reservas',uid),indexRef=doc(db,'laboratorio_trabalho_ids',operacaoId);
   return runTransaction(db,async tx=>{
    const receipt=await tx.get(receiptRef);
    if(receipt.exists()){
