@@ -93,3 +93,7 @@ Não copiar nem publicar as regras ainda. Além de revisar a diferença frente �
 ### Caracterização do fluxo atual de presentes
 
 `tests/firestore-emulator/presentes-app.test.mjs` executa as funções de envio e resgate do aplicativo com dados fictícios e regras versionadas no emulador: gold, material comum, resgate repetido e simultâneo, saldo insuficiente e valores de bônus selecionados para presentes, freela e Mercado. Estes testes buscam evitar regressão funcional na futura migração, mas não tornam o fluxo seguro: o teste separado de escrita direta demonstra que um cliente adulterado pode ignorar a verificação feita pela interface. Os efeitos nesses testes são injetados, sem validar sua origem nem expiração; não cobrem itens únicos, Firebase publicado ou todas as condições de falha.
+
+### Presente pendente de gold em laboratório
+
+`presente-gold-laboratorio.mjs` demonstra, somente em projeto `demo-`, o débito na criação do presente e o resgate idempotente em transações distintas. Os testes usam identidades fictícias e coleções inacessíveis a clientes comuns. É uma simplificação sem bônus nem materiais; não se conecta ao app, à economia real, a Mercado/freela, nem trata regras especiais, cancelamento, expiração, histórico e recuperação operacional completos. IDs, autenticação, congelamento, saldos, efeitos e suas origens ainda exigem um serviço real confiável antes de qualquer integração. Não publicar regras com base nesse experimento.
