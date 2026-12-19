@@ -5,6 +5,8 @@ import {readFile,readFileSync} from 'node:fs';
 import vm from 'node:vm';
 import {initializeTestEnvironment,assertFails} from '@firebase/rules-unit-testing';
 import {doc,getDoc,setDoc,updateDoc,runTransaction} from 'firebase/firestore';
+import {criarConsumoComidaLaboratorio} from '../../worker-pagamentos/consumo-comida-laboratorio.mjs';
+import {criarPresenteGoldLaboratorio} from '../../worker-pagamentos/presente-gold-laboratorio.mjs';
 import {criarPreparoCozinhaLaboratorio} from '../../worker-pagamentos/preparo-cozinha-laboratorio.mjs';
 import {criarColetaFornalhaLaboratorio} from '../../worker-pagamentos/fornalha-coleta-laboratorio.mjs';
 if(process.env.FIRESTORE_EMULATOR_HOST!=='127.0.0.1:8080')throw Error('Somente emulador');
@@ -29,4 +31,21 @@ test('resposta perdida é recuperada mesmo com gerador e relógio indisponíveis
   await assert.rejects(prepare(args()),/resposta perdida/);const recovered=await prepare(args());assert.equal(recovered.cozimentoId,cook);
  });
  const a=await read('laboratorio_presentes_contas','alice');assert.deepEqual(a.food,{});assert.equal(a.oven.length,1);assert.equal((await read('laboratorio_cozimentos_ids',cook)).operacaoId,op);
+});
+
+test('cozinha fictícia completa: prepara, coleta, consome e aplica bônus em presente',async()=>{
+ await env.withSecurityRulesDisabled(async c=>{
+  const db=c.firestore(),local={...config(db),autorizar:async token=>['alice','bob'].includes(token)?{uid:token}:null};
+  await setDoc(doc(db,'laboratorio_presentes_contas','bob'),{gold:100,congelado:false,buffs:[]});
+  const prepare=criarPreparoCozinhaLaboratorio({...local,gerarId:()=>cook}),result=await prepare(args());
+  const collect=criarColetaFornalhaLaboratorio({...local,now:()=>result.readyAt,segredoSorteio:new Uint8Array(32).fill(42),limiteCritico:kin.EFFECT_CAPS.kitchen_crit.cap});
+  await collect({token:'alice',uid:'alice',operacaoId:op2});
+  const eat=criarConsumoComidaLaboratorio({...local,now:()=>result.readyAt, effectForDish:kin.effectForDish});
+  const eaten=await eat({token:'alice',uid:'alice',pratoId:prato.id,qualidade:result.qualidade,operacaoId:cook2});
+  const gift=criarPresenteGoldLaboratorio({...local,now:()=>result.readyAt});
+  await gift.enviar({token:'bob',origem:'bob',destino:'alice',quantidade:40,id:cook});
+  const claim={token:'alice',uid:'alice',id:cook},received=await gift.resgatar(claim);assert.equal(received.bonus,Math.floor(40*eaten.efeito.value));assert.deepEqual(await gift.resgatar(claim),received);
+  const a=(await getDoc(doc(db,'laboratorio_presentes_contas','alice'))).data(),b=(await getDoc(doc(db,'laboratorio_presentes_contas','bob'))).data();
+  assert.equal(a.gold,50+received.bonus);assert.equal(b.gold,60);assert.deepEqual(a.food,{});assert.deepEqual(a.dishes,{});assert.equal(a.oven.length,0);assert.equal(a.buffs.length,1);
+ });
 });
