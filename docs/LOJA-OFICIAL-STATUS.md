@@ -8,7 +8,7 @@ O catálogo, a cotação e partes da entrega existem como código preparado ou l
 
 ## Como conferir a simulação agora
 
-1. Abra o Good Vibes normalmente. Aguarde a atualização para a versão **12.5.5**; se estiver em uma versão anterior, feche e abra novamente com internet.
+1. Abra o Good Vibes normalmente. Aguarde a atualização para a versão **12.5.6**; se estiver em uma versão anterior, feche e abra novamente com internet.
 2. Abra **Zodíaco**. Confira os signos, a prévia de áudio, as faixas de preço de materiais e o carrinho. Cada material diferente soma seu preço multiplicado pela quantidade. O carrinho é apagado ao atualizar ou fechar a página.
 3. Na conta com o ícone de administração habilitado, abra o painel dentro do GV e confira as abas. Todas as ações são fictícias e não confirmam pagamento ou entrega.
 4. **Não pague nem peça Pix para testar.** Se encontrar algo diferente do esperado, anote a tela, a versão exibida e o aparelho; não compartilhe senhas, tokens, códigos de autenticação ou comprovantes com dados pessoais.
