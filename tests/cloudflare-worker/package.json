@@ -1,0 +1,15 @@
+{
+  "name": "good-vibes-webhook-runtime-tests",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test *.test.mjs"
+  },
+  "devDependencies": {
+    "mercadopago": "3.6.2",
+    "miniflare": "4.20251008.0"
+  },
+  "engines": {
+    "node": ">=22.0.0"
+  }
+}

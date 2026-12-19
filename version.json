@@ -1,4 +1,4 @@
 {
-  "version": "11.2.0",
-  "notes": "v11.2.0 — Presilha de uso único por coleta: cada rastro coletado vale 1 uso da hora (a magia que estava ativa quando ela nasceu também vale 1; a que já tinha acabado não vale nada). Não existe mais \"liberação de vez\": usar a hora como se fosse o portador (1h, 2h, 4h a 11h) ou desfazer a magia em andamento gasta o uso, e a hora volta a ficar bloqueada até a próxima coleta — você toca em Coletar (ou Coletar todos) quando quiser. A 8h pela Presilha move tudo, inclusive mensagens privadas; na pausa aberta por ela, cada transferência gasta 1 uso da 8h; quem segura um fragmento da 2h ou da 8h sem gastar lê conversas e extrato de todo mundo. A 1h (Impostor) foi corrigida: a volta não tem mais prazo, termina sozinha se for interrompida, e a Presilha só desfaz marca aberta. As regras do banco mudam (v6.8.0): publique no Console."
+  "version": "12.5.7",
+  "notes": "v12.5.7 — Retiradas as prévias da loja de Zodíaco e da administração."
 }

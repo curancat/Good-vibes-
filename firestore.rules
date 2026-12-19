@@ -12,7 +12,7 @@ rules_version = '2';
 // projeto veem "Missing or insufficient permissions" em TUDO
 // (perfil, feed, chat e inbox) — exatamente o erro relatado.
 //
-// 🔥 ATUALIZADO (v6.8.0): Relógio de Bolso (v11) + Presilha (v11.2).
+// 🔥 ATUALIZADO (v6.9.0): Relógio de Bolso (v11) + Presilha de joias (v12).
 //    v6.0.0 — a forja passou a ser conferida por aqui: o aparelho manda só
 //    o resumo (SHA-256) do código do dono. O registro de unicidade
 //    ('oblivion_weapons') diz quem é o portador; holder == '' significa
@@ -76,9 +76,16 @@ rules_version = '2';
 //    8h. A Presilha só desfaz marca temporal ABERTA. A 1h (Impostor) não tem mais
 //    prazo de volta: a marca "voltando" fica assim até tudo ter voltado, e o app de
 //    quem a abriu termina sozinho.
+//    v6.9.0 — Presilha de joias: cada rastro coletado dá 1 joia da hora, que fica na caixa
+//    ('frags'); a grade 'slots' tem 12 encaixes e a quantidade de joias do mesmo tipo
+//    encaixada é o nível da skill (1 a 3). Usar a skill (ou desfazer a magia) gasta todas
+//    as joias encaixadas daquele tipo; as da caixa são reserva. As regras conferem o
+//    nível: a duração e o tamanho do efeito têm de caber no nível (2h, 4h, 5h, 6h, 9h,
+//    10h e 11h). A 3h não se usa: só desfaz a marca de quem recebeu uma hora emprestada.
+//    O registro antigo (sem 'slots') é atualizado uma vez pelo app de quem está com ela.
 //    ⚠️ publique de novo no Console depois de substituir. Sem publicar,
 //    o app Relógio não abre, a forja não funciona e as horas novas falham.
-//    Sem a v6.8.0, a Presilha não pode ser criada na Mesa de Trabalho.
+//    Sem a v6.9.0, a Presilha não pode ser criada na Mesa de Trabalho.
 // ============================================================
 
 service cloud.firestore {
@@ -94,7 +101,7 @@ service cloud.firestore {
         && get(/databases/$(database)/documents/oblivion_weapons/arma_relogio_de_bolso).data.holder == request.auth.uid;
     }
 
-    // ---------- PRESILHA 🧷 (v11.2): a segunda arma do Oblívio ----------
+    // ---------- PRESILHA 🧷 (v12): a segunda arma do Oblívio — joias numa grade ----------
     function clipDoc() {
       return /databases/$(database)/documents/oblivion_weapons/arma_presilha;
     }
@@ -112,65 +119,229 @@ service cloud.firestore {
     function isClipHolder() {
       return exists(clipDoc()) && get(clipDoc()).data.holder == request.auth.uid;
     }
-    // Uso único por coleta: a hora está liberada na Presilha enquanto houver um fragmento dela para
-    // gastar? (h = '1'...'11'; não existe "liberação de vez": gastar o fragmento bloqueia a hora de novo)
-    function clipReady(h) {
-      return isClipHolder() && get(clipDoc()).data.frags[h] >= 1;
+    // A chave da joia de uma hora ('1'...'11'; '' = não é joia da Presilha).
+    function clipKey(hour) {
+      return hour is int && hour >= 1 && hour <= 11
+        ? ['', '1', '2', '3', '4', '5', '6', '7', '8', '9', '10', '11'][hour] : '';
     }
-    // A Presilha usa a hora como se fosse o portador. A 3h (empresta horas do Relógio) e a
-    // 12h (a idade do próprio Relógio) não são da Presilha.
+    // Quantas joias dos tipos de 'hours' estão nos encaixes de uma grade (o nível da skill).
+    function clipIn(s, hours) {
+      return (s[0] in hours ? 1 : 0) + (s[1] in hours ? 1 : 0) + (s[2] in hours ? 1 : 0) + (s[3] in hours ? 1 : 0)
+        + (s[4] in hours ? 1 : 0) + (s[5] in hours ? 1 : 0) + (s[6] in hours ? 1 : 0) + (s[7] in hours ? 1 : 0)
+        + (s[8] in hours ? 1 : 0) + (s[9] in hours ? 1 : 0) + (s[10] in hours ? 1 : 0) + (s[11] in hours ? 1 : 0);
+    }
+    // O nível que a Presilha de quem pede tem para essas horas: 0 se não é o portador, se o
+    // registro ainda é antigo (sem grade) ou se não há joia encaixada desses tipos.
+    function clipLvOf(d, hours) {
+      return d.holder == request.auth.uid && d.slots is list ? clipIn(d.slots, hours) : 0;
+    }
+    function clipLvs(hours) {
+      return exists(clipDoc()) ? clipLvOf(get(clipDoc()).data, hours) : 0;
+    }
+    // A hora está liberada na Presilha? (há joia dela encaixada na grade)
     function clipHas(hour) {
-      return (hour == 1 && clipReady('1')) || (hour == 2 && clipReady('2'))
-        || (hour == 4 && clipReady('4')) || (hour == 5 && clipReady('5'))
-        || (hour == 6 && clipReady('6')) || (hour == 7 && clipReady('7'))
-        || (hour == 8 && clipReady('8')) || (hour == 9 && clipReady('9'))
-        || (hour == 10 && clipReady('10')) || (hour == 11 && clipReady('11'));
+      return clipKey(hour) != '' && clipLvs([clipKey(hour)]) >= 1;
+    }
+    // A Presilha usa a hora h, com um efeito que dura 'ms' a partir de agora: a duração tem de
+    // caber no nível (1, 2 ou 3 joias encaixadas). a/b/c = duração máxima em cada nível.
+    function clipUse(h, ms, a, b, c) {
+      let n = clipLvs([h]);
+      return n >= 1 && !frozen() && ms <= (n == 1 ? a : (n == 2 ? b : c)) + 120000;
+    }
+    function hour2Ok(ms) {
+      return isClockHolder() || (lent(2) && !frozen()) || clipUse('2', ms, 3600000, 7200000, 10800000);
+    }
+    function hour4Ok(ms) {
+      return isClockHolder() || (lent(4) && !frozen()) || clipUse('4', ms, 21600000, 43200000, 86400000);
+    }
+    function hour5Ok(ms) {
+      return isClockHolder() || (lent(5) && !frozen()) || clipUse('5', ms, 180000, 300000, 480000);
+    }
+    function hour10Ok(ms) {
+      return isClockHolder() || (lent(10) && !frozen()) || clipUse('10', ms, 1800000, 3600000, 7200000);
+    }
+    // 6h (Ilusão): quantos posts e mensagens a ilusão pode mostrar.
+    function hour6Ok(count) {
+      let n = clipLvs(['6']);
+      return isClockHolder() || (lent(6) && !frozen()) || (n >= 1 && !frozen() && count <= (n == 1 ? 3 : (n == 2 ? 5 : 8)));
+    }
+    // 9h (Mecanismo): até 'n' máquinas (o nível), cada uma com até 6, 9 ou 12 passos.
+    function clipStepsOk(i, n) {
+      return request.resource.data.machines.size() <= i || request.resource.data.machines[i].steps.size() <= (n == 1 ? 6 : (n == 2 ? 9 : 12));
+    }
+    // A Presilha, sem joia da 9h (ou com menos do que já tinha), só mexe nas máquinas que já
+    // montou: um ciclo rodou, uma acabou. A lista não cresce e os passos não aumentam.
+    function clipStepsNotGrown(i) {
+      return request.resource.data.machines.size() <= i
+        || (resource.data.machines[i].steps is list && request.resource.data.machines[i].steps.size() <= resource.data.machines[i].steps.size());
+    }
+    function clipMachineNotGrown() {
+      return request.resource.data.machines.size() <= resource.data.machines.size()
+        && clipStepsNotGrown(0) && clipStepsNotGrown(1) && clipStepsNotGrown(2);
+    }
+    function hour9Ok() {
+      let n = clipLvs(['9']);
+      return isClockHolder() || (lent(9) && !frozen())
+        || (n >= 1 && !frozen() && request.resource.data.machines.size() <= n && clipStepsOk(0, n) && clipStepsOk(1, n) && clipStepsOk(2, n));
+    }
+    // 11h (Comunicação): o tamanho da mensagem que o espaço aceita.
+    function hour11Ok(maxLen) {
+      let n = clipLvs(['11']);
+      return isClockHolder() || (lent(11) && !frozen()) || (n >= 1 && !frozen() && maxLen == (n == 1 ? 1000 : (n == 2 ? 1500 : 2000)));
+    }
+    // 8h (Teletransporte) pela Presilha: com a joia da 8h encaixada — fora da pausa, ou na
+    // pausa que ELA abriu (ninguém mais pode abrir uma pausa enquanto ela está com a Presilha).
+    function clipTeleportOk() {
+      let n = clipLvs(['8']);
+      let p = exists(pauseDoc()) ? get(pauseDoc()).data : null;
+      return n >= 1 && (p == null || p.untilMs <= request.time.toMillis() || p.holder == request.auth.uid);
+    }
+    // A caixa de joias: as 11 horas, de 0 a 3 de cada.
+    function clipFragOk(h) {
+      return request.resource.data.frags[h] is int && request.resource.data.frags[h] >= 0 && request.resource.data.frags[h] <= 3;
     }
     function clipFragsShape() {
       return request.resource.data.frags is map && request.resource.data.frags.size() == 11
-        && request.resource.data.frags.keys().hasOnly(['1', '2', '3', '4', '5', '6', '7', '8', '9', '10', '11']);
+        && request.resource.data.frags.keys().hasOnly(['1', '2', '3', '4', '5', '6', '7', '8', '9', '10', '11'])
+        && clipFragOk('1') && clipFragOk('2') && clipFragOk('3') && clipFragOk('4') && clipFragOk('5') && clipFragOk('6')
+        && clipFragOk('7') && clipFragOk('8') && clipFragOk('9') && clipFragOk('10') && clipFragOk('11');
     }
     function clipFragsZero(h) {
       return request.resource.data.frags[h] == 0;
     }
-    // Quanto um rastro vale para a Presilha (a mesma conta do app): 1 uso por coleta.
+    // A grade: uma lista de 12 encaixes, cada um vazio ('') ou com a joia de uma hora.
+    function clipSlotOk(i) {
+      return request.resource.data.slots[i] == '' || request.resource.data.slots[i] in ['1', '2', '3', '4', '5', '6', '7', '8', '9', '10', '11'];
+    }
+    function clipSlotsShape() {
+      return request.resource.data.slots is list && request.resource.data.slots.size() == 12
+        && clipSlotOk(0) && clipSlotOk(1) && clipSlotOk(2) && clipSlotOk(3) && clipSlotOk(4) && clipSlotOk(5)
+        && clipSlotOk(6) && clipSlotOk(7) && clipSlotOk(8) && clipSlotOk(9) && clipSlotOk(10) && clipSlotOk(11);
+    }
+    function clipSlotsEmpty() {
+      return request.resource.data.slots[0] == '' && request.resource.data.slots[1] == '' && request.resource.data.slots[2] == ''
+        && request.resource.data.slots[3] == '' && request.resource.data.slots[4] == '' && request.resource.data.slots[5] == ''
+        && request.resource.data.slots[6] == '' && request.resource.data.slots[7] == '' && request.resource.data.slots[8] == ''
+        && request.resource.data.slots[9] == '' && request.resource.data.slots[10] == '' && request.resource.data.slots[11] == '';
+    }
+    // No máximo 3 joias de cada tipo (na caixa e na grade).
+    function clipCapOk(h) {
+      return request.resource.data.frags[h] + clipIn(request.resource.data.slots, [h]) <= 3;
+    }
+    // Quanto um rastro vale para a Presilha (a mesma conta do app): 1 joia por coleta.
     //   uso novo (depois de a Presilha nascer) → 1;
     //   magia que estava ATIVA quando a Presilha nasceu → 1;
     //   magia antiga que já tinha acabado → nada.
     function trailWorthOf(t, born) {
       return t.at > born ? 1 : ((t.untilMs == null || t.untilMs > born) ? 1 : 0);
     }
-    // Coletar um rastro: só os fragmentos mudam (os da hora do rastro, exatamente o que ele vale)
-    // e o registro guarda qual foi o rastro coletado.
-    function clipCollectOk() {
-      return resource.data.holder == request.auth.uid
-        && request.resource.data.holder == resource.data.holder
-        && request.resource.data.holderName == resource.data.holderName
-        && request.resource.data.createdAt == resource.data.createdAt
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['frags', 'lastTrail'])
-        && request.resource.data.lastTrail is string
-        && clipFragsShape()
-        && request.resource.data.frags.diff(resource.data.frags).affectedKeys().size() == 1
-        && request.resource.data.frags.diff(resource.data.frags).affectedKeys()[0] == getAfter(trailDoc(request.resource.data.lastTrail)).data.hour
-        && request.resource.data.frags[request.resource.data.frags.diff(resource.data.frags).affectedKeys()[0]]
-             == resource.data.frags[request.resource.data.frags.diff(resource.data.frags).affectedKeys()[0]]
-                + getAfter(trailDoc(request.resource.data.lastTrail)).data.gained
-        && getAfter(trailDoc(request.resource.data.lastTrail)).data.collectedBy == request.auth.uid;
-    }
-    // Usar a hora ou desfazer a magia: gasta 1 fragmento da hora (e ela volta a ficar bloqueada).
-    function clipSpendOk() {
+    // ---- o registro: cada mudança tem a sua regra ----
+    // Quem está com ela mexe só nas joias e na grade (dono, nome, nascimento e último rastro ficam).
+    function clipSameOwner() {
       return resource.data.holder == request.auth.uid
         && request.resource.data.holder == resource.data.holder
         && request.resource.data.holderName == resource.data.holderName
         && request.resource.data.createdAt == resource.data.createdAt
         && request.resource.data.lastTrail == resource.data.lastTrail
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['frags'])
-        && request.resource.data.frags.diff(resource.data.frags).affectedKeys().size() == 1
-        && clipSpendAt(request.resource.data.frags.diff(resource.data.frags).affectedKeys()[0]);
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['frags', 'slots']);
     }
-    function clipSpendAt(h) {
-      return h is string && resource.data.frags[h] >= 1
-        && request.resource.data.frags[h] == resource.data.frags[h] - 1;
+    // Registro antigo (v11.2: usos por hora, sem grade) → joias: até 3 de cada hora na caixa, grade vazia.
+    function clipMigrateFrag(h) {
+      return request.resource.data.frags[h] == (resource.data.frags.get(h, 0) > 3 ? 3 : resource.data.frags.get(h, 0));
+    }
+    function clipMigrateOk() {
+      return resource.data.holder == request.auth.uid
+        && !(resource.data.slots is list)
+        && request.resource.data.holder == resource.data.holder
+        && request.resource.data.holderName == resource.data.holderName
+        && request.resource.data.createdAt == resource.data.createdAt
+        && request.resource.data.lastTrail == resource.data.lastTrail
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['frags', 'slots'])
+        && clipFragsShape() && clipSlotsShape() && clipSlotsEmpty()
+        && clipMigrateFrag('1') && clipMigrateFrag('2') && clipMigrateFrag('3') && clipMigrateFrag('4') && clipMigrateFrag('5')
+        && clipMigrateFrag('6') && clipMigrateFrag('7') && clipMigrateFrag('8') && clipMigrateFrag('9') && clipMigrateFrag('10')
+        && clipMigrateFrag('11');
+    }
+    // A grade e a caixa continuam como estão (comparadas item a item: sem depender de igualdade de listas).
+    function clipSameSlots() {
+      return request.resource.data.slots[0] == resource.data.slots[0] && request.resource.data.slots[1] == resource.data.slots[1]
+        && request.resource.data.slots[2] == resource.data.slots[2] && request.resource.data.slots[3] == resource.data.slots[3]
+        && request.resource.data.slots[4] == resource.data.slots[4] && request.resource.data.slots[5] == resource.data.slots[5]
+        && request.resource.data.slots[6] == resource.data.slots[6] && request.resource.data.slots[7] == resource.data.slots[7]
+        && request.resource.data.slots[8] == resource.data.slots[8] && request.resource.data.slots[9] == resource.data.slots[9]
+        && request.resource.data.slots[10] == resource.data.slots[10] && request.resource.data.slots[11] == resource.data.slots[11];
+    }
+    function clipSameFrags() {
+      return request.resource.data.frags['1'] == resource.data.frags['1'] && request.resource.data.frags['2'] == resource.data.frags['2']
+        && request.resource.data.frags['3'] == resource.data.frags['3'] && request.resource.data.frags['4'] == resource.data.frags['4']
+        && request.resource.data.frags['5'] == resource.data.frags['5'] && request.resource.data.frags['6'] == resource.data.frags['6']
+        && request.resource.data.frags['7'] == resource.data.frags['7'] && request.resource.data.frags['8'] == resource.data.frags['8']
+        && request.resource.data.frags['9'] == resource.data.frags['9'] && request.resource.data.frags['10'] == resource.data.frags['10']
+        && request.resource.data.frags['11'] == resource.data.frags['11'];
+    }
+    // Coletar um rastro: a joia da hora do rastro entra na caixa (exatamente o que ele vale) e o
+    // registro guarda qual foi o rastro coletado. Sempre na mesma transação que marca o rastro.
+    function clipCollectOk() {
+      let t = getAfter(trailDoc(request.resource.data.lastTrail)).data;
+      let d = request.resource.data.frags.diff(resource.data.frags).affectedKeys();
+      return resource.data.holder == request.auth.uid
+        && resource.data.slots is list
+        && request.resource.data.holder == resource.data.holder
+        && request.resource.data.holderName == resource.data.holderName
+        && request.resource.data.createdAt == resource.data.createdAt
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['frags', 'lastTrail'])
+        && request.resource.data.lastTrail is string
+        && clipFragsShape() && clipSlotsShape()
+        && clipSameSlots()
+        && d.size() == 1 && d.hasOnly([t.hour])
+        && request.resource.data.frags[t.hour] == resource.data.frags[t.hour] + t.gained
+        && clipCapOk(t.hour)
+        && t.collectedBy == request.auth.uid;
+    }
+    // Quantos encaixes mudaram (0 a 12).
+    function clipSlotDiff() {
+      return (resource.data.slots[0] != request.resource.data.slots[0] ? 1 : 0) + (resource.data.slots[1] != request.resource.data.slots[1] ? 1 : 0)
+        + (resource.data.slots[2] != request.resource.data.slots[2] ? 1 : 0) + (resource.data.slots[3] != request.resource.data.slots[3] ? 1 : 0)
+        + (resource.data.slots[4] != request.resource.data.slots[4] ? 1 : 0) + (resource.data.slots[5] != request.resource.data.slots[5] ? 1 : 0)
+        + (resource.data.slots[6] != request.resource.data.slots[6] ? 1 : 0) + (resource.data.slots[7] != request.resource.data.slots[7] ? 1 : 0)
+        + (resource.data.slots[8] != request.resource.data.slots[8] ? 1 : 0) + (resource.data.slots[9] != request.resource.data.slots[9] ? 1 : 0)
+        + (resource.data.slots[10] != request.resource.data.slots[10] ? 1 : 0) + (resource.data.slots[11] != request.resource.data.slots[11] ? 1 : 0);
+    }
+    // O índice do único encaixe que mudou (a soma de 12 em 12 quando nenhum mudou).
+    function clipSlotWhere() {
+      return (resource.data.slots[0] != request.resource.data.slots[0] ? 0 : 12) + (resource.data.slots[1] != request.resource.data.slots[1] ? 1 : 12)
+        + (resource.data.slots[2] != request.resource.data.slots[2] ? 2 : 12) + (resource.data.slots[3] != request.resource.data.slots[3] ? 3 : 12)
+        + (resource.data.slots[4] != request.resource.data.slots[4] ? 4 : 12) + (resource.data.slots[5] != request.resource.data.slots[5] ? 5 : 12)
+        + (resource.data.slots[6] != request.resource.data.slots[6] ? 6 : 12) + (resource.data.slots[7] != request.resource.data.slots[7] ? 7 : 12)
+        + (resource.data.slots[8] != request.resource.data.slots[8] ? 8 : 12) + (resource.data.slots[9] != request.resource.data.slots[9] ? 9 : 12)
+        + (resource.data.slots[10] != request.resource.data.slots[10] ? 10 : 12) + (resource.data.slots[11] != request.resource.data.slots[11] ? 11 : 12);
+    }
+    // A caixa acompanha o encaixe: a joia que sai do encaixe volta para a caixa; a que entra, sai da caixa.
+    function clipKeep(k, o, n) {
+      return request.resource.data.frags[k] == resource.data.frags[k] + (o == k ? 1 : 0) - (n == k ? 1 : 0);
+    }
+    // Um encaixe muda: encaixar (vazio → joia), devolver (joia → vazio) ou trocar (joia → outra joia).
+    function clipOneSlotOk() {
+      let i = clipSlotWhere();
+      let o = resource.data.slots[i];
+      let n = request.resource.data.slots[i];
+      return clipSameOwner() && resource.data.slots is list
+        && clipFragsShape() && clipSlotsShape()
+        && clipSlotDiff() == 1
+        && clipKeep('1', o, n) && clipKeep('2', o, n) && clipKeep('3', o, n) && clipKeep('4', o, n) && clipKeep('5', o, n) && clipKeep('6', o, n)
+        && clipKeep('7', o, n) && clipKeep('8', o, n) && clipKeep('9', o, n) && clipKeep('10', o, n) && clipKeep('11', o, n);
+    }
+    // Usar a skill (ou desfazer a magia): os encaixes das joias gastas ficam vazios; a caixa não muda.
+    function clipSpentOk(i) {
+      return resource.data.slots[i] == request.resource.data.slots[i] || request.resource.data.slots[i] == '';
+    }
+    function clipSpendOk() {
+      return clipSameOwner() && resource.data.slots is list
+        && clipFragsShape() && clipSlotsShape()
+        && clipSameFrags()
+        && clipSlotDiff() >= 1
+        && clipSpentOk(0) && clipSpentOk(1) && clipSpentOk(2) && clipSpentOk(3) && clipSpentOk(4) && clipSpentOk(5)
+        && clipSpentOk(6) && clipSpentOk(7) && clipSpentOk(8) && clipSpentOk(9) && clipSpentOk(10) && clipSpentOk(11);
     }
     // 2h (Olhos em você): existe um olhar aberto sobre essa pessoa? (vale até untilMs)
     function eyesOpen(targetUid) {
@@ -193,6 +364,10 @@ service cloud.firestore {
       return exists(/databases/$(database)/documents/oblivion_channel_keys/$(channelId))
         && get(/databases/$(database)/documents/oblivion_channel_keys/$(channelId)).data.holder == request.auth.uid;
     }
+    // O tamanho da mensagem que o espaço aceita (a Presilha pode ter aberto com menos).
+    function chanMax(channelId) {
+      return get(/databases/$(database)/documents/oblivion_channels/$(channelId)).data.get('maxLen', 2000);
+    }
     // 5h (Pausa): o app está congelado para mim agora? (o portador nunca congela)
     function frozen() {
       return exists(/databases/$(database)/documents/oblivion_pause/current)
@@ -211,21 +386,15 @@ service cloud.firestore {
     }
     // 8h (Teletransporte): muda o autor de posts e mensagens e move conversas privadas.
     function canTeleport() {
-      return hasHour(8)
-        // Presilha: durante a Pausa que ELA abriu, quem tem um fragmento da 8h transfere entre as contas
-        // (o app gasta 1 fragmento por transferência).
-        || (clipReady('8')
-          && exists(/databases/$(database)/documents/oblivion_pause/current)
-          && get(/databases/$(database)/documents/oblivion_pause/current).data.holder == request.auth.uid
-          && get(/databases/$(database)/documents/oblivion_pause/current).data.untilMs > request.time.toMillis());
+      return isClockHolder() || (lent(8) && !frozen()) || clipTeleportOk();
     }
     // 2h (Olhos em você) e 8h: quem pode ler o extrato e as conversas privadas dos outros.
     function canReadAll() {
       return isClockHolder()
         || (exists(/databases/$(database)/documents/oblivion_marks/$(request.auth.uid))
           && get(/databases/$(database)/documents/oblivion_marks/$(request.auth.uid)).data.hour in [2, 8])
-        // Presilha: quem tem um fragmento da 2h ou da 8h para gastar lê como o portador lê.
-        || clipReady('2') || clipReady('8');
+        // Presilha: quem tem a joia da 2h ou da 8h encaixada lê como o portador lê (ler não gasta).
+        || clipLvs(['2', '8']) >= 1;
     }
     // Olhar aberto sobre o i-ésimo membro de uma sala de conversa privada.
     function dmMemberEyes(dmRoom, i) {
@@ -617,11 +786,11 @@ service cloud.firestore {
         && (!request.resource.data.keys().hasAny(['gold']) || request.resource.data.gold > 0)
         && (!request.resource.data.keys().hasAny(['materialQty']) || request.resource.data.materialQty > 0)
         // O Relógio de Bolso só pode ser presenteado por quem está no registro como portador.
-        && (request.resource.data.materialId != 'arma_relogio_de_bolso'
+        && (request.resource.data.get('materialId', '') != 'arma_relogio_de_bolso'
             || (exists(/databases/$(database)/documents/oblivion_weapons/arma_relogio_de_bolso)
                 && get(/databases/$(database)/documents/oblivion_weapons/arma_relogio_de_bolso).data.holder == request.auth.uid))
         // A Presilha também: só quem está com ela no registro.
-        && (request.resource.data.materialId != 'arma_presilha' || isClipHolder());
+        && (request.resource.data.get('materialId', '') != 'arma_presilha' || isClipHolder());
       allow read: if signedIn() && (resource.data.to == request.auth.uid || resource.data.from == request.auth.uid);
       allow update: if signedIn() && !frozen() && resource.data.to == request.auth.uid
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'claimedAt'])
@@ -705,14 +874,27 @@ service cloud.firestore {
       allow delete: if false;
     }
 
+    // ---------- LOJA (EM PREPARAÇÃO) ----------
+    // Leitura somente pelo comprador. Nenhum cliente pode escrever pedidos ou
+    // concessões. O backend de serviço usa IAM e não está sujeito a estas regras.
+    // IMPORTANTE: não publicar sem testes no emulador e revisão de todas as regras.
+    match /store_orders/{orderId} {
+      allow read: if signedIn() && resource.data.uid == request.auth.uid;
+      allow write: if false;
+    }
+    match /store_grants/{orderId} {
+      allow read: if signedIn() && resource.data.uid == request.auth.uid;
+      allow write: if false;
+    }
+
     // ---------- MENSAGENS DIRETAS ----------
     // Salas no formato dm_{uidA}_{uidB} (uids ordenados por quem
     // criou). Só quem tem o próprio uid no nome da sala lê/escreve.
     match /{dmRoom}/{messageId} {
       // 1h (Impostor): o portador devolve o documento ao que era quando a marca abriu.
       // A anotação das conversas fica em current/dm/{sala}/messages/{id} (ver o diário da marca).
-      allow create, update: if signedIn() && canRestore4('dm', dmRoom, 'messages', messageId);
-      allow delete: if signedIn() && canRestoreDelete4('dm', dmRoom, 'messages', messageId);
+      allow create, update: if signedIn() && dmRoom.matches('dm_.*') && canRestore4('dm', dmRoom, 'messages', messageId);
+      allow delete: if signedIn() && dmRoom.matches('dm_.*') && canRestoreDelete4('dm', dmRoom, 'messages', messageId);
       allow read: if signedIn() && (
         dmRoom.matches('dm_.*' + request.auth.uid + '.*')
         // 2h (Olhos em você): o portador do Relógio e quem olha junto com ele.
@@ -941,7 +1123,8 @@ service cloud.firestore {
           && request.resource.data.holderName is string
           && request.resource.data.diff(resource.data).affectedKeys()
                .hasOnly(['holder', 'holderName'])
-          && (!exists(clipDoc()) || get(clipDoc()).data.holder != request.resource.data.holder))
+          && (request.resource.data.holder == ''
+            || !exists(clipDoc()) || get(clipDoc()).data.holder != request.resource.data.holder))
       );
       allow delete: if false;
     }
@@ -949,8 +1132,10 @@ service cloud.firestore {
     // ---------- PRESILHA 🧷 (a segunda arma do Oblívio; existe uma só no mundo) ----------
     // Registro de unicidade, como o do Relógio — mas sem código de forja: a Presilha é
     // criada na Mesa de Trabalho (uma receita). O registro guarda quem está com ela
-    // (holder; '' = guardada) e os fragmentos de cada hora (frags): cada fragmento é
-    // 1 uso da hora, e os fragmentos vão junto quando ela muda de mãos.
+    // (holder; '' = guardada), as joias soltas na caixa (frags: quanto de cada hora) e a
+    // grade de 12 encaixes (slots: a joia de cada encaixe, ou vazio). As joias e a grade
+    // vão junto quando ela muda de mãos. Quantas joias do mesmo tipo estão encaixadas é
+    // o nível da skill; usar gasta as encaixadas, as da caixa são reserva.
     //   holder == uid  → essa pessoa está com a Presilha
     //   holder == ''   → guardada: quem montar a receita na Mesa fica com ela
     // Para "perder" a Presilha de vez, apague o documento no Console.
@@ -961,12 +1146,12 @@ service cloud.firestore {
         && request.resource.data.holder == request.auth.uid
         && request.resource.data.holderName is string && request.resource.data.holderName.size() <= 60
         && request.resource.data.createdAt == request.time
-        && clipFragsShape()
+        && clipFragsShape() && clipSlotsShape() && clipSlotsEmpty()
         && clipFragsZero('1') && clipFragsZero('2') && clipFragsZero('3') && clipFragsZero('4')
         && clipFragsZero('5') && clipFragsZero('6') && clipFragsZero('7') && clipFragsZero('8')
         && clipFragsZero('9') && clipFragsZero('10') && clipFragsZero('11')
         && request.resource.data.lastTrail == ''
-        && request.resource.data.keys().hasOnly(['holder', 'holderName', 'createdAt', 'frags', 'lastTrail']);
+        && request.resource.data.keys().hasOnly(['holder', 'holderName', 'createdAt', 'frags', 'slots', 'lastTrail']);
 
       allow update: if signedIn() && (
         // Guardada: alguém cria de novo na Mesa de Trabalho (se não está com o Relógio).
@@ -980,10 +1165,15 @@ service cloud.firestore {
           && request.resource.data.holder != request.auth.uid
           && request.resource.data.holderName is string && request.resource.data.holderName.size() <= 60
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['holder', 'holderName'])
-          && (!exists(clockDoc()) || get(clockDoc()).data.holder != request.resource.data.holder))
-        // Coletar um rastro (sempre na mesma transação que marca o rastro como coletado).
+          && (request.resource.data.holder == ''
+            || !exists(clockDoc()) || get(clockDoc()).data.holder != request.resource.data.holder))
+        // Registro antigo (v11.2) → joias.
+        || clipMigrateOk()
+        // Coletar um rastro: a joia da hora entra na caixa (sempre na mesma transação que marca o rastro).
         || clipCollectOk()
-        // Usar a hora ou desfazer a magia: gasta 1 fragmento da hora.
+        // A grade: encaixar, devolver ou trocar a joia de um encaixe (a caixa acompanha).
+        || clipOneSlotOk()
+        // Usar a skill ou desfazer a magia: gasta as joias encaixadas.
         || clipSpendOk()
       );
       allow delete: if false;
@@ -1020,7 +1210,7 @@ service cloud.firestore {
       allow create, update: if signedIn() && canRestore('oblivion_eyes', targetUid);
       allow delete: if signedIn() && canRestoreDelete('oblivion_eyes', targetUid);
       allow read: if signedIn() && (resource.data.holder == request.auth.uid || resource.data.companion == request.auth.uid || isClipHolder());
-      allow create, update: if signedIn() && hasHour(2)
+      allow create, update: if signedIn() && hour2Ok(request.resource.data.untilMs - request.time.toMillis())
         && request.resource.data.target == targetUid
         && request.resource.data.holder == request.auth.uid
         && request.resource.data.companion is string
@@ -1048,11 +1238,11 @@ service cloud.firestore {
       allow create, update: if signedIn() && canRestore('oblivion_channels', channelId);
       allow delete: if signedIn() && canRestoreDelete('oblivion_channels', channelId);
       allow read: if signedIn() && (resource.data.target == request.auth.uid || isChannelHolder(channelId) || isClipHolder());
-      allow create: if signedIn() && hasHour(11)
+      allow create: if signedIn() && hour11Ok(request.resource.data.get('maxLen', 2000))
         && request.resource.data.target is string
         && request.resource.data.target != request.auth.uid
         && request.resource.data.open == true
-        && request.resource.data.keys().hasOnly(['target', 'targetName', 'open', 'createdAt', 'lastAt', 'lastFrom']);
+        && request.resource.data.keys().hasOnly(['target', 'targetName', 'open', 'createdAt', 'lastAt', 'lastFrom', 'maxLen']);
       allow update: if signedIn() && (resource.data.target == request.auth.uid || isChannelHolder(channelId))
         && request.resource.data.target == resource.data.target
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['lastAt', 'lastFrom']);
@@ -1067,7 +1257,7 @@ service cloud.firestore {
           && request.resource.data.from in ['holder', 'target']
           && request.resource.data.text is string
           && request.resource.data.text.size() > 0
-          && request.resource.data.text.size() <= 2000
+          && request.resource.data.text.size() <= chanMax(channelId)
           && request.resource.data.keys().hasOnly(['from', 'text', 'at'])
           && ((request.resource.data.from == 'holder' && isChannelHolder(channelId))
               || (request.resource.data.from == 'target' && get(/databases/$(database)/documents/oblivion_channels/$(channelId)).data.target == request.auth.uid));
@@ -1098,7 +1288,7 @@ service cloud.firestore {
       allow create, update: if signedIn() && canRestore('oblivion_pause', docId);
       allow delete: if signedIn() && canRestoreDelete('oblivion_pause', docId);
       allow read: if signedIn();
-      allow create, update: if signedIn() && hasHour(5) && docId == 'current'
+      allow create, update: if signedIn() && hour5Ok(request.resource.data.untilMs - request.time.toMillis()) && docId == 'current'
         && request.resource.data.holder == request.auth.uid
         && request.resource.data.holderName is string
         && request.resource.data.startedAt is number
@@ -1172,16 +1362,14 @@ service cloud.firestore {
       function canAnnul() {
         return isClockHolder() || ((lent(2) || lent(3) || lent(4) || lent(6) || lent(7) || lent(8) || lent(11)) && !frozen());
       }
-      // ...e para ANULAR de fato (escreve a cópia): a Presilha, com a hora liberada e um fragmento para gastar.
+      // ...e para ANULAR de fato (escreve a cópia): a Presilha, com a joia da hora encaixada.
       function canAnnulWrite() {
-        return canAnnul()
-          || (isClipHolder() && !frozen() && (
-            (request.resource.data.copy.hour == 2 && clipReady('2')) || (request.resource.data.copy.hour == 4 && clipReady('4'))
-            || (request.resource.data.copy.hour == 6 && clipReady('6')) || (request.resource.data.copy.hour == 7 && clipReady('7'))
-            || (request.resource.data.copy.hour == 8 && clipReady('8')) || (request.resource.data.copy.hour == 11 && clipReady('11'))));
+        return (isClipHolder() && !frozen() && request.resource.data.copy is map
+            && clipKey(request.resource.data.copy.hour) != '' && clipLvs([clipKey(request.resource.data.copy.hour)]) >= 1)
+          || canAnnul();
       }
       allow read: if signedIn() && (request.auth.uid == uid || isClipHolder() || canAnnul());
-      allow create: if signedIn() && request.auth.uid == uid && hasHour(10)
+      allow create: if signedIn() && request.auth.uid == uid && hour10Ok(request.resource.data.untilMs - request.time.toMillis())
         && request.resource.data.holder == request.auth.uid
         && request.resource.data.holderName is string
         && request.resource.data.untilMs is number
@@ -1195,7 +1383,7 @@ service cloud.firestore {
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['copy'])
           && request.resource.data.copy == null)
         // ... ou abre uma nova Réplica (depois da anterior acabar), sem perder a cópia.
-        || (request.auth.uid == uid && hasHour(10)
+        || (request.auth.uid == uid && hour10Ok(request.resource.data.untilMs - request.time.toMillis())
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['holder', 'holderName', 'untilMs', 'viaMark'])
           && request.resource.data.holder == request.auth.uid
           && request.resource.data.untilMs > request.time.toMillis()
@@ -1235,11 +1423,11 @@ service cloud.firestore {
           && request.resource.data.keys().hasOnly(['target', 'price', 'untilMs', 'status', 'createdAt']);
       }
       allow read: if signedIn() && (request.auth.uid == targetUid || isBmHolder(targetUid) || isClockHolder() || isClipHolder());
-      allow create: if signedIn() && hasHour(4) && isBmHolder(targetUid) && validUltimatum();
+      allow create: if signedIn() && hour4Ok(request.resource.data.untilMs - request.time.toMillis()) && isBmHolder(targetUid) && validUltimatum();
       allow update: if signedIn() && (
         // Um ultimato pago e já recebido pode ser trocado por outro: por quem
         // mandou ou, se a chave ficou esquecida, por quem tem a 4h agora.
-        (hasHour(4) && (isBmHolder(targetUid) || !exists(bmKey(targetUid)))
+        (hour4Ok(request.resource.data.untilMs - request.time.toMillis()) && (isBmHolder(targetUid) || !exists(bmKey(targetUid)))
           && resource.data.status == 'paid' && resource.data.escrow == 0 && validUltimatum())
         // A pessoa paga dentro do prazo: o gold fica guardado (escrow) para quem mandou.
         || (request.auth.uid == targetUid
@@ -1326,7 +1514,7 @@ service cloud.firestore {
       allow read: if signedIn();
       // Uma ilusão por pessoa, sempre em duas partes: a particular (criada
       // primeiro, com quem montou) e esta, que só quem montou pode criar.
-      allow create: if signedIn() && hasHour(6) && isIllusionHolder(targetUid)
+      allow create: if signedIn() && hour6Ok(request.resource.data.posts.size()) && isIllusionHolder(targetUid)
         && !exists(/databases/$(database)/documents/oblivion_illusion/$(targetUid))
         && request.resource.data.target == targetUid
         && request.resource.data.targetName is string
@@ -1337,8 +1525,8 @@ service cloud.firestore {
         && request.resource.data.gold >= 0 && request.resource.data.gold <= 999999999999
         && request.resource.data.inv is map && request.resource.data.inv.size() <= 100
         && !request.resource.data.inv.keys().hasAny(['arma_relogio_de_bolso'])
-        && request.resource.data.posts is list && request.resource.data.posts.size() <= 5
-        && postOk(0) && postOk(1) && postOk(2) && postOk(3) && postOk(4)
+        && request.resource.data.posts is list && request.resource.data.posts.size() <= 8
+        && postOk(0) && postOk(1) && postOk(2) && postOk(3) && postOk(4) && postOk(5) && postOk(6) && postOk(7)
         && request.resource.data.createdAt == request.time
         && request.resource.data.keys().hasOnly(['target', 'targetName', 'name', 'avatarUrl', 'gold', 'inv', 'posts', 'createdAt']);
       // A própria pessoa desfaz a ilusão ao tentar usá-la; quem montou também; a Presilha também.
@@ -1361,22 +1549,22 @@ service cloud.firestore {
       allow read: if signedIn() && (request.auth.uid == targetUid
         || resource.data.holder == request.auth.uid
         || isIllusionHolder(targetUid) || isClockHolder());
-      allow create: if signedIn() && hasHour(6)
+      allow create: if signedIn() && hour6Ok(request.resource.data.messages.size())
         && !exists(/databases/$(database)/documents/oblivion_illusion/$(targetUid))
         && request.resource.data.holder == request.auth.uid
         && request.resource.data.target == targetUid
-        && request.resource.data.messages is list && request.resource.data.messages.size() <= 5
-        && msgOk(0) && msgOk(1) && msgOk(2) && msgOk(3) && msgOk(4)
+        && request.resource.data.messages is list && request.resource.data.messages.size() <= 8
+        && msgOk(0) && msgOk(1) && msgOk(2) && msgOk(3) && msgOk(4) && msgOk(5) && msgOk(6) && msgOk(7)
         && request.resource.data.createdAt == request.time
         && request.resource.data.keys().hasOnly(['target', 'targetName', 'holder', 'messages', 'createdAt']);
       // Ilusão não se edita. Só o documento esquecido (sem a parte pública)
       // pode ser refeito, para não travar a pessoa.
-      allow update: if signedIn() && hasHour(6)
+      allow update: if signedIn() && hour6Ok(request.resource.data.messages.size())
         && !exists(/databases/$(database)/documents/oblivion_illusion/$(targetUid))
         && request.resource.data.holder == request.auth.uid
         && request.resource.data.target == targetUid
-        && request.resource.data.messages is list && request.resource.data.messages.size() <= 5
-        && msgOk(0) && msgOk(1) && msgOk(2) && msgOk(3) && msgOk(4)
+        && request.resource.data.messages is list && request.resource.data.messages.size() <= 8
+        && msgOk(0) && msgOk(1) && msgOk(2) && msgOk(3) && msgOk(4) && msgOk(5) && msgOk(6) && msgOk(7)
         && request.resource.data.keys().hasOnly(['target', 'targetName', 'holder', 'messages', 'createdAt']);
       allow delete: if signedIn() && (request.auth.uid == targetUid || isIllusionHolder(targetUid) || isClockHolder() || isClipHolder()
         || (hasHour(6) && !exists(/databases/$(database)/documents/oblivion_illusion/$(targetUid))));
@@ -1461,13 +1649,14 @@ service cloud.firestore {
       allow create, update: if signedIn() && canRestore('oblivion_machines', uid);
       allow delete: if signedIn() && canRestoreDelete('oblivion_machines', uid);
       allow read: if signedIn() && (request.auth.uid == uid || isClockHolder() || isClipHolder());
-      // Só quem tem a 9h (o portador, quem a recebeu emprestada ou a Presilha com um fragmento da 9h) monta:
+      // Só quem tem a 9h (o portador, quem a recebeu emprestada ou a Presilha com a joia da 9h encaixada) monta:
       // no máximo 3 máquinas, e por no máximo 6 h (com 5 min de folga para o relógio do aparelho).
-      // A Presilha, sem fragmento, só mexe nas máquinas que já montou (um ciclo rodou, uma acabou).
-      allow create, update: if signedIn() && request.auth.uid == uid && (hasHour(9)
+      // A Presilha, sem joia da 9h, só mexe nas máquinas que já montou (um ciclo rodou, uma acabou).
+      allow create, update: if signedIn() && request.auth.uid == uid && (hour9Ok()
         || (isClipHolder() && !frozen() && exists(/databases/$(database)/documents/oblivion_machines/$(uid))
           && request.resource.data.startedAt == resource.data.startedAt
-          && request.resource.data.untilMs == resource.data.untilMs))
+          && request.resource.data.untilMs == resource.data.untilMs
+          && clipMachineNotGrown()))
         && request.resource.data.holder == request.auth.uid
         && request.resource.data.holderName is string
         && request.resource.data.startedAt is number

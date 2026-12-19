@@ -160,8 +160,12 @@
                 <!-- Grade de aplicativos -->
                 <div class="app-grid" id="app-grid"></div>
 
-                <!-- Marcador de página -->
-                <div class="page-dots" aria-hidden="true"><span class="page-dot active"></span></div>
+                <!-- Navegação acessível entre páginas da grade -->
+                <nav class="home-pages" aria-label="Páginas de aplicativos">
+                    <button type="button" id="home-page-prev" aria-label="Página anterior de aplicativos">‹</button>
+                    <span id="home-page-label" aria-live="polite">Página 1 de 1</span>
+                    <button type="button" id="home-page-next" aria-label="Próxima página de aplicativos">›</button>
+                </nav>
 
                 <!-- Dock -->
                 <div class="dock" id="dock"></div>
@@ -351,6 +355,7 @@
                 </header>
                 <div class="app-body">
                     <div class="profile-card card">
+                        <!-- Decoração local da prévia: não altera a capa salva do perfil. -->
                         <div class="profile-cover" id="profile-cover" hidden></div>
                         <div class="profile-avatar-wrap">
                             <div id="my-avatar-display" class="profile-avatar">GV</div>
@@ -1224,7 +1229,7 @@
                     <span class="app-header-spacer"></span>
                 </header>
                 <div class="app-body">
-                    <p class="card-sub">Existe uma só Presilha. Ela não tem energia nem idade: <strong>cada hora usada no app deixa um rastro</strong>, e cada rastro coletado vale <strong>1 uso</strong> da hora. Usar a hora (ou desfazer a magia) gasta o uso — e a hora volta a ficar bloqueada até você coletar outro rastro.</p>
+                    <p class="card-sub">Existe uma só Presilha. Ela não tem energia nem idade: <strong>cada hora usada no app deixa um rastro</strong>, e cada rastro coletado vale <strong>1 joia</strong> da hora. Encaixe as joias na grade: quantas do mesmo tipo estão encaixadas é o <strong>nível da skill</strong> (1 a 3). Usar a skill (ou desfazer a magia) gasta as joias encaixadas; as da caixa são reserva. Duas joias diferentes lado a lado formam uma <strong>skill combinada</strong>.</p>
                     <div id="clip-root"></div>
                 </div>
             </section>
@@ -1317,6 +1322,7 @@
                     <div id="obv-pop-options"></div>
                     <p class="obv-pop-cost" id="obv-pop-cost"></p>
                     <div class="obv-pop-actions">
+                        <button class="secondary-btn" id="obv-pop-back" hidden>← Voltar</button>
                         <button class="secondary-btn" data-close-modal="oblivion-popup">Fechar</button>
                         <button class="primary-btn" id="obv-pop-ok">Confirmar</button>
                     </div>

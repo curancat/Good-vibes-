@@ -1,5 +1,5 @@
 /* =====================================================================
-   GOOD VIBES 🌊 — Relógio de Bolso (v11.2.0): dados e regras puras
+   GOOD VIBES 🌊 — Relógio de Bolso e Presilha (v12.0.0): dados e regras puras
    window.GV_OBLIVION. Sem DOM e sem Firebase: tudo aqui é testável sozinho.
 
    O Relógio é um item único. Quem está no registro de unicidade como
@@ -7,11 +7,14 @@
    Cada hora é um poder. A 12h (Rejuvenescer) segura a idade: 1 ano por
    minuto com o app aberto; aos 60, o portador perde tudo.
 
-   A Presilha (v11.2) é a segunda arma do Oblívio: existe uma só no mundo,
+   A Presilha (v12.0) é a segunda arma do Oblívio: existe uma só no mundo,
    é criada na Mesa de Trabalho e não pode ficar com quem tem o Relógio.
    Ela não gasta energia: cada rastro da magia que o Relógio (e quem recebeu
-   uma hora emprestada) deixa pelo caminho vale 1 uso da hora. Usar (ou
-   desfazer) gasta o uso, e a hora volta a ficar bloqueada até a próxima coleta.
+   uma hora emprestada) deixa pelo caminho vale 1 joia da hora. As joias são
+   encaixadas numa grade de 12 posições: quantas joias do mesmo tipo estão
+   encaixadas é o nível da skill (até 3), e usar a skill gasta todas as
+   joias encaixadas daquele tipo. Duas joias diferentes lado a lado formam
+   uma skill combinada.
    ===================================================================== */
 (function () {
     const WEAPON_ID = 'arma_relogio_de_bolso';
@@ -112,14 +115,45 @@
     const MECHANISM_BY_HOUR = Object.fromEntries(MECHANISMS.map((m) => [m.hour, m]));
     const MECHANISM_BY_ID = Object.fromEntries(MECHANISMS.map((m) => [m.id, m]));
 
-    /* ---------- Presilha (v11.1): a segunda arma do Oblívio ---------- */
-    // Uso único por coleta: cada rastro vale 1 uso; gastar o uso bloqueia a hora de novo (não existe "liberação de vez").
-    // O que a Presilha pode usar como se fosse o portador. A 3h empresta horas do Relógio (a Presilha
-    // não empresta) e a 12h é a idade do próprio Relógio: nenhuma das duas entra.
+    /* ---------- Presilha (v12.0): a segunda arma do Oblívio — joias numa grade ---------- */
+    // Onze joias, uma por hora. O nível da skill é quantas joias do tipo estão ENCAIXADAS na
+    // grade (no máximo 3 por tipo, contando também as da caixa). Usar a skill gasta todas as
+    // joias encaixadas daquele tipo; as da caixa são reserva. A 3h só desfaz a marca
+    // emprestada e a 12h é a idade do próprio Relógio: nenhuma das duas se usa.
     const CLIP_USE_HOURS = [1, 2, 4, 5, 6, 7, 8, 9, 10, 11];
     // O que dá para desfazer: tudo o que tem volta (7h e 8h são instantâneas; a 12h não existe para a Presilha).
     const CLIP_UNDO_HOURS = [1, 2, 3, 4, 5, 6, 9, 10, 11];
     const CLIP_FRAG_KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '10', '11'];   // as horas que deixam rastro
+    const CLIP_SLOTS = 12;            // a grade: 4 colunas × 3 linhas
+    const CLIP_COLS = 4;
+    const CLIP_MAX_LEVEL = 3;         // joias do mesmo tipo (na caixa e na grade)
+    const CLIP_GEMS = [
+        { hour: 1, name: 'Ônix', emoji: '🖤', color: '#475569', light: '#cbd5e1' },
+        { hour: 2, name: 'Safira', emoji: '💙', color: '#2563eb', light: '#bfdbfe' },
+        { hour: 3, name: 'Ametista', emoji: '💜', color: '#9333ea', light: '#e9d5ff' },
+        { hour: 4, name: 'Rubi', emoji: '❤️', color: '#dc2626', light: '#fecaca' },
+        { hour: 5, name: 'Água-marinha', emoji: '💠', color: '#0891b2', light: '#cffafe' },
+        { hour: 6, name: 'Opala', emoji: '🌈', color: '#c026d3', light: '#f5d0fe' },
+        { hour: 7, name: 'Âmbar', emoji: '🧡', color: '#d97706', light: '#fde68a' },
+        { hour: 8, name: 'Esmeralda', emoji: '💚', color: '#16a34a', light: '#bbf7d0' },
+        { hour: 9, name: 'Topázio', emoji: '💛', color: '#ca8a04', light: '#fef9c3' },
+        { hour: 10, name: 'Diamante', emoji: '💎', color: '#64748b', light: '#f8fafc' },
+        { hour: 11, name: 'Quartzo Rosa', emoji: '🌸', color: '#ec4899', light: '#fce7f3' }
+    ];
+    const CLIP_GEM_BY_HOUR = Object.fromEntries(CLIP_GEMS.map((g) => [g.hour, g]));
+    /* O que cada nível (1, 2 ou 3 joias encaixadas) faz a skill render. Nível 2 é o que o
+       Relógio faz; 1 é menos, 3 é mais. A 1h e a 3h não têm tamanho: o nível não muda nada. */
+    const CLIP_LEVELS = {
+        eyesMs: [60, 120, 180].map((m) => m * 60000),
+        chantMaxMs: [6, 12, 24].map((h) => h * 3600000),
+        pauseMs: [3, 5, 8].map((m) => m * 60000),
+        illusionMax: [3, 5, 8],
+        piracyMax: [2, 3, 5],
+        teleport: [{ posts: 15, msgs: 60, dm: 8 }, { posts: 30, msgs: 120, dm: 15 }, { posts: 50, msgs: 200, dm: 25 }],
+        machines: [{ max: 1, steps: 6 }, { max: 2, steps: 9 }, { max: 3, steps: 12 }],
+        replicaMs: [30, 60, 120].map((m) => m * 60000),
+        channelMax: [1000, 1500, 2000]
+    };
 
     /* ---------- utilidades ---------- */
     const num = (v, d = 0) => (Number.isFinite(Number(v)) ? Number(v) : d);
@@ -232,7 +266,7 @@
 
     /* ---------- 7h: Pirataria ---------- */
     /* picks = [{ id, qty }]. Devolve { ok, code, text, items, inv } — inv é o baú de quem copia, já com os itens. */
-    function planPiracy(targetInv, picks, ownInv = {}) {
+    function planPiracy(targetInv, picks, ownInv = {}, max = PIRACY_MAX) {
         const items = [];
         const seen = new Set();
         for (const p of Array.isArray(picks) ? picks : []) {
@@ -248,7 +282,7 @@
             items.push({ id, qty });
         }
         if (!items.length) return { ok: false, code: 'empty', text: 'Escolha pelo menos um item.' };
-        if (items.length > PIRACY_MAX) return { ok: false, code: 'max', text: `No máximo ${PIRACY_MAX} itens.` };
+        if (items.length > max) return { ok: false, code: 'max', text: `No máximo ${max} itens.` };
         const inv = { ...ownInv };
         for (const it of items) inv[it.id] = Math.floor(num(inv[it.id], 0)) + it.qty;
         return { ok: true, code: 'ok', text: '', items, inv };
@@ -387,12 +421,12 @@
 
     /* ---------- 4h: Chantagem ---------- */
     /* Confere o ultimato. Devolve { ok, code, text, price, untilMs }. */
-    function planChantagem(price, minutes, now = Date.now()) {
+    function planChantagem(price, minutes, now = Date.now(), maxMs = CHANT_MAX_MS) {
         const p = Math.floor(num(price, 0));
         const m = Math.floor(num(minutes, 0));
         if (p < 1) return { ok: false, code: 'price', text: 'O preço precisa ser de pelo menos 1 gold.' };
         if (p > CHANT_MAX_GOLD) return { ok: false, code: 'price', text: `O preço máximo é ${CHANT_MAX_GOLD.toLocaleString('pt-BR')} gold.` };
-        if (m < CHANT_MIN_MS / 60000 || m > CHANT_MAX_MS / 60000) return { ok: false, code: 'time', text: 'O prazo precisa ser entre 5 minutos e 24 horas.' };
+        if (m < CHANT_MIN_MS / 60000 || m > maxMs / 60000) return { ok: false, code: 'time', text: `O prazo precisa ser entre 5 minutos e ${Math.round(maxMs / 3600000)} horas.` };
         return { ok: true, code: 'ok', text: '', price: p, untilMs: now + m * 60000 };
     }
     /* Os textos do vazamento: um post para cada parte, cada um com no máximo LEAK_TEXT_MAX caracteres.
@@ -416,7 +450,7 @@
     /* Monta a ilusão com o que o portador preencheu.
        inp = { name, avatarUrl, gold, picks: [{ id, qty }], posts: 'linhas', msgs: 'linhas' }.
        Devolve { ok, code, text, data } — data = { name, avatarUrl, gold, inv, posts: [{ text, at }], messages: [{ from, text, at }] }. */
-    function planIllusion(inp, now = Date.now()) {
+    function planIllusion(inp, now = Date.now(), max = ILLUSION_POSTS_MAX) {
         const name = String(inp?.name ?? '').replace(/\s+/g, ' ').trim().slice(0, ILLUSION_NAME_MAX);
         if (!name) return { ok: false, code: 'name', text: 'Escreva o nome que a ilusão vai mostrar.' };
         const gold = Math.floor(num(inp?.gold, 0));
@@ -432,8 +466,8 @@
             inv[id] = qty;
         }
         const lines = (t) => String(t ?? '').split('\n').map((l) => l.replace(/\s+/g, ' ').trim()).filter(Boolean);
-        const posts = lines(inp?.posts).slice(0, ILLUSION_POSTS_MAX).map((text, i) => ({ text: text.slice(0, ILLUSION_TEXT_MAX), at: now - i * 60000 }));
-        const messages = lines(inp?.msgs).slice(0, ILLUSION_MSGS_MAX).map((line, i) => {
+        const posts = lines(inp?.posts).slice(0, max).map((text, i) => ({ text: text.slice(0, ILLUSION_TEXT_MAX), at: now - i * 60000 }));
+        const messages = lines(inp?.msgs).slice(0, max).map((line, i) => {
             const m = line.match(/^([^:]{1,30}):\s*(.+)$/);
             return { from: (m ? m[1].trim() : 'Alguém').slice(0, ILLUSION_NAME_MAX), text: (m ? m[2] : line).slice(0, ILLUSION_TEXT_MAX), at: now - i * 60000 };
         });
@@ -443,25 +477,34 @@
         return { ok: true, code: 'ok', text: '', data: { name, avatarUrl: String(inp?.avatarUrl ?? '').trim().slice(0, 300), gold, inv, posts, messages } };
     }
 
-    /* ---------- Presilha: estado e fragmentos ----------
+    /* ---------- Presilha: estado, joias e grade ----------
        O estado fica no registro de unicidade (oblivion_weapons/arma_presilha):
-       frags = { '1': n, ..., '11': n } (quantos usos de cada hora ainda não foram gastos) e
-       lastTrail = id do último rastro coletado. As regras do banco conferem cada mudança. */
+       frags = { '1': n, ..., '11': n } (joias soltas na caixa), slots = os 12 encaixes da grade
+       (uma lista de 12: '' = vazio, '1'...'11' = a joia encaixada) e lastTrail = id do último
+       rastro coletado. As regras do banco conferem cada mudança. */
     const clipKey = (hour) => String(Math.floor(num(hour, 0)));
+    const clipIsGem = (v) => CLIP_FRAG_KEYS.includes(String(v));
+    const clipFragsMap = (frags) => Object.fromEntries(CLIP_FRAG_KEYS.map((k) => [k, clamp(Math.floor(num(frags?.[k], 0)), 0, CLIP_MAX_LEVEL)]));
+    const clipSlotsList = (slots) => Array.from({ length: CLIP_SLOTS }, (_, i) => (clipIsGem(slots?.[i]) ? String(slots[i]) : ''));
+    /* Como o registro nasce (e como as regras o esperam). */
     function clipFresh() {
-        return { frags: Object.fromEntries(CLIP_FRAG_KEYS.map((k) => [k, 0])), lastTrail: '' };
+        return { frags: clipFragsMap(), slots: clipSlotsList(), lastTrail: '' };
     }
+    /* O registro como o app trabalha (a grade é sempre uma lista de 12). */
     function clipNormalize(raw) {
-        const out = clipFresh();
-        const frags = raw && typeof raw.frags === 'object' && raw.frags ? raw.frags : {};
-        for (const k of CLIP_FRAG_KEYS) out.frags[k] = clamp(Math.floor(num(frags[k], 0)), 0, 99999);
-        out.lastTrail = String(raw?.lastTrail || '');
-        return out;
+        return { frags: clipFragsMap(raw?.frags), slots: clipSlotsList(raw?.slots), lastTrail: String(raw?.lastTrail || '') };
+    }
+    /* Um registro antigo (v11.2: sem grade, ou com mais de 3 usos) precisa ser atualizado antes de uso. */
+    function clipNeedsMigrate(raw) {
+        if (!raw || typeof raw !== 'object') return false;
+        if (!Array.isArray(raw.slots) || raw.slots.length !== CLIP_SLOTS || raw.slots.some((x) => !(x === '' || clipIsGem(x)))) return true;
+        const frags = raw.frags && typeof raw.frags === 'object' ? raw.frags : {};
+        return CLIP_FRAG_KEYS.some((k) => !(Number.isInteger(frags[k]) && frags[k] >= 0 && frags[k] <= CLIP_MAX_LEVEL));
     }
     /* Quanto um rastro vale para a Presilha (as regras do banco usam a mesma conta).
        trail = { hour, at, untilMs } · bornMs = quando a Presilha foi criada.
-         - uso novo (depois da criação): 1 uso;
-         - magia que estava ATIVA quando a Presilha nasceu: 1 uso;
+         - uso novo (depois da criação): 1 joia;
+         - magia que estava ATIVA quando a Presilha nasceu: 1 joia;
          - magia antiga que já tinha acabado: nada (ela não pega o que não está mais no mundo). */
     function clipTrailWorth(trail, bornMs) {
         const at = num(trail?.at, 0);
@@ -471,30 +514,130 @@
         const until = trail?.untilMs == null ? null : num(trail.untilMs, 0);
         return until !== null && until <= born ? 0 : 1;
     }
-    const clipFrags = (c, hour) => Math.max(0, Math.floor(num(c?.frags?.[clipKey(hour)], 0)));
-    /* Uso único por coleta: a hora só funciona com um fragmento para gastar; depois de gasto, bloqueia de novo. */
-    const clipCanUse = (c, hour) => CLIP_USE_HOURS.includes(Number(hour)) && clipFrags(c, hour) >= 1;
-    const clipCanUndo = (c, hour) => CLIP_UNDO_HOURS.includes(Number(hour)) && clipFrags(c, hour) >= 1;
-    /* O que muda no registro quando um rastro é coletado. */
+    const clipBox = (c, hour) => Math.max(0, Math.floor(num(c?.frags?.[clipKey(hour)], 0)));       // joias soltas na caixa
+    const clipLevel = (c, hour) => (Array.isArray(c?.slots) ? c.slots : []).filter((x) => String(x) === clipKey(hour)).length;   // joias encaixadas
+    const clipTotal = (c, hour) => clipBox(c, hour) + clipLevel(c, hour);
+    const clipAtMax = (c, hour) => clipTotal(c, hour) >= CLIP_MAX_LEVEL;
+    /* A skill só funciona com pelo menos 1 joia encaixada; usar gasta todas as encaixadas. */
+    const clipCanUse = (c, hour) => CLIP_USE_HOURS.includes(Number(hour)) && clipLevel(c, hour) >= 1;
+    const clipCanUndo = (c, hour) => CLIP_UNDO_HOURS.includes(Number(hour)) && clipLevel(c, hour) >= 1;
+    /* O que muda no registro quando um rastro é coletado: a joia vai para a caixa. */
     function clipGain(c, hour, worth) {
         const k = clipKey(hour);
         const frags = { ...clipFresh().frags, ...(c?.frags || {}) };
-        frags[k] = clipFrags(c, k) + Math.max(0, Math.floor(num(worth, 0)));
+        frags[k] = clipBox(c, k) + Math.max(0, Math.floor(num(worth, 0)));
         return { frags };
+    }
+    const clipFirstEmpty = (c) => (Array.isArray(c?.slots) ? c.slots.indexOf('') : -1);
+    /* Encaixa uma joia da caixa no encaixe i (que precisa estar vazio). Devolve o novo estado ou null. */
+    function clipSocket(c, i, hour) {
+        const k = clipKey(hour);
+        if (!c || !(i >= 0 && i < CLIP_SLOTS) || !clipIsGem(k) || c.slots[i] !== '' || clipBox(c, k) < 1 || clipLevel(c, k) >= CLIP_MAX_LEVEL) return null;
+        const frags = { ...c.frags, [k]: clipBox(c, k) - 1 };
+        const slots = [...c.slots];
+        slots[i] = k;
+        return { ...c, frags, slots };
+    }
+    /* Tira a joia do encaixe i e devolve para a caixa. */
+    function clipUnsocket(c, i) {
+        const k = c?.slots?.[i];
+        if (!c || !(i >= 0 && i < CLIP_SLOTS) || !clipIsGem(k)) return null;
+        const frags = { ...c.frags, [k]: clipBox(c, k) + 1 };
+        const slots = [...c.slots];
+        slots[i] = '';
+        return { ...c, frags, slots };
+    }
+    /* Troca dois encaixes de lugar (mover uma joia, ou trocar duas de posição). */
+    function clipSwap(c, i, j) {
+        if (!c || !(i >= 0 && i < CLIP_SLOTS) || !(j >= 0 && j < CLIP_SLOTS) || i === j) return null;
+        if (!clipIsGem(c.slots[i]) && !clipIsGem(c.slots[j])) return null;
+        const slots = [...c.slots];
+        [slots[i], slots[j]] = [slots[j], slots[i]];
+        return { ...c, slots };
+    }
+    /* Troca a joia do encaixe i por uma da caixa (a que estava volta para a caixa). */
+    function clipReplace(c, i, hour) {
+        const k = clipKey(hour);
+        const old = c?.slots?.[i];
+        if (!c || !clipIsGem(k) || !clipIsGem(old) || old === k || clipBox(c, k) < 1 || clipLevel(c, k) >= CLIP_MAX_LEVEL) return null;
+        const frags = { ...c.frags, [old]: clipBox(c, old) + 1, [k]: clipBox(c, k) - 1 };
+        const slots = [...c.slots];
+        slots[i] = k;
+        return { ...c, frags, slots };
+    }
+    /* Usar a skill: gasta todas as joias encaixadas daquele tipo (as da caixa ficam). */
+    function clipSpendAll(c, hour) {
+        const k = clipKey(hour);
+        if (!c || clipLevel(c, k) < 1) return null;
+        return { ...c, slots: c.slots.map((x) => (x === k ? '' : x)) };
+    }
+    /* Vizinhos de um encaixe (lado a lado: em cima, embaixo, à esquerda, à direita). */
+    function clipNeighbors(i) {
+        const row = Math.floor(i / CLIP_COLS), col = i % CLIP_COLS, out = [];
+        if (col > 0) out.push(i - 1);
+        if (col < CLIP_COLS - 1) out.push(i + 1);
+        if (row > 0) out.push(i - CLIP_COLS);
+        if (row < CLIP_SLOTS / CLIP_COLS - 1) out.push(i + CLIP_COLS);
+        return out;
+    }
+    const clipAdjacent = (c, a, b) => {
+        const ka = clipKey(a), kb = clipKey(b);
+        if (!c || ka === kb) return false;
+        return c.slots.some((x, i) => x === ka && clipNeighbors(i).some((j) => c.slots[j] === kb));
+    };
+    /* As skills combinadas que a grade oferece: cada par de joias diferentes lado a lado. */
+    function clipPairs(c) {
+        const slots = Array.isArray(c?.slots) ? c.slots : [];
+        const seen = new Set(), out = [];
+        slots.forEach((x, i) => {
+            if (!clipIsGem(x)) return;
+            for (const j of clipNeighbors(i)) {
+                const y = slots[j];
+                if (!clipIsGem(y) || y === x) continue;
+                const [a, b] = [x, y].sort((p, q) => Number(p) - Number(q));
+                const id = `${a}-${b}`;
+                if (seen.has(id)) continue;
+                seen.add(id);
+                out.push({ a, b, la: clipLevel(c, a), lb: clipLevel(c, b) });
+            }
+        });
+        return out.sort((p, q) => Number(p.a) - Number(q.a) || Number(p.b) - Number(q.b));
+    }
+    /* O efeito da hora no nível dado (1 a 3). Nível 0 = quem usa pelo Relógio: vale o padrão dele. */
+    const clipEffect = (key, level) => (level >= 1 ? CLIP_LEVELS[key][Math.min(CLIP_MAX_LEVEL, Math.floor(num(level, 1))) - 1] : null);
+    /* O que o nível faz, em palavras (para a tela). */
+    function clipLevelText(hour, level) {
+        const h = Number(hour);
+        const lv = clamp(Math.floor(num(level, 1)), 1, CLIP_MAX_LEVEL);
+        const e = (key) => clipEffect(key, lv);
+        const min = (ms) => Math.round(ms / 60000);
+        if (h === 1) return 'a marca temporal não tem tamanho: 1, 2 ou 3 joias dão o mesmo';
+        if (h === 2) return `Olhos por ${min(e('eyesMs')) / 60} h`;
+        if (h === 3) return 'só desfaz a marca emprestada';
+        if (h === 4) return `prazo de até ${min(e('chantMaxMs')) / 60} h`;
+        if (h === 5) return `Pausa de ${min(e('pauseMs'))} min`;
+        if (h === 6) return `até ${e('illusionMax')} posts e ${e('illusionMax')} mensagens`;
+        if (h === 7) return `copia até ${e('piracyMax')} itens`;
+        if (h === 8) return `até ${e('teleport').posts} posts e ${e('teleport').msgs} mensagens`;
+        if (h === 9) { const m = e('machines'); return `${m.max} ${m.max === 1 ? 'máquina' : 'máquinas'} de até ${m.steps} passos`; }
+        if (h === 10) return `Réplica por ${min(e('replicaMs'))} min`;
+        if (h === 11) return `mensagens de até ${e('channelMax')} caracteres`;
+        return '';
     }
 
     window.GV_OBLIVION = {
-        VERSION: '11.2.0', STATE_VERSION, WEAPON_ID, CLIP_ID,
+        VERSION: '12.0.0', STATE_VERSION, WEAPON_ID, CLIP_ID,
         ENERGY_MAX, ENERGY_REGEN_MS,
         AGE_START, AGE_LIMIT, AGE_MS, AGE_WARN, AGE_DANGER, REJUVENATE_YEARS,
         EYES_MS, PAUSE_MS, MACHINE_MS, REPLICA_MS, PIRACY_MAX, TELEPORT_POSTS_MAX, TELEPORT_MSGS_MAX, TELEPORT_DM_MAX,
         CHANT_MIN_MS, CHANT_MAX_MS, CHANT_MAX_GOLD, CHANNEL_TEXT_MAX, POST_TEXT_MAX,
         MACHINE_MAX_STEPS, MACHINE_MIN_EVERY_MS, MACHINE_MAX, LENDABLE_HOURS, UNIQUE_ITEMS,
         LEAK_TEXT_MAX, LEAK_FEED_UID, LEAK_FEED_NAME, ILLUSION_POSTS_MAX, ILLUSION_MSGS_MAX, ILLUSION_TEXT_MAX, ILLUSION_NAME_MAX, ILLUSION_QTY_MAX,
-        CLIP_USE_HOURS, CLIP_UNDO_HOURS, CLIP_FRAG_KEYS,
+        CLIP_USE_HOURS, CLIP_UNDO_HOURS, CLIP_FRAG_KEYS, CLIP_SLOTS, CLIP_COLS, CLIP_MAX_LEVEL, CLIP_GEMS, CLIP_GEM_BY_HOUR, CLIP_LEVELS,
         MECHANISMS, MECHANISM_BY_HOUR, MECHANISM_BY_ID,
         isLendable, isUnique, fmtLeft, eyesOpen, planPiracy, planTransfer, pauseActive, shiftTimers, planChantagem, leakTexts, planIllusion,
-        clipKey, clipFresh, clipNormalize, clipTrailWorth, clipFrags, clipCanUse, clipCanUndo, clipGain,
+        clipKey, clipIsGem, clipFresh, clipNormalize, clipNeedsMigrate, clipTrailWorth, clipBox, clipLevel, clipTotal, clipAtMax, clipCanUse, clipCanUndo, clipGain,
+        clipFirstEmpty, clipSocket, clipUnsocket, clipSwap, clipReplace, clipSpendAll, clipNeighbors, clipAdjacent, clipPairs, clipEffect, clipLevelText,
         freshState, normalizeState,
         energyNow, refreshEnergy, costOf, canUse, spend,
         ageTick, reopenClock, rejuvenate, isYoung, yearsLeft,

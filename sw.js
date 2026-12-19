@@ -7,7 +7,7 @@
    - Atualizações: o worker novo ESPERA a escolha do usuário (botão "Atualizar")
      em vez de assumir o controle silenciosamente
 */
-const CACHE_VERSION = 'good-vibes-v11.2.0';
+const CACHE_VERSION = 'good-vibes-v12.5.7';
 const SHELL_CACHE = `${CACHE_VERSION}-shell`;
 const RUNTIME_CACHE = `${CACHE_VERSION}-runtime`;
 
@@ -91,16 +91,24 @@ self.addEventListener('fetch', (event) => {
   // version.json: SEMPRE rede (é assim que o app sabe que há atualização)
   if (url.pathname.endsWith('version.json')) return;
 
-  // Navegação: network-first, fallback para o shell offline
+  // Apenas a navegação principal pode substituir o shell offline. Uma página
+  // auxiliar não deve ser gravada como index.html nem exibida como o app offline.
   if (request.mode === 'navigate') {
+    const root = new URL(self.registration.scope);
+    const isApp = url.origin === root.origin && (url.pathname === root.pathname || url.pathname === `${root.pathname}index.html`);
     event.respondWith(
       fetch(request, { cache: 'no-store' })
-        .then((response) => {
-          const copy = response.clone();
-          caches.open(SHELL_CACHE).then((cache) => cache.put('./index.html', copy));
+        .then(async (response) => {
+          if (isApp && response.ok) {
+            try { const cache = await caches.open(SHELL_CACHE); await cache.put('./index.html', response.clone()); }
+            catch { /* O app online continua acessível mesmo se o cache falhar. */ }
+          }
           return response;
         })
-        .catch(() => caches.match('./index.html'))
+        .catch(async () => {
+          const cached = await caches.match(isApp ? './index.html' : request);
+          return cached || Response.error();
+        })
     );
     return;
   }

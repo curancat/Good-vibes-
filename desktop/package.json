@@ -1,0 +1,16 @@
+{
+  "name": "good-vibes-desktop",
+  "version": "12.0.1",
+  "description": "Good Vibes para computador",
+  "main": "main.js",
+  "private": true,
+  "scripts": {
+    "start": "electron .",
+    "build:windows": "electron-packager . GoodVibes --platform=win32 --arch=x64 --out=build --overwrite --ignore=\"^/build\"",
+    "build:linux": "electron-packager . GoodVibes --platform=linux --arch=x64 --out=build --overwrite --ignore=\"^/build\""
+  },
+  "devDependencies": {
+    "@electron/packager": "^18.3.6",
+    "electron": "45.8.1"
+  }
+}
