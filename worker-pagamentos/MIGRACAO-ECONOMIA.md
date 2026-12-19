@@ -121,3 +121,7 @@ O adaptador REST de cosmético do laboratório também foi apontado para a conta
 ### Entrega mista e trabalho em conta fictícia compartilhada
 
 O experimento de entrega de gold e materiais usa a mesma conta demo dos testes de trabalho e presentes. Um teste no emulador executa entrega e trabalho simultaneamente, reconsulta eventual operação não confirmada e confere saldo, inventário e Presilha. As quantidades, o operador e a referência são fictícios: não verificam Pix, não dão autorização real e não corrigem o cliente atual. Nada foi implantado ou habilitado para venda.
+
+### Consumo de comida para bônus de presente — laboratório
+
+`consumo-comida-laboratorio.mjs` demonstra, exclusivamente com dados demo, o consumo idempotente de um prato do catálogo injetado e a criação transacional do efeito `gift_gold`. Um teste usa a fórmula do catálogo versionado, consome um prato fictício e resgata um presente fictício com o bônus; outro disputa o mesmo prato em operações concorrentes. Somente esse efeito está coberto. A criação dos pratos, o catálogo carregado, o relógio, a identidade e o estado da conta não são confiáveis no aplicativo real; não há integração com fazenda, cozinha ou jogo, e este experimento não autoriza a troca de regras.
