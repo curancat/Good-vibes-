@@ -147,3 +147,5 @@ O teste de integração fictício da cozinha agora percorre preparo, fornalha, c
 ### Plantio e rega — laboratório isolado
 
 `fazenda-plantio-laboratorio.mjs` prepara plantio e rega idempotentes na conta fictícia compartilhada, com limites de canteiros, água e tempo e bloqueio para contas congeladas. Testes cobrem repetição e concorrência pela mesma água. É restrito: recusa aceleração ativa, não faz colheita nem expansão, usa catálogo e relógio injetados e não cobre Relógio, Presilha, dados históricos, contas reais ou integração do app. Não comprova segurança da fazenda atual e não autoriza publicação de regras.
+
+O laboratório da fazenda também passou a colher o caso restrito de planta madura sem rega e sem bônus: remove o canteiro e acrescenta três ingredientes de qualidade 1 em transação com recibo. Testes cobrem repetição e colheita concorrente. Plantas regadas e efeitos de colheita ainda são recusados: sorteios, minijogos, itens especiais e dados reais não foram migrados. Não é uma mudança no jogo publicado.
