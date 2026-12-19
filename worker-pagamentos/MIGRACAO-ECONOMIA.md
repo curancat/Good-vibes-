@@ -129,3 +129,7 @@ O experimento de entrega de gold e materiais usa a mesma conta demo dos testes d
 ### Ingredientes de cozinha — planejador isolado
 
 `ingredientes-cozinha-laboratorio.mjs` prepara o abatimento dos ingredientes começando pela menor qualidade e calcula a qualidade resultante para um sorteio e efeito fornecidos. O teste compara com a função atual do app em todas as receitas versionadas, para combinações selecionadas de estoque e sorteio. O planejador é apenas cálculo: não grava, não implementa o minijogo, forno, descarte por falha ou criação de alimentos, e não garante origem dos ingredientes, catálogo, efeitos ou sorteio. Dados históricos inválidos são rejeitados, não migrados automaticamente. Não está conectado ao jogo e não autoriza alterar regras.
+
+### Coleta da fornalha — laboratório restrito
+
+`fornalha-coleta-laboratorio.mjs` retira pratos prontos fictícios com recibo idempotente, mantém os que ainda não estão prontos e foi ligado ao consumo fictício de bônus. Recusa explicitamente dose dupla ativa, pois sorteio e recuperação ainda não estão implementados. O servidor de produção ainda não prepara nem valida os pratos, o tempo ou seus ingredientes; o app atual não usa este código. Não altera regras e não habilita vendas.
