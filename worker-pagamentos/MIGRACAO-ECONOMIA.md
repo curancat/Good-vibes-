@@ -113,3 +113,7 @@ Os experimentos de presentes de gold e de materiais usam agora a mesma coleção
 ### Trabalho e presentes na mesma conta fictícia
 
 O trabalho e sua reserva agora compartilham a conta fictícia dos experimentos de presente. O teste de integração executa trabalho, envio de gold e envio de material simultaneamente, com recibo e preservação de inventário, inclusive uma Presilha fictícia. Ainda não há estado confiável de trabalho, efeitos, congelamento ou armas, nem serviço real ou migração de clientes; isso não habilita a troca de regras.
+
+### Cosmético e trabalho em conta fictícia compartilhada
+
+O adaptador REST de cosmético do laboratório também foi apontado para a conta fictícia comum. Um teste no emulador cruza compra e trabalho simultâneos, com reenvio de compra não confirmada e conferência de saldo, item e inventário. O teste usa credencial de emulador e identidades fictícias; não prova segurança do backend, não migra dados reais, não implementa todos os caminhos e não autoriza venda nem publicação de regras.

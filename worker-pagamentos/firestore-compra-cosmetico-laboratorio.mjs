@@ -33,12 +33,12 @@ export function criarCompraCosmeticoLaboratorio({projectId,fetcher,getAccessToke
   const auth=await getAccessToken();if(typeof auth!=='string'||!auth||/[\r\n]/.test(auth))throw Error('Autorização indisponível');
   const uid=identity.uid,h={Authorization:`Bearer ${auth}`,'Content-Type':'application/json',Accept:'application/json'};
   if(await existing(operacaoId,uid,id,h))return 'ja_aplicado';
-  const loaded=decode(await read('laboratorio_cosmetico_estados',uid,h));
+  const loaded=decode(await read('laboratorio_presentes_contas',uid,h));
   const result=planejar({estado:loaded.estado,id,congelado:loaded.congelado,agora:now()});
   const patch={gold:{integerValue:String(result.gold)},cosmetics:{arrayValue:{values:result.cosmetics.map(x=>({stringValue:x}))}}};
   const fields={uid:{stringValue:uid},itemId:{stringValue:id},label:{stringValue:result.ledger.label},delta:{integerValue:String(result.ledger.delta)}};
   const body={writes:[
-   {update:{name:`${root}/laboratorio_cosmetico_estados/${uid}`,fields:patch},updateMask:{fieldPaths:['gold','cosmetics']},currentDocument:{updateTime:loaded.version}},
+   {update:{name:`${root}/laboratorio_presentes_contas/${uid}`,fields:patch},updateMask:{fieldPaths:['gold','cosmetics']},currentDocument:{updateTime:loaded.version}},
    {update:{name:`${root}/laboratorio_cosmetico_operacoes/${operacaoId}`,fields},currentDocument:{exists:false}},
    {update:{name:`${root}/laboratorio_cosmetico_extrato/${operacaoId}`,fields},currentDocument:{exists:false}}
   ]};
